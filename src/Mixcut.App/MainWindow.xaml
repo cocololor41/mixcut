@@ -84,7 +84,8 @@
                     </Grid>
 
                     <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-                        <Button Content="+ 添加文件" Margin="0,0,4,4" Padding="10,5" />
+                        <Button Content="+ 添加文件" Margin="0,0,4,4" Padding="10,5"
+                                Style="{StaticResource PrimaryButton}" />
                         <Button Content="+ 添加文件夹" Style="{StaticResource ButtonSecondary}"
                                 Margin="0,0,4,4" Padding="10,5" />
                         <Button Content="清空" Style="{StaticResource ButtonSecondary}"
@@ -95,9 +96,10 @@
                     <StackPanel Grid.Row="2" VerticalAlignment="Center"
                                 x:Name="MaterialEmptyGuide">
                         <!-- 文件夹图标占位 -->
-                        <Border Width="48" Height="48" Background="{StaticResource BgCard}"
+                        <Border Width="48" Height="48" Background="{StaticResource CardBrush}"
                                 CornerRadius="8" HorizontalAlignment="Center" Margin="0,0,0,12">
                             <TextBlock Text="&#x1F4C1;" FontSize="24"
+                                       Foreground="{StaticResource TextDisabledBrush}"
                                        HorizontalAlignment="Center" VerticalAlignment="Center" />
                         </Border>
                         <TextBlock Text="拖拽视频文件或文件夹到这里"
@@ -296,7 +298,8 @@
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <Button Content="轻度" Style="{StaticResource ButtonSecondary}"
                                             Padding="14,4" Margin="0,0,6,0" />
-                                    <Button Content="中度" Padding="14,4" Margin="0,0,6,0" />
+                                    <Button Content="中度" Style="{StaticResource PrimaryButton}"
+                                            Padding="14,4" Margin="0,0,6,0" />
                                     <Button Content="强度" Style="{StaticResource ButtonSecondary}"
                                             Padding="14,4" />
                                 </StackPanel>
@@ -422,24 +425,27 @@
 
                     <!-- 操作按钮 -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
-                        <Button Content="生成任务" Width="90" Margin="0,0,6,0" />
-                        <Button Content="开始执行" Width="90"
-                                Background="{StaticResource AccentSuccess}" Margin="0,0,6,0" />
-                        <Button Content="暂停" Width="65"
-                                Background="{StaticResource AccentWarning}" Margin="0,0,6,0" />
-                        <Button Content="取消全部" Width="75" Style="{StaticResource ButtonDanger}" />
+                        <Button Content="生成任务" Width="90" Margin="0,0,6,0"
+                                Style="{StaticResource PrimaryButton}" />
+                        <Button Content="开始执行" Width="90" Margin="0,0,6,0"
+                                Style="{StaticResource SuccessButton}" />
+                        <Button Content="暂停" Width="65" Margin="0,0,6,0"
+                                Style="{StaticResource WarningButton}" />
+                        <Button Content="取消全部" Width="75" Style="{StaticResource DangerButton}" />
                     </StackPanel>
 
                     <!-- 任务队列空状态卡片 -->
-                    <Border Grid.Row="2" Background="{StaticResource BgCard}" CornerRadius="6"
+                    <Border Grid.Row="2" Background="{StaticResource CardBrush}"
+                            BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                            CornerRadius="6"
                             Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
                             MaxWidth="320" x:Name="TaskEmptyCard">
                         <StackPanel>
-                            <TextBlock Text="暂无任务" Foreground="{StaticResource TextMuted}"
+                            <TextBlock Text="暂无任务" Foreground="{StaticResource TextPrimary}"
                                        FontSize="16" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" Margin="0,0,0,8" />
                             <TextBlock Text="添加素材并点击&#x201C;生成任务&#x201D;后，任务会显示在这里。"
-                                       Foreground="{StaticResource TextMuted}" FontSize="12"
+                                       Foreground="{StaticResource TextSecondary}" FontSize="12"
                                        TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,12" />
                             <Border Background="{StaticResource BgPanel}" CornerRadius="4"
                                     Padding="12,8" HorizontalAlignment="Stretch">
