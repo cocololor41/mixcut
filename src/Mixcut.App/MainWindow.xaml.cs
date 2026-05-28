@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using Mixcut.App.ViewModels;
+using Mixcut.Core.Models;
 
 namespace Mixcut.App;
 
@@ -12,6 +13,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+
+        // 注入 VideoView 到 ViewModel
+        _vm.VideoView = PlayerView;
 
         // 监听视频素材变化，切换空状态/DataGrid
         _vm.PropertyChanged += (_, e) =>
@@ -26,6 +30,25 @@ public partial class MainWindow : Window
                 AudioEmptyGuide.Visibility = _vm.HasAudioMaterials ? Visibility.Collapsed : Visibility.Visible;
                 AudioGrid.Visibility = _vm.HasAudioMaterials ? Visibility.Visible : Visibility.Collapsed;
             }
+            if (e.PropertyName == nameof(MainViewModel.IsPlaying))
+            {
+                PreviewEmptyGuide.Visibility = _vm.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
+                PlayerView.Visibility = _vm.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
+            }
+        };
+
+        // 视频列表双击播放
+        VideoGrid.MouseDoubleClick += (_, _) =>
+        {
+            if (VideoGrid.SelectedItem is MediaInfo media)
+                _vm.PlayVideoMaterial(media);
+        };
+
+        // 音频列表双击试听
+        AudioGrid.MouseDoubleClick += (_, _) =>
+        {
+            if (AudioGrid.SelectedItem is AudioAsset audio)
+                _vm.PlayAudioMaterial(audio);
         };
     }
 

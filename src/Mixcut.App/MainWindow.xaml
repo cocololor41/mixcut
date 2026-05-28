@@ -4,6 +4,7 @@
             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
             xmlns:vm="clr-namespace:Mixcut.App.ViewModels"
+            xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
             mc:Ignorable="d"
             Title="Mixcut 混剪工坊 — 本地批量视频二创生成工具"
             Width="1440" Height="900"
@@ -973,8 +974,10 @@
                                            HorizontalAlignment="Right" VerticalAlignment="Center" />
                             </Grid>
 
-                            <!-- 预览空状态引导 -->
+                            <!-- 预览空状态 + 播放器叠加 -->
                             <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="4">
+                                <Grid>
+                                <!-- 空状态引导 -->
                                 <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                                             x:Name="PreviewEmptyGuide">
                                     <Border Width="56" Height="56" Background="{StaticResource CardBrush}"
@@ -983,31 +986,42 @@
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"
                                                    Margin="4,0,0,0" />
                                     </Border>
-                                    <TextBlock Text="选择素材或任务开始预览" Foreground="{StaticResource TextSecondary}"
+                                    <TextBlock Text="{Binding PreviewTitle}" Foreground="{StaticResource TextSecondary}"
                                                FontSize="13" HorizontalAlignment="Center" />
                                     <TextBlock Text="点击左侧视频素材播放&#x0a;点击音频素材试听&#x0a;生成任务后可预览低清版本"
                                                Foreground="{StaticResource TextMuted}" FontSize="11"
                                                HorizontalAlignment="Center" TextAlignment="Center"
                                                Margin="0,6,0,0" LineHeight="20" />
                                 </StackPanel>
+                                <!-- LibVLC 播放器 -->
+                                <vlc:VideoView x:Name="PlayerView" Visibility="Collapsed" />
+                                </Grid>
                             </Border>
 
                             <!-- 播放控制条 -->
                             <StackPanel Grid.Row="2" Margin="0,6,0,0">
                                 <Grid Margin="0,0,0,4">
-                                    <TextBlock Text="00:00" Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                    <TextBlock Text="{Binding PositionSeconds, StringFormat={}{0:mm\\:ss}}"
+                                               Foreground="{StaticResource TextSecondary}" FontSize="11"
                                                HorizontalAlignment="Left" />
-                                    <TextBlock Text="00:00" Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                    <TextBlock Text="{Binding DurationSeconds, StringFormat={}{0:mm\\:ss}}"
+                                               Foreground="{StaticResource TextSecondary}" FontSize="11"
                                                HorizontalAlignment="Right" />
                                 </Grid>
-                                <Slider Minimum="0" Maximum="100" Value="0" Height="20" />
+                                <Slider Minimum="0" Maximum="1"
+                                        Value="{Binding PositionSeconds}" />
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                    <Button Content="&#x25B6; 播放" Style="{StaticResource PrimaryButton}" Padding="10,4" Margin="0,0,6,0" />
-                                    <Button Content="暂停" Style="{StaticResource ButtonSecondary}" Padding="10,4" Margin="0,0,6,0" />
+                                    <Button Content="&#x25B6; 播放" Style="{StaticResource PrimaryButton}"
+                                            Padding="10,4" Margin="0,0,6,0"
+                                            Command="{Binding PlayPauseCommand}" />
+                                    <Button Content="暂停" Style="{StaticResource ButtonSecondary}"
+                                            Padding="10,4" Margin="0,0,6,0" />
                                     <TextBlock Text="音量" Foreground="{StaticResource TextSecondary}" FontSize="11"
                                                VerticalAlignment="Center" Margin="0,0,4,0" />
-                                    <Slider Width="80" Minimum="0" Maximum="100" Value="80" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                    <Button Content="静音" Style="{StaticResource ButtonSecondary}" Padding="8,4" />
+                                    <Slider Width="80" Minimum="0" Maximum="200"
+                                            Value="{Binding Volume}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Button Content="静音" Style="{StaticResource ButtonSecondary}" Padding="8,4"
+                                            Command="{Binding ToggleMuteCommand}" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>

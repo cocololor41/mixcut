@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using LibVLCSharp.Shared;
 using Microsoft.Win32;
 using Mixcut.Core.Models;
 using Mixcut.FFmpeg;
@@ -14,6 +15,32 @@ public partial class MainViewModel : ObservableObject
 
     private readonly FfmpegEnvironment _ffEnv;
     private readonly FfprobeClient _probeClient;
+
+    // ==================== 播放器 ====================
+
+    private readonly LibVLC _libVlc;
+    private readonly MediaPlayer _mediaPlayer;
+
+    [ObservableProperty]
+    private bool _isPlaying;
+
+    [ObservableProperty]
+    private double _positionSeconds;
+
+    [ObservableProperty]
+    private double _durationSeconds;
+
+    [ObservableProperty]
+    private int _volume = 80;
+
+    [ObservableProperty]
+    private bool _isMuted;
+
+    [ObservableProperty]
+    private string _previewTitle = "选择素材或任务开始预览";
+
+    /// <summary>VideoView 由 MainWindow 注入</summary>
+    public LibVLCSharp.WPF.VideoView? VideoView { get; set; }
 
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
@@ -38,6 +65,27 @@ public partial class MainViewModel : ObservableObject
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
         _probeClient = new FfprobeClient(_ffEnv);
+
+        // 初始化 LibVLC
+        LibVLCSharp.Shared.Core.Initialize();
+        _libVlc = new LibVLC();
+        _mediaPlayer = new MediaPlayer(_libVlc);
+
+        _mediaPlayer.Playing += (_, _) =>
+        {
+            IsPlaying = true;
+        };
+        _mediaPlayer.EndReached += (_, _) =>
+        {
+            IsPlaying = false;
+            PositionSeconds = 0;
+        };
+        _mediaPlayer.TimeChanged += (_, e) =>
+        {
+            PositionSeconds = e.Time / 1000.0;
+            if (_mediaPlayer.Length > 0)
+                DurationSeconds = _mediaPlayer.Length / 1000.0;
+        };
     }
 
     // ==================== 素材导入命令 ====================
@@ -78,6 +126,72 @@ public partial class MainViewModel : ObservableObject
                 .Distinct();
             ImportFiles(files);
         }
+    }
+
+    // ==================== 播放命令 ====================
+
+    /// <summary>播放视频素材</summary>
+    public void PlayVideoMaterial(MediaInfo media)
+    {
+        if (VideoView == null) return;
+        PlayMedia(media.Path);
+        PreviewTitle = $"素材预览 — {media.FileName}";
+    }
+
+    /// <summary>试听音频素材</summary>
+    public void PlayAudioMaterial(AudioAsset audio)
+    {
+        if (VideoView == null) return;
+        PlayMedia(audio.LocalPath);
+        PreviewTitle = $"音频试听 — {audio.Title}";
+    }
+
+    /// <summary>播放/暂停切换</summary>
+    [RelayCommand]
+    private void PlayPause()
+    {
+        if (_mediaPlayer.IsPlaying)
+            _mediaPlayer.Pause();
+        else
+            _mediaPlayer.Play();
+    }
+
+    /// <summary>停止播放</summary>
+    [RelayCommand]
+    private void Stop()
+    {
+        _mediaPlayer.Stop();
+        IsPlaying = false;
+        PositionSeconds = 0;
+    }
+
+    /// <summary>拖动进度条</summary>
+    public void Seek(double value)
+    {
+        var ms = (long)(value * _mediaPlayer.Length);
+        _mediaPlayer.Time = ms;
+    }
+
+    /// <summary>音量变化</summary>
+    partial void OnVolumeChanged(int value)
+    {
+        _mediaPlayer.Volume = value;
+    }
+
+    /// <summary>静音切换</summary>
+    [RelayCommand]
+    private void ToggleMute()
+    {
+        IsMuted = !IsMuted;
+        _mediaPlayer.Mute = IsMuted;
+    }
+
+    /// <summary>统一播放入口</summary>
+    private void PlayMedia(string path)
+    {
+        _mediaPlayer.Stop();
+        var media = new Media(_libVlc, new Uri(path));
+        _mediaPlayer.Play(media);
     }
 
     // ==================== 音频素材 ====================
