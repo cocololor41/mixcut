@@ -36,6 +36,7 @@ public partial class MainWindow : Window
                 TaskEmptyCard.Visibility = _vm.HasTasks ? Visibility.Collapsed : Visibility.Visible;
                 TaskGrid.Visibility = _vm.HasTasks ? Visibility.Visible : Visibility.Collapsed;
             }
+            if (e.PropertyName == nameof(MainViewModel.IsPlaying))
             {
                 PreviewEmptyGuide.Visibility = _vm.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
                 PlayerView.Visibility = _vm.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
@@ -84,8 +85,16 @@ public partial class MainWindow : Window
         var videoFiles = files.Where(f => videoExts.Contains(Path.GetExtension(f))).ToArray();
         var audioFiles = files.Where(f => audioExts.Contains(Path.GetExtension(f))).ToArray();
 
-        if (videoFiles.Length > 0) _vm.ImportFromDrop(videoFiles);
-        if (audioFiles.Length > 0) _vm.ImportAudioFromDrop(audioFiles);
+        if (videoFiles.Length > 0)
+        {
+            VideoTab.IsSelected = true;
+            _vm.ImportFromDrop(videoFiles);
+        }
+        if (audioFiles.Length > 0)
+        {
+            if (videoFiles.Length == 0) AudioTab.IsSelected = true;
+            _vm.ImportAudioFromDrop(audioFiles);
+        }
     }
 
     private void AudioArea_Drop(object sender, DragEventArgs e)

@@ -3,6 +3,7 @@
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+            xmlns:local="clr-namespace:Mixcut.App"
             xmlns:vm="clr-namespace:Mixcut.App.ViewModels"
             xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
             mc:Ignorable="d"
@@ -81,9 +82,8 @@
                     </Grid.RowDefinitions>
 
                     <!-- Tab 切换 -->
-                    <TabControl Background="Transparent" BorderThickness="0">
-                         <!-- 视频素材 Tab -->
-                        <TabItem Header="视频素材">
+                    <TabControl x:Name="MaterialTabControl" Background="Transparent" BorderThickness="0">
+                        <TabItem x:Name="VideoTab" Header="视频素材">
                             <Grid Background="{StaticResource PanelBrush}"
                                   AllowDrop="True"
                                    DragOver="VideoArea_DragOver"
@@ -126,19 +126,25 @@
 
                                 <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="VideoGrid"
                                           ItemsSource="{Binding VideoMaterials}">
+                                    <DataGrid.Resources>
+                                        <local:ResolutionConverter x:Key="ResConverter" />
+                                        <local:StatusConverter x:Key="StatusConverter" />
+                                    </DataGrid.Resources>
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
                                         <DataGridTextColumn Header="时长" Width="48" Binding="{Binding Duration, StringFormat={}{0:F0}s}" />
-                                        <DataGridTextColumn Header="分辨率" Width="70" />
+                                        <DataGridTextColumn Header="分辨率" Width="70"
+                                                            Binding="{Binding Converter={StaticResource ResConverter}}" />
                                         <DataGridTextColumn Header="帧率" Width="40" Binding="{Binding Fps, StringFormat={}{0:F1}}" />
-                                        <DataGridTextColumn Header="状态" Width="50" />
+                                        <DataGridTextColumn Header="状态" Width="55"
+                                                            Binding="{Binding Converter={StaticResource StatusConverter}}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
                         </TabItem>
 
                         <!-- 音频素材 Tab -->
-                        <TabItem Header="音频素材">
+                        <TabItem x:Name="AudioTab" Header="音频素材">
                             <Grid Background="{StaticResource PanelBrush}"
                                   AllowDrop="True"
                                   DragOver="VideoArea_DragOver"
