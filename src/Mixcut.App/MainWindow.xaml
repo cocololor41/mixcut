@@ -64,8 +64,8 @@
         <!-- ==================== B/C/D. 主体三栏 ==================== -->
         <Grid Grid.Row="1" Margin="12,10,12,6">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="300" />
-                <ColumnDefinition Width="430" />
+                <ColumnDefinition Width="280" />
+                <ColumnDefinition Width="400" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -110,7 +110,8 @@
             </Border>
 
             <!-- ========== 中间：配置面板 ========== -->
-            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,8,0">
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,8,0"
+                          Background="{StaticResource BgPrimary}">
                 <StackPanel>
 
                     <!-- C1. 输出设置 -->
@@ -401,9 +402,19 @@
                         <Button Content="取消全部" Width="75" Style="{StaticResource ButtonDanger}" />
                     </StackPanel>
 
-                    <!-- 任务队列表格空状态 -->
-                    <TextBlock Grid.Row="2" Text="暂无任务，添加素材并点击生成任务后显示在这里"
-                               Style="{StaticResource EmptyGuideStyle}" x:Name="TaskEmptyGuide" />
+                    <!-- 任务队列表格空状态卡片 -->
+                    <Border Grid.Row="2" Background="{StaticResource BgCard}" CornerRadius="6"
+                            Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            MaxWidth="300" x:Name="TaskEmptyCard">
+                        <StackPanel>
+                            <TextBlock Text="暂无任务" Foreground="{StaticResource TextMuted}"
+                                       FontSize="16" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" Margin="0,0,0,8" />
+                            <TextBlock Text="添加素材并点击&#x201C;生成任务&#x201D;后，任务会显示在这里。"
+                                       Foreground="{StaticResource TextMuted}" FontSize="12"
+                                       TextWrapping="Wrap" TextAlignment="Center" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- 任务 DataGrid（隐藏） -->
                     <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="TaskGrid">
@@ -440,15 +451,12 @@
                                     Padding="10,4" />
                         </StackPanel>
 
-                        <TextBlock Grid.Row="1" Text="暂无输出结果，执行任务后在此查看"
-                                   Style="{StaticResource EmptyGuideStyle}" x:Name="OutputEmptyGuide" />
-
-                        <DataGrid Grid.Row="1" Visibility="Collapsed" x:Name="OutputGrid">
+                        <DataGrid Grid.Row="1" x:Name="OutputGrid">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="文件名" Width="*" />
                                 <DataGridTextColumn Header="时长" Width="55" />
                                 <DataGridTextColumn Header="分辨率" Width="70" />
-                                <DataGridTextColumn Header="文件大小" Width="65" />
+                                <DataGridTextColumn Header="大小" Width="65" />
                                 <DataGridTextColumn Header="状态" Width="55" />
                                 <DataGridTextColumn Header="操作" Width="80" />
                             </DataGrid.Columns>
