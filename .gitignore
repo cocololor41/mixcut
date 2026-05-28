@@ -28,3 +28,4 @@ logs/
 *.db
 *.zip
 素材库/
+deploy/
