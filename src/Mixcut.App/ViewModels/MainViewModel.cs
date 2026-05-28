@@ -80,7 +80,136 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>清空视频素材</summary>
+    // ==================== 音频素材 ====================
+
+    [ObservableProperty]
+    private ObservableCollection<AudioAsset> _audioMaterials = new();
+
+    [ObservableProperty]
+    private bool _hasAudioMaterials;
+
+    /// <summary>支持的音频扩展名</summary>
+    private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"
+    };
+
+    /// <summary>导入音频文件</summary>
+    [RelayCommand]
+    private void AddAudioFiles()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择音频文件",
+            Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*",
+            Multiselect = true
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            ImportAudioFiles(dlg.FileNames.Distinct());
+        }
+    }
+
+    /// <summary>导入音频文件夹</summary>
+    [RelayCommand]
+    private void AddAudioFolder()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择文件夹中任意音频文件以定位目录",
+            Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg",
+            CheckFileExists = false,
+            FileName = "[选择文件夹]"
+        };
+        if (dlg.ShowDialog() == true)
+        {
+            var dir = Path.GetDirectoryName(dlg.FileName);
+            if (string.IsNullOrEmpty(dir)) return;
+            var files = Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+                .Where(f => AudioExtensions.Contains(Path.GetExtension(f)))
+                .Distinct();
+            ImportAudioFiles(files);
+        }
+    }
+
+    /// <summary>拖拽导入音频（由 MainWindow 调用）</summary>
+    public void ImportAudioFromDrop(string[] files)
+    {
+        var valid = files.Where(f =>
+        {
+            try { return File.Exists(f) && AudioExtensions.Contains(Path.GetExtension(f)); }
+            catch { return false; }
+        }).Distinct();
+        ImportAudioFiles(valid);
+    }
+    [RelayCommand]
+    private void ClearAudio()
+    {
+        AudioMaterials.Clear();
+        HasAudioMaterials = false;
+    }
+
+    /// <summary>统一音频导入 + ffprobe 解析</summary>
+    private async void ImportAudioFiles(IEnumerable<string> paths)
+    {
+        var newItems = new List<AudioAsset>();
+        foreach (var path in paths)
+        {
+            if (AudioMaterials.Any(m => string.Equals(m.LocalPath, path, StringComparison.OrdinalIgnoreCase)))
+                continue;
+
+            newItems.Add(new AudioAsset
+            {
+                Id = Guid.NewGuid().ToString("N")[..12],
+                Title = Path.GetFileNameWithoutExtension(path),
+                LocalPath = path,
+                Format = Path.GetExtension(path).TrimStart('.'),
+                FileSizeBytes = new FileInfo(path).Length,
+                ImportedAt = DateTime.UtcNow
+            });
+        }
+
+        if (newItems.Count == 0) return;
+
+        foreach (var item in newItems)
+            AudioMaterials.Add(item);
+
+        HasAudioMaterials = AudioMaterials.Count > 0;
+
+        // 异步解析音频时长
+        if (IsFfprobeReady)
+        {
+            foreach (var item in newItems)
+            {
+                await ProbeAudioAsync(item);
+            }
+        }
+    }
+
+    /// <summary>ffprobe 解析音频时长/格式</summary>
+    private async Task ProbeAudioAsync(AudioAsset item)
+    {
+        try
+        {
+            var result = await _probeClient.ProbeAsync(item.LocalPath);
+            if (result != null)
+            {
+                var idx = AudioMaterials.IndexOf(AudioMaterials.First(m => m.LocalPath == item.LocalPath));
+                if (idx < 0) return;
+
+                var existing = AudioMaterials[idx];
+                existing.Duration = result.Duration;
+                existing.Format = result.AudioCodec ?? Path.GetExtension(item.LocalPath).TrimStart('.');
+
+                AudioMaterials.RemoveAt(idx);
+                AudioMaterials.Insert(idx, existing);
+            }
+        }
+        catch
+        {
+            // 解析失败保留原始信息
+        }
+    }
     [RelayCommand]
     private void ClearVideos()
     {

@@ -135,7 +135,10 @@
 
                         <!-- 音频素材 Tab -->
                         <TabItem Header="音频素材">
-                            <Grid Background="{StaticResource PanelBrush}">
+                            <Grid Background="{StaticResource PanelBrush}"
+                                  AllowDrop="True"
+                                  DragOver="VideoArea_DragOver"
+                                  Drop="AudioArea_Drop">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -144,15 +147,20 @@
 
                                 <Grid Margin="0,8,0,4">
                                     <TextBlock Text="音频素材" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-                                    <TextBlock Text="0 首" Foreground="{StaticResource TextSecondary}" FontSize="12"
-                                               HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextSecondary}" FontSize="12">
+                                        <Run Text="{Binding AudioMaterials.Count, Mode=OneWay}" /><Run Text=" 首" />
+                                    </TextBlock>
                                 </Grid>
 
                                 <WrapPanel Grid.Row="1" Margin="0,0,0,6">
-                                    <Button Content="导入音频" Style="{StaticResource PrimaryButton}" Margin="0,0,4,0" Padding="10,5" />
-                                    <Button Content="导入文件夹" Style="{StaticResource ButtonSecondary}" Margin="0,0,4,0" Padding="10,5" />
+                                    <Button Content="导入音频" Style="{StaticResource PrimaryButton}" Margin="0,0,4,0" Padding="10,5"
+                                            Command="{Binding AddAudioFilesCommand}" />
+                                    <Button Content="导入文件夹" Style="{StaticResource ButtonSecondary}" Margin="0,0,4,0" Padding="10,5"
+                                            Command="{Binding AddAudioFolderCommand}" />
                                     <Button Content="清空无效" Style="{StaticResource ButtonSecondary}"
-                                            Foreground="{StaticResource ErrorBrush}" Padding="10,5" />
+                                            Foreground="{StaticResource ErrorBrush}" Padding="10,5"
+                                            Command="{Binding ClearAudioCommand}" />
                                 </WrapPanel>
 
                                 <StackPanel Grid.Row="2" VerticalAlignment="Center" x:Name="AudioEmptyGuide">
@@ -167,12 +175,13 @@
                                                FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
                                 </StackPanel>
 
-                                <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="AudioGrid">
+                                <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="AudioGrid"
+                                          ItemsSource="{Binding AudioMaterials}">
                                     <DataGrid.Columns>
-                                        <DataGridTextColumn Header="名称" Width="*" />
-                                        <DataGridTextColumn Header="时长" Width="45" />
-                                        <DataGridTextColumn Header="格式" Width="40" />
-                                        <DataGridTextColumn Header="大小" Width="45" />
+                                        <DataGridTextColumn Header="名称" Width="*" Binding="{Binding Title}" />
+                                        <DataGridTextColumn Header="时长" Width="45" Binding="{Binding Duration, StringFormat={}{0:F0}s}" />
+                                        <DataGridTextColumn Header="格式" Width="40" Binding="{Binding Format}" />
+                                        <DataGridTextColumn Header="大小" Width="45" Binding="{Binding FileSizeBytes, StringFormat={}{0:F1}MB}" />
                                         <DataGridTextColumn Header="操作" Width="60" />
                                     </DataGrid.Columns>
                                 </DataGrid>
