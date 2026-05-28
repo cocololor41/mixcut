@@ -113,6 +113,7 @@ public partial class MainViewModel : ObservableObject
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
         _probeClient = new FfprobeClient(_ffEnv);
+        CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到，请在设置中配置路径";
         _renderer = new VideoRenderer(_ffEnv);
         _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();
         _planner = new Mixcut.Core.Services.AutoMixPlanner();
