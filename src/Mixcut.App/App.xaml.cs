@@ -1,31 +1,62 @@
 ﻿using System.IO;
 using System.Windows;
-using Mixcut.Infrastructure.Logging;
+using System.Windows.Threading;
 
 namespace Mixcut.App;
 
 public partial class App : Application
 {
-    /// <summary>全局日志管理器</summary>
-    public static LogManager Logger { get; private set; } = null!;
-
     protected override void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
+        // ===== 全局异常捕获 =====
+        DispatcherUnhandledException += (_, ex) =>
+        {
+            LogCrash("UI线程异常", ex.Exception);
+            ex.Handled = true;
+        };
 
+        AppDomain.CurrentDomain.UnhandledException += (_, ex) =>
+        {
+            LogCrash("未处理异常", ex.ExceptionObject as Exception ?? new Exception(ex.ExceptionObject?.ToString()));
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, ex) =>
+        {
+            LogCrash("未观察任务异常", ex.Exception);
+            ex.SetObserved();
+        };
+
+        // ===== 启动日志 =====
         var logDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
         try
         {
             if (!Directory.Exists(logDir)) Directory.CreateDirectory(logDir);
             var today = DateTime.Now.ToString("yyyyMMdd");
             var logPath = Path.Combine(logDir, $"app-{today}.log");
-            Logger = new LogManager(logDir);
             File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] Mixcut 启动 | BaseDir={AppDomain.CurrentDomain.BaseDirectory}\n");
-            File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] 日志目录={logDir} 已创建={Directory.Exists(logDir)}\n");
+            File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] 日志目录={logDir}\n");
         }
-        catch (Exception ex)
+        catch { }
+
+        base.OnStartup(e);
+    }
+
+    /// <summary>记录崩溃日志到 logs/crash-yyyyMMdd.log</summary>
+    private static void LogCrash(string source, Exception ex)
+    {
+        try
         {
-            System.Diagnostics.Debug.WriteLine($"Log init failed: {ex.Message}");
+            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            var today = DateTime.Now.ToString("yyyyMMdd");
+            var path = Path.Combine(dir, $"crash-{today}.log");
+            File.AppendAllText(path,
+                $"\n===== [{DateTime.Now:HH:mm:ss}] {source} =====\n" +
+                $"Type: {ex.GetType().FullName}\n" +
+                $"Message: {ex.Message}\n" +
+                $"StackTrace:\n{ex.StackTrace}\n" +
+                $"InnerException: {ex.InnerException?.Message}\n");
         }
+        catch { }
     }
 }

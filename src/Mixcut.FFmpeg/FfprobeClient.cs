@@ -43,7 +43,20 @@ public class FfprobeClient
 
         if (string.IsNullOrWhiteSpace(json)) return null;
 
-        var doc = JsonDocument.Parse(json);
+        // ffprobe JSON 可能包含未正确转义的反斜杠（Windows路径），预处理修复
+        json = SanitizeFfprobeJson(json);
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            LogProbeError(filePath, json, ex);
+            return null;
+        }
+
         var root = doc.RootElement;
 
         var info = new MediaInfo
@@ -106,5 +119,42 @@ public class FfprobeClient
         if (val.ValueKind == JsonValueKind.String && int.TryParse(val.GetString(), out var i))
             return i;
         return val.TryGetInt32(out var i2) ? i2 : 0;
+    }
+
+    /// <summary>修复 ffprobe JSON 中未正确转义的反斜杠</summary>
+    private static string SanitizeFfprobeJson(string raw)
+    {
+        // ffprobe 在输出 Windows 路径时可能包含未转义的反斜杠
+        // 例如 "filename": "C:\path\to\file" 应为 "filename": "C:\\path\\to\\file"
+        // 简单处理：在 JSON 字符串值内，将单个 \ 替换为 \\
+        var sb = new System.Text.StringBuilder();
+        bool inString = false;
+        for (int i = 0; i < raw.Length; i++)
+        {
+            char c = raw[i];
+            if (c == '"') inString = !inString;
+            if (inString && c == '\\' && i + 1 < raw.Length && raw[i + 1] != '\\' && raw[i + 1] != '"' && raw[i + 1] != '/' && raw[i + 1] != 'b' && raw[i + 1] != 'f' && raw[i + 1] != 'n' && raw[i + 1] != 'r' && raw[i + 1] != 't' && raw[i + 1] != 'u')
+            {
+                sb.Append("\\\\");
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>记录探针解析错误日志</summary>
+    private static void LogProbeError(string filePath, string raw, JsonException ex)
+    {
+        try
+        {
+            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            var log = Path.Combine(dir, $"probe_error_{Path.GetFileNameWithoutExtension(filePath)}.txt");
+            File.WriteAllText(log, $"Error: {ex.Message}\nLine: {ex.LineNumber}\nByte: {ex.BytePositionInLine}\n\nRaw:\n{raw[..Math.Min(raw.Length, 5000)]}");
+        }
+        catch { }
     }
 }
