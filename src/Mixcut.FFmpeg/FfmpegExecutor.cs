@@ -36,7 +36,7 @@ public class FfmpegExecutor
         }
 
         var process = new Process { StartInfo = psi };
-        task.Status = TaskStatus.Running;
+        task.Status = TaskStatus.RenderingVideo;
         task.StartedAt = DateTime.UtcNow;
 
         process.Start();

@@ -11,6 +11,9 @@ public class MixTask
     [JsonPropertyName("mix_plan")]
     public MixPlan? MixPlan { get; set; }
 
+    [JsonPropertyName("audio_settings")]
+    public AudioSettings? AudioSettings { get; set; }
+
     [JsonPropertyName("strategy_fingerprint")]
     public string StrategyFingerprint { get; set; } = string.Empty;
 
@@ -20,14 +23,26 @@ public class MixTask
     [JsonPropertyName("output_path")]
     public string OutputPath { get; set; } = string.Empty;
 
+    [JsonPropertyName("preview_path")]
+    public string? PreviewPath { get; set; }
+
     [JsonPropertyName("status")]
     public TaskStatus Status { get; set; } = TaskStatus.Pending;
+
+    [JsonPropertyName("progress_percent")]
+    public double ProgressPercent { get; set; }
 
     [JsonPropertyName("retry_count")]
     public int RetryCount { get; set; }
 
+    [JsonPropertyName("error_code")]
+    public string? ErrorCode { get; set; }
+
     [JsonPropertyName("error_message")]
     public string? ErrorMessage { get; set; }
+
+    [JsonPropertyName("log_file_path")]
+    public string? LogFilePath { get; set; }
 
     [JsonPropertyName("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

@@ -4,6 +4,7 @@
     <ProjectReference Include="..\Mixcut.Core\Mixcut.Core.csproj" />
     <ProjectReference Include="..\Mixcut.FFmpeg\Mixcut.FFmpeg.csproj" />
     <ProjectReference Include="..\Mixcut.Infrastructure\Mixcut.Infrastructure.csproj" />
+    <ProjectReference Include="..\Mixcut.Player\Mixcut.Player.csproj" />
   </ItemGroup>
 
   <ItemGroup>

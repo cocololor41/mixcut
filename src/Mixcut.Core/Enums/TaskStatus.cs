@@ -4,14 +4,16 @@ public enum TaskStatus
 {
     Pending,
     Probing,
+    BuildingMixPlan,
     BuildingCommand,
     Queued,
-    Running,
+    RenderingVideo,
+    ApplyingAudio,
+    GeneratingPreview,
     Validating,
     Succeeded,
     Failed,
     Cancelled,
     Retrying,
-    Skipped,
-    EmptyMaterial
+    Skipped
 }
