@@ -401,13 +401,21 @@
                                     <TextBlock Text="素材分析" Foreground="{StaticResource TextSecondary}"
                                                FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <WrapPanel>
-                                        <TextBlock Text="视频: 0" Foreground="{StaticResource TextMuted}" FontSize="11"
+                                        <TextBlock Text="视频: " Foreground="{StaticResource TextMuted}" FontSize="11"
                                                    Margin="0,0,12,0" />
-                                        <TextBlock Text="总时长: 00:00" Foreground="{StaticResource TextMuted}" FontSize="11"
+                                        <TextBlock Text="{Binding VideoMaterials.Count}" Foreground="{StaticResource TextMuted}"
+                                                   FontSize="11" Margin="0,0,12,0" />
+                                        <TextBlock Text="总时长: " Foreground="{StaticResource TextMuted}" FontSize="11"
                                                    Margin="0,0,12,0" />
-                                        <TextBlock Text="可用片段: 0" Foreground="{StaticResource TextMuted}" FontSize="11"
+                                        <TextBlock Text="{Binding TotalSourceDuration, StringFormat={}{0:F0}s}"
+                                                   Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,12,0" />
+                                        <TextBlock Text="可用片段: " Foreground="{StaticResource TextMuted}" FontSize="11"
                                                    Margin="0,0,12,0" />
-                                        <TextBlock Text="平均片段: 0.0s" Foreground="{StaticResource TextMuted}" FontSize="11" />
+                                        <TextBlock Text="{Binding AvailableSegments}" Foreground="{StaticResource TextMuted}"
+                                                   FontSize="11" Margin="0,0,12,0" />
+                                        <TextBlock Text="平均片段: " Foreground="{StaticResource TextMuted}" FontSize="11" />
+                                        <TextBlock Text="{Binding AverageSegmentDuration, StringFormat={}{0:F1}s}"
+                                                   Foreground="{StaticResource TextMuted}" FontSize="11" />
                                     </WrapPanel>
                                 </StackPanel>
                             </Border>
@@ -534,16 +542,16 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="推荐:" Foreground="{StaticResource TextMuted}" FontSize="11" />
-                                        <TextBlock Text="0" Foreground="{StaticResource SuccessBrush}"
+                                        <TextBlock Text="{Binding RecommendedCount}" Foreground="{StaticResource SuccessBrush}"
                                                    FontWeight="Bold" FontSize="11" Margin="4,0,16,0" />
                                         <TextBlock Text="最大:" Foreground="{StaticResource TextMuted}" FontSize="11" />
-                                        <TextBlock Grid.Column="1" Text="0" Foreground="{StaticResource TextSecondary}"
-                                                   FontSize="11" Margin="4,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TheoreticalMaxCount}"
+                                                   Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="4,0" />
                                     </Grid>
                                     <!-- 状态提示 -->
                                     <Border Background="{StaticResource CardBrush}" CornerRadius="3"
                                             Padding="6,4" Margin="0,6,0,0">
-                                        <TextBlock Text="素材充足" Foreground="{StaticResource SuccessBrush}"
+                                        <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource SuccessBrush}"
                                                    FontSize="11" x:Name="CapacityStatusText" />
                                     </Border>
                                 </StackPanel>
@@ -1060,25 +1068,28 @@
                             <Border Style="{StaticResource StatCard}">
                                 <StackPanel>
                                     <TextBlock Text="总任务" Style="{StaticResource StatCardLabel}" />
-                                    <TextBlock Text="0" Style="{StaticResource StatCardValue}" />
+                                    <TextBlock Text="{Binding TotalTaskCount}" Style="{StaticResource StatCardValue}" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource StatCard}">
                                 <StackPanel>
                                     <TextBlock Text="运行中" Style="{StaticResource StatCardLabel}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource AccentBrush}" FontWeight="Bold" FontSize="18" />
+                                    <TextBlock Text="{Binding RunningTaskCount}" Foreground="{StaticResource AccentBrush}"
+                                               FontWeight="Bold" FontSize="18" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource StatCard}">
                                 <StackPanel>
                                     <TextBlock Text="已完成" Style="{StaticResource StatCardLabel}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource SuccessBrush}" FontWeight="Bold" FontSize="18" />
+                                    <TextBlock Text="{Binding CompletedTaskCount}" Foreground="{StaticResource SuccessBrush}"
+                                               FontWeight="Bold" FontSize="18" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource StatCard}">
                                 <StackPanel>
                                     <TextBlock Text="失败" Style="{StaticResource StatCardLabel}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource ErrorBrush}" FontWeight="Bold" FontSize="18" />
+                                    <TextBlock Text="{Binding FailedTaskCount}" Foreground="{StaticResource ErrorBrush}"
+                                               FontWeight="Bold" FontSize="18" />
                                 </StackPanel>
                             </Border>
                             <Border Background="{StaticResource CardBrush}" CornerRadius="4" Padding="10,6" MinWidth="100">
@@ -1089,9 +1100,11 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <ProgressBar Value="0" Maximum="100" VerticalAlignment="Center" Margin="0,0,6,0" />
-                                        <TextBlock Grid.Column="1" Text="0%" Foreground="{StaticResource TextSecondary}"
-                                                   FontSize="11" VerticalAlignment="Center" />
+                                        <ProgressBar Value="{Binding TotalProgress}" Maximum="100" VerticalAlignment="Center"
+                                                     Margin="0,0,6,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TotalProgress, StringFormat={}{0:F0}%}"
+                                                   Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                                   VerticalAlignment="Center" />
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -1099,12 +1112,17 @@
 
                         <!-- 操作按钮 -->
                         <WrapPanel Grid.Row="1" Margin="0,8,0,8">
-                            <Button Content="分析素材" Style="{StaticResource PrimaryButton}" Width="90" Margin="0,0,6,4" />
-                            <Button Content="生成任务列表" Style="{StaticResource PrimaryButton}" Width="100" Margin="0,0,6,4" />
+                            <Button Content="分析素材" Style="{StaticResource PrimaryButton}" Width="90" Margin="0,0,6,4"
+                                    Command="{Binding AnalyzeMaterialsCommand}" />
+                            <Button Content="生成任务列表" Style="{StaticResource PrimaryButton}" Width="100" Margin="0,0,6,4"
+                                    Command="{Binding GenerateTaskListCommand}" />
                             <Button Content="生成预览" Style="{StaticResource ButtonSecondary}" Width="85" Margin="0,0,6,4" />
-                            <Button Content="开始批量生成" Style="{StaticResource SuccessButton}" Width="100" Margin="0,0,6,4" />
-                            <Button Content="暂停" Style="{StaticResource WarningButton}" Width="65" Margin="0,0,6,4" />
-                            <Button Content="取消全部" Style="{StaticResource DangerButton}" Width="75" Margin="0,0,6,4" />
+                            <Button Content="开始批量生成" Style="{StaticResource SuccessButton}" Width="100" Margin="0,0,6,4"
+                                    Command="{Binding StartBatchRenderCommand}" />
+                            <Button Content="暂停" Style="{StaticResource WarningButton}" Width="65" Margin="0,0,6,4"
+                                    Command="{Binding PauseQueueCommand}" />
+                            <Button Content="取消全部" Style="{StaticResource DangerButton}" Width="75" Margin="0,0,6,4"
+                                    Command="{Binding CancelAllCommand}" />
                         </WrapPanel>
 
                         <!-- 任务空状态卡片 -->
@@ -1128,13 +1146,14 @@
                             </StackPanel>
                         </Border>
 
-                        <!-- 任务 DataGrid（隐藏） -->
-                        <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="TaskGrid">
+                        <!-- 任务 DataGrid -->
+                        <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="TaskGrid"
+                                  ItemsSource="{Binding Tasks}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="编号" Width="40" />
-                                <DataGridTextColumn Header="状态" Width="70" />
-                                <DataGridTextColumn Header="进度" Width="50" />
-                                <DataGridTextColumn Header="输出文件" Width="*" />
+                                <DataGridTextColumn Header="编号" Width="60" Binding="{Binding TaskId}" />
+                                <DataGridTextColumn Header="状态" Width="70" Binding="{Binding Status}" />
+                                <DataGridTextColumn Header="进度" Width="50" Binding="{Binding ProgressPercent, StringFormat={}{0:F0}%}" />
+                                <DataGridTextColumn Header="输出文件" Width="*" Binding="{Binding OutputPath}" />
                                 <DataGridTextColumn Header="操作" Width="80" />
                             </DataGrid.Columns>
                         </DataGrid>

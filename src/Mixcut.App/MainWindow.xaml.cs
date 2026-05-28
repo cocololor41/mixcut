@@ -30,7 +30,11 @@ public partial class MainWindow : Window
                 AudioEmptyGuide.Visibility = _vm.HasAudioMaterials ? Visibility.Collapsed : Visibility.Visible;
                 AudioGrid.Visibility = _vm.HasAudioMaterials ? Visibility.Visible : Visibility.Collapsed;
             }
-            if (e.PropertyName == nameof(MainViewModel.IsPlaying))
+            if (e.PropertyName == nameof(MainViewModel.HasTasks))
+            {
+                TaskEmptyCard.Visibility = _vm.HasTasks ? Visibility.Collapsed : Visibility.Visible;
+                TaskGrid.Visibility = _vm.HasTasks ? Visibility.Visible : Visibility.Collapsed;
+            }
             {
                 PreviewEmptyGuide.Visibility = _vm.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
                 PlayerView.Visibility = _vm.IsPlaying ? Visibility.Visible : Visibility.Collapsed;

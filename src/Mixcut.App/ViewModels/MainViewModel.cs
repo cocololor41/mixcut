@@ -15,6 +15,11 @@ public partial class MainViewModel : ObservableObject
 
     private readonly FfmpegEnvironment _ffEnv;
     private readonly FfprobeClient _probeClient;
+    private readonly VideoRenderer _renderer;
+    private readonly Mixcut.Core.Services.CandidateSegmentBuilder _segmentBuilder;
+    private readonly Mixcut.Core.Services.AutoMixPlanner _planner;
+    private readonly Mixcut.Core.Services.MixCapacityCalculator _capacityCalc;
+    private CancellationTokenSource? _renderCts;
 
     // ==================== 播放器 ====================
 
@@ -54,6 +59,46 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _hasVideoMaterials;
 
+    [ObservableProperty]
+    private ObservableCollection<MixTask> _tasks = new();
+
+    [ObservableProperty]
+    private bool _hasTasks;
+
+    [ObservableProperty]
+    private int _totalTaskCount;
+
+    [ObservableProperty]
+    private int _runningTaskCount;
+
+    [ObservableProperty]
+    private int _completedTaskCount;
+
+    [ObservableProperty]
+    private int _failedTaskCount;
+
+    [ObservableProperty]
+    private double _totalProgress;
+
+    // 组片评估信息
+    [ObservableProperty]
+    private int _availableSegments;
+
+    [ObservableProperty]
+    private double _totalSourceDuration;
+
+    [ObservableProperty]
+    private double _averageSegmentDuration;
+
+    [ObservableProperty]
+    private int _recommendedCount;
+
+    [ObservableProperty]
+    private int _theoreticalMaxCount;
+
+    [ObservableProperty]
+    private string _capacityStatusText = "请先分析素材";
+
     /// <summary>支持的视频扩展名</summary>
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,6 +110,10 @@ public partial class MainViewModel : ObservableObject
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
         _probeClient = new FfprobeClient(_ffEnv);
+        _renderer = new VideoRenderer(_ffEnv);
+        _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();
+        _planner = new Mixcut.Core.Services.AutoMixPlanner();
+        _capacityCalc = new Mixcut.Core.Services.MixCapacityCalculator();
 
         // 初始化 LibVLC
         LibVLCSharp.Shared.Core.Initialize();
@@ -324,6 +373,230 @@ public partial class MainViewModel : ObservableObject
             // 解析失败保留原始信息
         }
     }
+    // ==================== 任务队列命令 ====================
+
+    /// <summary>
+    /// 分析素材 — 将已导入视频构建为候选片段池，计算推荐/理论最大生成数量。
+    /// 结果回写组片 Tab 的素材分析区域和数量评估区域。
+    /// </summary>
+    [RelayCommand]
+    private async Task AnalyzeMaterials()
+    {
+        if (VideoMaterials.Count == 0) return;
+
+        CapacityStatusText = "分析中...";
+
+        // 将 MediaInfo 列表转为算法输入 SourceVideoInfo（已含 ffprobe 解析结果）
+        var sources = VideoMaterials.Select(m => new SourceVideoInfo
+        {
+            FilePath = m.Path,
+            FileName = m.FileName,
+            DurationSeconds = m.Duration,
+            Width = m.Width,
+            Height = m.Height,
+            FrameRate = m.Fps,
+            HasAudio = m.HasAudio
+        }).ToList();
+
+        // 组片参数（后续从 UI Tab 绑定，当前用默认值）
+        var options = new AutoMixOptions
+        {
+            RequestedOutputCount = 12,
+            MinOutputDurationSeconds = 15,
+            MaxOutputDurationSeconds = 60,
+            MinSegmentDurationSeconds = 2,
+            MaxSegmentDurationSeconds = 8,
+            MinSegmentsPerOutput = 3,
+            MaxSegmentsPerOutput = 8,
+            SourceUsageStrategy = Core.Enums.SourceUsageStrategy.Balanced,
+            AllowSameSourceAcrossOutputs = true,
+            AllowSameSegmentReuse = true,
+            PreventSameSourceAdjacent = true,
+            ReuseLevel = Core.Enums.ReuseLevel.Medium
+        };
+
+        // 计算量大，放到后台线程避免阻塞 UI
+        await Task.Run(() =>
+        {
+            var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
+            var result = _capacityCalc.Calculate(candidates, options);
+
+            // 结果回 UI 线程更新组片 Tab 显示
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                AvailableSegments = result.AvailableSegmentCount;
+                TotalSourceDuration = result.TotalSourceDurationSeconds;
+                AverageSegmentDuration = result.AverageSegmentDurationSeconds;
+                RecommendedCount = result.RecommendedMaxCount;
+                TheoreticalMaxCount = result.TheoreticalMaxCount;
+                CapacityStatusText = result.Message;
+            });
+        });
+    }
+
+    /// <summary>
+    /// 生成任务列表 — 根据候选池和组片参数生成固定 MixTask 队列。
+    /// 任务计划一旦生成不再变动，执行阶段按计划拼接。
+    /// </summary>
+    [RelayCommand]
+    private async Task GenerateTaskList()
+    {
+        if (VideoMaterials.Count == 0) return;
+
+        Tasks.Clear();
+
+        var sources = VideoMaterials.Select(m => new SourceVideoInfo
+        {
+            FilePath = m.Path, FileName = m.FileName,
+            DurationSeconds = m.Duration, Width = m.Width,
+            Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
+        }).ToList();
+
+        var options = new AutoMixOptions
+        {
+            RequestedOutputCount = (int)Math.Min(RecommendedCount, 12),
+            MinOutputDurationSeconds = 15, MaxOutputDurationSeconds = 60,
+            MinSegmentDurationSeconds = 2, MaxSegmentDurationSeconds = 8,
+            MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8
+        };
+
+        var count = Math.Max(1, options.RequestedOutputCount);
+
+        await Task.Run(() =>
+        {
+            var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
+            var plans = _planner.GeneratePlans(candidates, options);
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                foreach (var plan in plans.Take(count))
+                {
+                    // 将 OutputVideoPlan 映射为 MixTask（固定计划，执行时不重随机）
+                    Tasks.Add(new MixTask
+                    {
+                        TaskId = Guid.NewGuid().ToString("N")[..12],
+                        MixPlan = new MixPlan
+                        {
+                            Segments = plan.Segments.Select(s => new ClipSegment
+                            {
+                                MediaId = s.SourceFilePath,
+                                MediaPath = s.SourceFilePath,
+                                SourceStartSeconds = s.StartSeconds,
+                                SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
+                                Order = s.SourceIndex
+                            }).ToList()
+                        },
+                        OutputPath = Path.Combine(
+                            Path.GetDirectoryName(VideoMaterials[0].Path) ?? "output",
+                            $"output_{plan.OutputIndex + 1:D3}.mp4"),
+                        Status = Core.Enums.TaskStatus.Pending
+                    });
+                }
+
+                // 更新统计
+                HasTasks = Tasks.Count > 0;
+                TotalTaskCount = Tasks.Count;
+                CompletedTaskCount = 0;
+                FailedTaskCount = 0;
+                RunningTaskCount = 0;
+                TotalProgress = 0;
+            });
+        });
+    }
+
+    /// <summary>
+    /// 开始批量生成 — 按任务队列逐个调用 FFmpeg 渲染。
+    /// 支持暂停（CancelToken）和异常捕获。
+    /// </summary>
+    [RelayCommand]
+    private async Task StartBatchRender()
+    {
+        if (Tasks.Count == 0) return;
+
+        _renderCts = new CancellationTokenSource();
+        var ct = _renderCts.Token;
+
+        foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+        {
+            if (ct.IsCancellationRequested) break;
+
+            task.Status = Core.Enums.TaskStatus.RenderingVideo;
+            RunningTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.RenderingVideo);
+
+            // 从 MixTask 还原 OutputVideoPlan（供 VideoRenderer 使用）
+            var plan = new OutputVideoPlan
+            {
+                OutputIndex = Tasks.IndexOf(task),
+                OutputFileName = Path.GetFileName(task.OutputPath),
+                Segments = task.MixPlan?.Segments.Select(s => new VideoSegment
+                {
+                    SourceFilePath = s.MediaPath,
+                    SourceFileName = Path.GetFileName(s.MediaPath),
+                    SourceIndex = s.Order,
+                    StartSeconds = s.SourceStartSeconds,
+                    DurationSeconds = s.Duration
+                }).ToList() ?? new(),
+                TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
+            };
+
+            try
+            {
+                // 逐行进度回调（解析 FFmpeg stderr 中的 time= 行）
+                var progress = new Progress<string>(line =>
+                {
+                    if (line.Contains("time="))
+                        App.Current.Dispatcher.Invoke(() =>
+                            task.ProgressPercent = Math.Min(99, task.ProgressPercent + 5));
+                });
+
+                Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
+                var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress);
+
+                task.Status = result.Success
+                    ? Core.Enums.TaskStatus.Succeeded
+                    : Core.Enums.TaskStatus.Failed;
+
+                if (!result.Success)
+                    task.ErrorMessage = result.FfmpegLog[^Math.Min(500, result.FfmpegLog.Length)..];
+            }
+            catch (OperationCanceledException)
+            {
+                task.Status = Core.Enums.TaskStatus.Cancelled;
+                break;
+            }
+            catch (Exception ex)
+            {
+                task.Status = Core.Enums.TaskStatus.Failed;
+                task.ErrorMessage = ex.Message;
+            }
+        }
+
+        // 最终统计
+        CompletedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Succeeded);
+        FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
+        RunningTaskCount = 0;
+        TotalProgress = TotalTaskCount > 0
+            ? (double)(CompletedTaskCount + FailedTaskCount) / TotalTaskCount * 100
+            : 0;
+    }
+
+    /// <summary>暂停队列 — 发送取消令牌，不终止当前正在跑的 FFmpeg 进程</summary>
+    [RelayCommand]
+    private void PauseQueue()
+    {
+        _renderCts?.Cancel();
+    }
+
+    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为取消</summary>
+    [RelayCommand]
+    private void CancelAll()
+    {
+        _renderCts?.Cancel();
+        foreach (var t in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+            t.Status = Core.Enums.TaskStatus.Cancelled;
+        RunningTaskCount = 0;
+    }
+
     [RelayCommand]
     private void ClearVideos()
     {
