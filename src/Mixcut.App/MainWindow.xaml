@@ -81,8 +81,8 @@
         <!-- ==================== B/C/D. 主体三栏区域 ==================== -->
         <Grid Grid.Row="1" Margin="12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="{StaticResource MaterialPanelWidth}" />
-                <ColumnDefinition Width="{StaticResource ConfigPanelWidth}" />
+                <ColumnDefinition Width="300" />
+                <ColumnDefinition Width="430" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
