@@ -18,15 +18,18 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <OutputPath>..\..\deploy\</OutputPath>
+    <PublishDir>..\..\deploy\</PublishDir>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
   </PropertyGroup>
 
-  <Target Name="CopyFfmpeg" AfterTargets="Build">
+  <Target Name="CopyFfmpeg" AfterTargets="Build;Publish">
     <ItemGroup>
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffmpeg.exe" />
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffprobe.exe" />
     </ItemGroup>
-    <Copy SourceFiles="@(FfmpegFiles)" DestinationFolder="$(OutputPath)ffmpeg" SkipUnchangedFiles="true" />
+    <Copy SourceFiles="@(FfmpegFiles)" DestinationFolder="$(PublishDir)ffmpeg" SkipUnchangedFiles="true" />
   </Target>
 </Project>
