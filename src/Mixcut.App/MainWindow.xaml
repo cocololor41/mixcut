@@ -3,10 +3,488 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        xmlns:local="clr-namespace:Mixcut.App"
         mc:Ignorable="d"
-        Title="MainWindow" Height="450" Width="800">
-    <Grid>
+        Title="Mixcut 混剪工坊 — 本地批量视频二创生成工具"
+        Width="1280" Height="820"
+        MinWidth="1100" MinHeight="720"
+        WindowStartupLocation="CenterScreen">
 
+    <Window.Resources>
+        <!-- 任务状态 Badge 颜色映射 -->
+        <SolidColorBrush x:Key="StatusPending" Color="#6B7280" />
+        <SolidColorBrush x:Key="StatusRunning" Color="#3B82F6" />
+        <SolidColorBrush x:Key="StatusSucceeded" Color="#22C55E" />
+        <SolidColorBrush x:Key="StatusFailed" Color="#EF4444" />
+    </Window.Resources>
+
+    <!-- ========================= 根布局：垂直拆分为 顶部栏 / 主体 / 底部日志 ========================= -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="56" />              <!-- 顶部导航栏 -->
+            <RowDefinition Height="*" />               <!-- 主体三栏 -->
+            <RowDefinition Height="Auto" />            <!-- 底部日志（可折叠） -->
+        </Grid.RowDefinitions>
+
+        <!-- ==================== A. 顶部导航栏（§3.2-A） ==================== -->
+        <Border Grid.Row="0" Background="{StaticResource BgPanel}" Padding="16,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧：Logo + 产品名 + 副标题 -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- Logo 占位 -->
+                    <Border Width="32" Height="32" Background="{StaticResource AccentPrimary}"
+                            CornerRadius="6" Margin="0,0,10,0">
+                        <TextBlock Text="M" Foreground="White" FontWeight="Bold" FontSize="16"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel>
+                        <TextBlock Text="Mixcut 混剪工坊" Foreground="{StaticResource TextPrimary}"
+                                   FontSize="15" FontWeight="SemiBold" />
+                        <TextBlock Text="本地批量视频二创生成工具" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11" />
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- 中间：版本号 -->
+                <StackPanel Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Border Background="{StaticResource BgCard}" CornerRadius="10"
+                            Padding="8,2">
+                        <TextBlock Text="v0.1.0" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                    </Border>
+                </StackPanel>
+
+                <!-- 右侧：授权状态 + 按钮组 -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <!-- 授权状态 Badge -->
+                    <Border Background="{StaticResource BgCard}" CornerRadius="10"
+                            Padding="10,4" Margin="0,0,12,0">
+                        <TextBlock Text="体验版" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                    </Border>
+                    <!-- 设置 -->
+                    <Button Content="设置" Background="{StaticResource BgCard}" Margin="0,0,6,0"
+                            Padding="10,5" FontSize="12" />
+                    <!-- 帮助 -->
+                    <Button Content="帮助" Background="{StaticResource BgCard}" Margin="0,0,6,0"
+                            Padding="10,5" FontSize="12" />
+                    <!-- 关于 -->
+                    <Button Content="关于" Background="{StaticResource BgCard}"
+                            Padding="10,5" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== B/C/D. 主体三栏区域 ==================== -->
+        <Grid Grid.Row="1" Margin="12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="{StaticResource MaterialPanelWidth}" />
+                <ColumnDefinition Width="{StaticResource ConfigPanelWidth}" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ========== B. 左侧素材区（§3.2-B） ========== -->
+            <Border Grid.Column="0" Background="{StaticResource BgPanel}"
+                    CornerRadius="6" Padding="12" Margin="0,0,8,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- 标题行 -->
+                    <Grid Margin="0,0,0,8">
+                        <TextBlock Text="素材库" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                        <TextBlock Text="0 个文件" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+
+                    <!-- 操作按钮行 -->
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                        <Button Content="+ 添加文件" Background="{StaticResource AccentPrimary}"
+                                Margin="0,0,4,4" Padding="10,5" FontSize="12" />
+                        <Button Content="+ 添加文件夹" Background="{StaticResource BgCard}"
+                                Margin="0,0,4,4" Padding="10,5" FontSize="12" />
+                        <Button Content="清空" Background="{StaticResource BgCard}"
+                                Foreground="{StaticResource AccentError}" Padding="10,5" FontSize="12" />
+                    </WrapPanel>
+
+                    <!-- 素材列表（占位） -->
+                    <ListBox Grid.Row="2" Background="{StaticResource BgCard}"
+                             BorderThickness="0" Margin="0,0,0,8" />
+
+                    <!-- 底部提示 -->
+                    <TextBlock Grid.Row="3" Text="拖拽视频文件或文件夹到此处"
+                               Foreground="{StaticResource TextSecondary}" FontSize="11"
+                               HorizontalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- ========== C. 中间配置区（§3.2-C） ========== -->
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Margin="0,0,8,0">
+                <StackPanel>
+                    <!-- C1. 输出设置卡片（§3.3） -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="输出设置" Style="{StaticResource SectionTitle}" />
+
+                            <!-- 输出目录 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="输出目录" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="./output" FontSize="12" Margin="6,0" />
+                                <Button Grid.Column="2" Content="..." Padding="8,3" FontSize="12"
+                                        Background="{StaticResource BgCard}" />
+                            </Grid>
+
+                            <!-- 输出格式 + 视频比例 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="输出格式" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                    <ComboBox SelectedIndex="0" FontSize="12">
+                                        <ComboBoxItem Content="MP4" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="视频比例" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                    <ComboBox SelectedIndex="0" FontSize="12">
+                                        <ComboBoxItem Content="9:16（竖屏）" />
+                                        <ComboBoxItem Content="16:9（横屏）" />
+                                        <ComboBoxItem Content="1:1（方形）" />
+                                        <ComboBoxItem Content="保持原比例" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 分辨率 + 编码器 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,6,0">
+                                    <TextBlock Text="分辨率" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                    <ComboBox SelectedIndex="1" FontSize="12">
+                                        <ComboBoxItem Content="720P" />
+                                        <ComboBoxItem Content="1080P" />
+                                        <ComboBoxItem Content="原分辨率" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="编码器" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                    <ComboBox SelectedIndex="0" FontSize="12">
+                                        <ComboBoxItem Content="自动" />
+                                        <ComboBoxItem Content="CPU H.264" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- 保留原音 + 文件命名 -->
+                            <CheckBox Content="保留原音频" IsChecked="True" FontSize="12"
+                                      Margin="0,0,0,6" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="文件命名" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="date_index" FontSize="12" Margin="6,0,0,0" ToolTip="支持模板：date / index / random" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- C2. 混剪设置卡片（§3.4） -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="混剪设置" Style="{StaticResource SectionTitle}" />
+
+                            <!-- 生成数量 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="生成数量" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="10" FontSize="12" Margin="6,0,0,0" />
+                            </Grid>
+
+                            <!-- 目标时长 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="目标时长" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <ComboBox Grid.Column="1" SelectedIndex="1" FontSize="12" Margin="6,0,0,0">
+                                    <ComboBoxItem Content="15 秒" />
+                                    <ComboBoxItem Content="30 秒" />
+                                    <ComboBoxItem Content="60 秒" />
+                                    <ComboBoxItem Content="自定义" />
+                                </ComboBox>
+                            </Grid>
+
+                            <!-- 片段数 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="每条片段数" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <Grid Grid.Column="1" Margin="6,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="3" FontSize="12" />
+                                    <TextBlock Text="-" Foreground="{StaticResource TextSecondary}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                                    <TextBox Grid.Column="2" Text="8" FontSize="12" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- 单片段时长 -->
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="单片段时长" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <Grid Grid.Column="1" Margin="6,0,0,0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="20" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Text="2" FontSize="12" />
+                                    <TextBlock Text="-" Foreground="{StaticResource TextSecondary}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="12" />
+                                    <TextBox Grid.Column="2" Text="6" FontSize="12" />
+                                </Grid>
+                            </Grid>
+
+                            <!-- 选项 -->
+                            <CheckBox Content="随机排序片段" IsChecked="True" FontSize="12" />
+                            <CheckBox Content="允许同条视频内重复素材" IsChecked="True" FontSize="12" />
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="100" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="最大并发数" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="1" FontSize="12" Margin="6,0,0,0" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- C3. 差异化策略卡片（§3.5） -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="差异化策略" Style="{StaticResource SectionTitle}" />
+
+                            <!-- 处理强度 -->
+                            <StackPanel Margin="0,0,0,8">
+                                <TextBlock Text="处理强度" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Button Content="轻度" Padding="14,4" FontSize="12"
+                                            Background="{StaticResource BgCard}" Margin="0,0,6,0" />
+                                    <Button Content="中度" Padding="14,4" FontSize="12"
+                                            Background="{StaticResource AccentPrimary}" Margin="0,0,6,0" />
+                                    <Button Content="强度" Padding="14,4" FontSize="12"
+                                            Background="{StaticResource BgCard}" />
+                                </StackPanel>
+                            </StackPanel>
+
+                            <!-- 策略勾选项 -->
+                            <CheckBox Content="裁剪缩放（≤6%）" IsChecked="True" FontSize="12" Margin="0,2,0,2" />
+                            <CheckBox Content="颜色微调（亮度/对比度/饱和度）" IsChecked="True" FontSize="12" Margin="0,2,0,2" />
+                            <CheckBox Content="轻微变速（0.95-1.08）" IsChecked="True" FontSize="12" Margin="0,2,0,2" />
+                            <CheckBox Content="模糊背景（竖屏适配）" IsChecked="True" FontSize="12" Margin="0,2,0,2" />
+                            <CheckBox Content="水印文字" IsChecked="False" FontSize="12" Margin="0,2,0,2" />
+
+                            <!-- 水印内容（初期禁用） -->
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="80" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="水印内容" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="12" VerticalAlignment="Center" />
+                                <TextBox Grid.Column="1" Text="" FontSize="12" Margin="6,0,0,0"
+                                         IsEnabled="False" />
+                            </Grid>
+
+                            <!-- 更多选项 -->
+                            <CheckBox Content="镜像翻转（慎用）" IsChecked="False" FontSize="12" Margin="0,6,0,2" />
+                            <CheckBox Content="BGM混音（二期）" IsChecked="False" IsEnabled="False" FontSize="12" Margin="0,2,0,2" />
+                            <CheckBox Content="自动字幕（二期）" IsChecked="False" IsEnabled="False" FontSize="12" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- C4. 预设模板卡片（§3.6） -->
+                    <Border Style="{StaticResource CardStyle}">
+                        <StackPanel>
+                            <TextBlock Text="预设模板" Style="{StaticResource SectionTitle}" />
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox SelectedIndex="0" FontSize="12">
+                                    <ComboBoxItem Content="通用混剪（默认）" />
+                                    <ComboBoxItem Content="电商带货" />
+                                    <ComboBoxItem Content="口播视频" />
+                                    <ComboBoxItem Content="探店本地生活" />
+                                    <ComboBoxItem Content="影视解说" />
+                                    <ComboBoxItem Content="自定义" />
+                                </ComboBox>
+                                <Button Grid.Column="1" Content="保存为预设" Margin="6,0,6,0"
+                                        Background="{StaticResource BgCard}" Padding="10,5" FontSize="12" />
+                                <Button Grid.Column="2" Content="管理预设"
+                                        Background="{StaticResource BgCard}" Padding="10,5" FontSize="12" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ========== D. 右侧任务区（§3.2-D） ========== -->
+            <Border Grid.Column="2" Background="{StaticResource BgPanel}" CornerRadius="6" Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Tab 切换 -->
+                    <TabControl Background="Transparent" BorderThickness="0" Margin="0,0,0,8">
+                        <TabItem Header="任务队列" Foreground="{StaticResource TextPrimary}">
+                            <!-- D1. 任务队列（§3.7） -->
+                            <Grid Background="{StaticResource BgPanel}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+
+                                <!-- 顶部统计栏 -->
+                                <Border Background="{StaticResource BgCard}" CornerRadius="4"
+                                        Padding="10,8" Margin="0,8,0,8">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="总任务" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                        <TextBlock Text="0" Foreground="{StaticResource TextPrimary}"
+                                                   FontWeight="Bold" FontSize="11" Margin="4,0,16,0" />
+                                        <TextBlock Text="已完成" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                        <TextBlock Text="0" Foreground="{StaticResource AccentSuccess}"
+                                                   FontWeight="Bold" FontSize="11" Margin="4,0,16,0" />
+                                        <TextBlock Text="失败" Foreground="{StaticResource TextSecondary}" FontSize="11" />
+                                        <TextBlock Text="0" Foreground="{StaticResource AccentError}"
+                                                   FontWeight="Bold" FontSize="11" Margin="4,0,16,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- 任务列表（占位） -->
+                                <ListView Grid.Row="1" Background="{StaticResource BgCard}" BorderThickness="0" />
+                            </Grid>
+                        </TabItem>
+
+                        <TabItem Header="输出结果" Foreground="{StaticResource TextPrimary}">
+                            <!-- D2. 输出结果（§3.8） -->
+                            <Grid Background="{StaticResource BgPanel}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <!-- 筛选栏 -->
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,8">
+                                    <Button Content="全部" Background="{StaticResource AccentPrimary}"
+                                            Padding="10,4" FontSize="11" Margin="0,0,6,0" />
+                                    <Button Content="成功" Padding="10,4" FontSize="11"
+                                            Background="{StaticResource BgCard}" Margin="0,0,6,0" />
+                                    <Button Content="失败" Padding="10,4" FontSize="11"
+                                            Background="{StaticResource BgCard}" />
+                                </StackPanel>
+                                <!-- 结果列表（占位） -->
+                                <ListView Grid.Row="1" Background="{StaticResource BgCard}" BorderThickness="0" />
+                            </Grid>
+                        </TabItem>
+                    </TabControl>
+
+                    <!-- 底部操作按钮 -->
+                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button Content="生成任务" Background="{StaticResource AccentPrimary}"
+                                Width="100" Margin="0,0,6,0" />
+                        <Button Content="开始执行" Background="{StaticResource AccentSuccess}"
+                                Width="100" Margin="0,0,6,0" />
+                        <Button Content="暂停" Background="{StaticResource AccentWarning}"
+                                Width="70" Margin="0,0,6,0" />
+                        <Button Content="取消全部" Background="{StaticResource AccentError}"
+                                Width="80" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== E. 底部日志区（§3.2-E） ==================== -->
+        <Border Grid.Row="2" Background="{StaticResource BgPanel}" Height="{StaticResource LogPanelHeight}"
+                BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0">
+            <Grid Margin="12">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- 日志 Tab + 操作按钮 -->
+                <Grid>
+                    <TabControl Background="Transparent" BorderThickness="0">
+                        <TabItem Header="运行日志" Foreground="{StaticResource TextPrimary}">
+                            <ListView Background="{StaticResource BgCard}" BorderThickness="0" />
+                        </TabItem>
+                        <TabItem Header="错误日志" Foreground="{StaticResource TextPrimary}">
+                            <ListView Background="{StaticResource BgCard}" BorderThickness="0" />
+                        </TabItem>
+                        <TabItem Header="FFmpeg日志" Foreground="{StaticResource TextPrimary}">
+                            <ListView Background="{StaticResource BgCard}" BorderThickness="0" />
+                        </TabItem>
+                        <TabItem Header="诊断工具" Foreground="{StaticResource TextPrimary}">
+                            <StackPanel Background="{StaticResource BgCard}" Margin="0,0,4,4" VerticalAlignment="Center">
+                                <Button Content="导出诊断包" Background="{StaticResource AccentPrimary}"
+                                        Width="120" Padding="10,5" FontSize="12" Margin="10,10,10,6" />
+                                <Button Content="打开日志目录" Background="{StaticResource BgCard}"
+                                        Width="120" Padding="10,5" FontSize="12" Margin="10,0,10,10" />
+                            </StackPanel>
+                        </TabItem>
+                    </TabControl>
+
+                    <!-- 日志操作按钮（右上角） -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <Button Content="清空日志" Background="{StaticResource BgCard}" Padding="8,4" FontSize="11"
+                                Margin="0,0,6,0" />
+                        <Button Content="复制错误" Background="{StaticResource BgCard}" Padding="8,4" FontSize="11" />
+                    </StackPanel>
+                </Grid>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

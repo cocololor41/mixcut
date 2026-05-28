@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using Mixcut.Core.Models;
-using Mixcut.Core.Enums;
+using TaskStatus = Mixcut.Core.Enums.TaskStatus;
 
 namespace Mixcut.FFmpeg;
 

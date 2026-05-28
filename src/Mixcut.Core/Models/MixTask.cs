@@ -1,5 +1,5 @@
 using System.Text.Json.Serialization;
-using Mixcut.Core.Enums;
+using TaskStatus = Mixcut.Core.Enums.TaskStatus;
 
 namespace Mixcut.Core.Models;
 
