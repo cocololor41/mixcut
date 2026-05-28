@@ -25,9 +25,13 @@ public partial class MainViewModel : ObservableObject
 
     private readonly LibVLC _libVlc;
     private readonly MediaPlayer _mediaPlayer;
+    private bool _syncingPositionFromPlayer;
 
     [ObservableProperty]
     private bool _isPlaying;
+
+    [ObservableProperty]
+    private bool _hasPreviewMedia;
 
     [ObservableProperty]
     private double _positionSeconds;
@@ -36,7 +40,7 @@ public partial class MainViewModel : ObservableObject
     private double _durationSeconds;
 
     [ObservableProperty]
-    private int _volume = 80;
+    private int _volume = 100;
 
     [ObservableProperty]
     private bool _isMuted;
@@ -49,6 +53,12 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>MediaPlayer 由 MainWindow 绑定到 VideoView</summary>
     public MediaPlayer MediaPlayer => _mediaPlayer;
+
+    public string PositionDisplay => FormatPlaybackTime(PositionSeconds);
+
+    public string DurationDisplay => FormatPlaybackTime(DurationSeconds);
+
+    public string PlayPauseButtonText => IsPlaying ? "⏸ 暂停" : "▶ 播放";
 
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
@@ -143,6 +153,7 @@ public partial class MainViewModel : ObservableObject
             _libVlc = new LibVLC();
             _mediaPlayer = new MediaPlayer(_libVlc);
             _mediaPlayer.EnableHardwareDecoding = true;
+            _mediaPlayer.Volume = Volume;
             Log("LibVLC 初始化成功");
         }
         catch (Exception ex)
@@ -153,6 +164,18 @@ public partial class MainViewModel : ObservableObject
         _mediaPlayer.Playing += (_, _) =>
         {
             App.Current.Dispatcher.Invoke(() => IsPlaying = true);
+        };
+        _mediaPlayer.Paused += (_, _) =>
+        {
+            App.Current.Dispatcher.Invoke(() => IsPlaying = false);
+        };
+        _mediaPlayer.Stopped += (_, _) =>
+        {
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                IsPlaying = false;
+                PositionSeconds = 0;
+            });
         };
         _mediaPlayer.EndReached += (_, _) =>
         {
@@ -166,9 +189,11 @@ public partial class MainViewModel : ObservableObject
         {
             App.Current.Dispatcher.Invoke(() =>
             {
+                _syncingPositionFromPlayer = true;
                 PositionSeconds = e.Time / 1000.0;
                 if (_mediaPlayer.Length > 0)
                     DurationSeconds = _mediaPlayer.Length / 1000.0;
+                _syncingPositionFromPlayer = false;
             });
         };
     }
@@ -247,14 +272,50 @@ public partial class MainViewModel : ObservableObject
     {
         _mediaPlayer.Stop();
         IsPlaying = false;
+        HasPreviewMedia = false;
         PositionSeconds = 0;
+    }
+
+    [RelayCommand]
+    private void Pause()
+    {
+        if (_mediaPlayer.IsPlaying)
+            _mediaPlayer.Pause();
+    }
+
+    partial void OnPositionSecondsChanged(double value)
+    {
+        OnPropertyChanged(nameof(PositionDisplay));
+
+        if (_syncingPositionFromPlayer || _mediaPlayer.Media == null || _mediaPlayer.Length <= 0)
+            return;
+
+        Seek(value);
+    }
+
+    partial void OnDurationSecondsChanged(double value)
+    {
+        OnPropertyChanged(nameof(DurationDisplay));
+    }
+
+    partial void OnIsPlayingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PlayPauseButtonText));
+    }
+
+    partial void OnHasPreviewMediaChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PlayPauseButtonText));
     }
 
     /// <summary>拖动进度条</summary>
     public void Seek(double value)
     {
-        var ms = (long)(value * _mediaPlayer.Length);
-        _mediaPlayer.Time = ms;
+        if (_mediaPlayer.Length <= 0) return;
+
+        var ms = (long)Math.Clamp(value * 1000.0, 0, _mediaPlayer.Length);
+        if (Math.Abs(_mediaPlayer.Time - ms) > 250)
+            _mediaPlayer.Time = ms;
     }
 
     /// <summary>音量变化</summary>
@@ -275,8 +336,24 @@ public partial class MainViewModel : ObservableObject
     private void PlayMedia(string path)
     {
         _mediaPlayer.Stop();
+        HasPreviewMedia = true;
+        PositionSeconds = 0;
+        DurationSeconds = 0;
         var media = new Media(_libVlc, new Uri(path));
+        _mediaPlayer.Volume = Volume;
+        _mediaPlayer.Mute = IsMuted;
         _mediaPlayer.Play(media);
+    }
+
+    private static string FormatPlaybackTime(double seconds)
+    {
+        if (seconds <= 0)
+            return "00:00";
+
+        var time = TimeSpan.FromSeconds(seconds);
+        return time.TotalHours >= 1
+            ? time.ToString(@"hh\:mm\:ss")
+            : time.ToString(@"mm\:ss");
     }
 
     // ==================== 音频设置（绑定 UI Tab） ====================

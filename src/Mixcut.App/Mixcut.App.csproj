@@ -18,14 +18,25 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <!-- Keep VS F5 output self-contained so the app starts without a machine-wide .NET Desktop Runtime install. -->
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <OutputPath>..\..\deploy\</OutputPath>
-    <PublishDir>..\..\deploy\</PublishDir>
-    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
   </PropertyGroup>
 
-  <Target Name="CopyFfmpeg" AfterTargets="Build;Publish">
+  <PropertyGroup>
+    <PublishDir>..\..\deploy\win-x64\</PublishDir>
+  </PropertyGroup>
+
+  <Target Name="CopyFfmpegToBuildOutput" AfterTargets="Build">
+    <ItemGroup>
+      <FfmpegFiles Include="..\..\tools\ffmpeg\ffmpeg.exe" />
+      <FfmpegFiles Include="..\..\tools\ffmpeg\ffprobe.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FfmpegFiles)" DestinationFolder="$(TargetDir)ffmpeg" SkipUnchangedFiles="true" />
+  </Target>
+
+  <Target Name="CopyFfmpegToPublishOutput" AfterTargets="Publish">
     <ItemGroup>
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffmpeg.exe" />
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffprobe.exe" />

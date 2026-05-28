@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using Mixcut.Core.Models;
 
@@ -41,24 +43,15 @@ public class FfprobeClient
         var json = await process.StandardOutput.ReadToEndAsync(ct);
         await process.WaitForExitAsync(ct);
 
-        if (string.IsNullOrWhiteSpace(json)) return null;
-
-        // ffprobe JSON 可能包含未正确转义的反斜杠（Windows路径），预处理修复
-        json = SanitizeFfprobeJson(json);
-
-        JsonDocument doc;
-        try
-        {
-            doc = JsonDocument.Parse(json);
-        }
-        catch (JsonException ex)
-        {
-            LogProbeError(filePath, json, ex);
+        if (string.IsNullOrWhiteSpace(json))
             return null;
-        }
+
+        // 优先解析 ffprobe 原始输出，避免把本来合法的 Windows 路径再次转义坏。
+        using var doc = TryParseProbeJson(filePath, json);
+        if (doc == null)
+            return null;
 
         var root = doc.RootElement;
-
         var info = new MediaInfo
         {
             Id = Path.GetFileNameWithoutExtension(filePath),
@@ -69,43 +62,29 @@ public class FfprobeClient
 
         if (root.TryGetProperty("format", out var format))
         {
-            // duration 可能是字符串类型（如 "29.233333"）
-            if (format.TryGetProperty("duration", out var dur))
-            {
-                if (dur.ValueKind == JsonValueKind.String && double.TryParse(dur.GetString(), out var d))
-                    info.Duration = d;
-                else if (dur.TryGetDouble(out var d2))
-                    info.Duration = d2;
-            }
-            if (format.TryGetProperty("bit_rate", out var br))
-            {
-                if (br.ValueKind == JsonValueKind.String && long.TryParse(br.GetString(), out var b))
-                    info.Bitrate = b;
-                else if (br.TryGetInt64(out var b2))
-                    info.Bitrate = b2;
-            }
+            if (format.TryGetProperty("duration", out var duration))
+                info.Duration = GetDoubleValue(duration);
+
+            if (format.TryGetProperty("bit_rate", out var bitRate))
+                info.Bitrate = GetLongValue(bitRate);
         }
 
         if (root.TryGetProperty("streams", out var streams))
         {
             foreach (var stream in streams.EnumerateArray())
             {
-                if (stream.TryGetProperty("codec_type", out var ctProp) && ctProp.GetString() == "video")
+                if (stream.TryGetProperty("codec_type", out var codecType) && codecType.GetString() == "video")
                 {
                     info.Width = GetIntValue(stream, "width");
                     info.Height = GetIntValue(stream, "height");
-                    if (stream.TryGetProperty("r_frame_rate", out var fps))
-                    {
-                        var parts = fps.GetString()?.Split('/');
-                        if (parts?.Length == 2 && double.TryParse(parts[0], out var num) && double.TryParse(parts[1], out var den) && den != 0)
-                            info.Fps = num / den;
-                    }
-                    info.VideoCodec = stream.TryGetProperty("codec_name", out var vc) ? vc.GetString() ?? "" : "";
+                    info.Fps = GetFrameRate(stream);
+                    info.VideoCodec = GetStringValue(stream, "codec_name");
                 }
-                if (stream.TryGetProperty("codec_type", out var atProp) && atProp.GetString() == "audio")
+
+                if (stream.TryGetProperty("codec_type", out codecType) && codecType.GetString() == "audio")
                 {
                     info.HasAudio = true;
-                    info.AudioCodec = stream.TryGetProperty("codec_name", out var ac) ? ac.GetString() ?? "" : "";
+                    info.AudioCodec = GetStringValue(stream, "codec_name");
                 }
             }
         }
@@ -113,48 +92,136 @@ public class FfprobeClient
         return info;
     }
 
-    private static int GetIntValue(JsonElement el, string prop)
+    private static JsonDocument? TryParseProbeJson(string filePath, string rawJson)
     {
-        if (!el.TryGetProperty(prop, out var val)) return 0;
-        if (val.ValueKind == JsonValueKind.String && int.TryParse(val.GetString(), out var i))
-            return i;
-        return val.TryGetInt32(out var i2) ? i2 : 0;
-    }
-
-    /// <summary>修复 ffprobe JSON 中未正确转义的反斜杠</summary>
-    private static string SanitizeFfprobeJson(string raw)
-    {
-        // ffprobe 在输出 Windows 路径时可能包含未转义的反斜杠
-        // 例如 "filename": "C:\path\to\file" 应为 "filename": "C:\\path\\to\\file"
-        // 简单处理：在 JSON 字符串值内，将单个 \ 替换为 \\
-        var sb = new System.Text.StringBuilder();
-        bool inString = false;
-        for (int i = 0; i < raw.Length; i++)
+        try
         {
-            char c = raw[i];
-            if (c == '"') inString = !inString;
-            if (inString && c == '\\' && i + 1 < raw.Length && raw[i + 1] != '\\' && raw[i + 1] != '"' && raw[i + 1] != '/' && raw[i + 1] != 'b' && raw[i + 1] != 'f' && raw[i + 1] != 'n' && raw[i + 1] != 'r' && raw[i + 1] != 't' && raw[i + 1] != 'u')
+            return JsonDocument.Parse(rawJson);
+        }
+        catch (JsonException firstEx)
+        {
+            var sanitizedJson = SanitizeFfprobeJson(rawJson);
+            try
             {
-                sb.Append("\\\\");
+                return JsonDocument.Parse(sanitizedJson);
             }
-            else
+            catch (JsonException)
             {
-                sb.Append(c);
+                LogProbeError(filePath, rawJson, firstEx);
+                return null;
             }
         }
+    }
+
+    private static string GetStringValue(JsonElement element, string propertyName)
+    {
+        return element.TryGetProperty(propertyName, out var value)
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+    }
+
+    private static int GetIntValue(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.String &&
+            int.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+
+        return value.TryGetInt32(out var direct) ? direct : 0;
+    }
+
+    private static long GetLongValue(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String &&
+            long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+
+        return value.TryGetInt64(out var direct) ? direct : 0;
+    }
+
+    private static double GetDoubleValue(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.String &&
+            double.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+            return parsed;
+
+        return value.TryGetDouble(out var direct) ? direct : 0;
+    }
+
+    private static double GetFrameRate(JsonElement stream)
+    {
+        if (!stream.TryGetProperty("r_frame_rate", out var fps))
+            return 0;
+
+        var parts = fps.GetString()?.Split('/');
+        if (parts?.Length != 2)
+            return 0;
+
+        if (!double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var numerator))
+            return 0;
+
+        if (!double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var denominator) || denominator == 0)
+            return 0;
+
+        return numerator / denominator;
+    }
+
+    private static string SanitizeFfprobeJson(string raw)
+    {
+        var sb = new StringBuilder(raw.Length + 16);
+        var inString = false;
+        var escaping = false;
+
+        for (var i = 0; i < raw.Length; i++)
+        {
+            var current = raw[i];
+
+            if (inString && current == '\\' && !escaping)
+            {
+                if (i + 1 < raw.Length && !IsValidEscapeCharacter(raw[i + 1]))
+                {
+                    sb.Append("\\\\");
+                    continue;
+                }
+
+                escaping = true;
+                sb.Append(current);
+                continue;
+            }
+
+            if (current == '"' && !escaping)
+                inString = !inString;
+
+            sb.Append(current);
+            escaping = false;
+        }
+
         return sb.ToString();
     }
 
-    /// <summary>记录探针解析错误日志</summary>
+    private static bool IsValidEscapeCharacter(char value)
+    {
+        return value is '\\' or '"' or '/' or 'b' or 'f' or 'n' or 'r' or 't' or 'u';
+    }
+
     private static void LogProbeError(string filePath, string raw, JsonException ex)
     {
         try
         {
             var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
-            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            if (!Directory.Exists(dir))
+                Directory.CreateDirectory(dir);
+
             var log = Path.Combine(dir, $"probe_error_{Path.GetFileNameWithoutExtension(filePath)}.txt");
-            File.WriteAllText(log, $"Error: {ex.Message}\nLine: {ex.LineNumber}\nByte: {ex.BytePositionInLine}\n\nRaw:\n{raw[..Math.Min(raw.Length, 5000)]}");
+            File.WriteAllText(
+                log,
+                $"Error: {ex.Message}\nLine: {ex.LineNumber}\nByte: {ex.BytePositionInLine}\n\nRaw:\n{raw[..Math.Min(raw.Length, 5000)]}");
         }
-        catch { }
+        catch
+        {
+            // Ignore logging failures so probe errors do not cascade into UI failures.
+        }
     }
 }

@@ -1,5 +1,6 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
+using System.Windows.Input;
 using Mixcut.App.ViewModels;
 using Mixcut.Core.Models;
 
@@ -14,6 +15,9 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+
+        StateChanged += (_, _) => UpdateWindowControlGlyph();
+        UpdateWindowControlGlyph();
 
         // 注入 VideoView 并绑定 MediaPlayer
         _vm.VideoView = PlayerView;
@@ -37,9 +41,9 @@ public partial class MainWindow : Window
                 TaskEmptyCard.Visibility = _vm.HasTasks ? Visibility.Collapsed : Visibility.Visible;
                 TaskGrid.Visibility = _vm.HasTasks ? Visibility.Visible : Visibility.Collapsed;
             }
-            if (e.PropertyName == nameof(MainViewModel.IsPlaying))
+            if (e.PropertyName == nameof(MainViewModel.HasPreviewMedia))
             {
-                PreviewEmptyGuide.Visibility = _vm.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
+                PreviewEmptyGuide.Visibility = _vm.HasPreviewMedia ? Visibility.Collapsed : Visibility.Visible;
             }
         };
 
@@ -71,16 +75,20 @@ public partial class MainWindow : Window
             _vm.ImportFromDrop(files);
     }
 
-    /// <summary>整个左侧面板拖拽 — 根据当前激活 Tab 路由到视频或音频导入</summary>
+    /// <summary>整个左侧面板拖拽，根据文件类型路由到视频或音频导入。</summary>
     private void PanelArea_Drop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files)
+            return;
 
-        // 判断当前激活的 Tab：简单处理——先试视频格式，没有则试音频
         var videoExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v" };
+        {
+            ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"
+        };
         var audioExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            { ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg" };
+        {
+            ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"
+        };
 
         var videoFiles = files.Where(f => videoExts.Contains(Path.GetExtension(f))).ToArray();
         var audioFiles = files.Where(f => audioExts.Contains(Path.GetExtension(f))).ToArray();
@@ -90,9 +98,12 @@ public partial class MainWindow : Window
             VideoTab.IsSelected = true;
             _vm.ImportFromDrop(videoFiles);
         }
+
         if (audioFiles.Length > 0)
         {
-            if (videoFiles.Length == 0) AudioTab.IsSelected = true;
+            if (videoFiles.Length == 0)
+                AudioTab.IsSelected = true;
+
             _vm.ImportAudioFromDrop(audioFiles);
         }
     }
@@ -101,5 +112,46 @@ public partial class MainWindow : Window
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
             _vm.ImportAudioFromDrop(files);
+    }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left)
+            return;
+
+        if (e.ClickCount == 2)
+        {
+            ToggleWindowState();
+            return;
+        }
+
+        DragMove();
+    }
+
+    private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void ToggleMaximizeWindow_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleWindowState();
+    }
+
+    private void CloseWindow_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void ToggleWindowState()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void UpdateWindowControlGlyph()
+    {
+        TitleBarMaximizeGlyph.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
     }
 }
