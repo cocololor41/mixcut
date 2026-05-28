@@ -79,25 +79,42 @@ public class VideoRenderer
         // === 3) 构建 filter_complex ===
         var sb = new StringBuilder();
         var concatVideoInputs = new List<string>();
+        var strategyBuilder = new StrategyFilterBuilder();
 
         for (int i = 0; i < segments.Count; i++)
         {
             var vName = $"[v{i}]";
-            sb.AppendLine($"[{i}:v]scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30{vName};");
+
+            // 策略滤镜（放在 scale/pad 之前）
+            var strategyVf = strategyBuilder.BuildVideoFilters();
+            var vfChain = string.IsNullOrEmpty(strategyVf)
+                ? $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
+                : $"{strategyVf},scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
+
+            sb.AppendLine($"[{i}:v]{vfChain}{vName};");
             concatVideoInputs.Add(vName);
         }
 
         if (mode == AudioMode.KeepOriginal)
         {
-            // === 保留原音频 ===
-            var concatAudioInputs = new List<string>();
+            // === 保留原音频（concat 输入顺序：v0 a0 v1 a1 ...） ===
+            var concatInputs = new List<string>();
             for (int i = 0; i < segments.Count; i++)
             {
+                var vName = $"[v{i}]";
                 var aName = $"[a{i}]";
-                sb.AppendLine($"[{i}:a]aresample=44100{aName};");
-                concatAudioInputs.Add(aName);
+
+                // 策略音频滤镜（如 atempo）+ 统一采样率
+                var strategyAf = strategyBuilder.BuildAudioFilters();
+                var afChain = string.IsNullOrEmpty(strategyAf)
+                    ? $"aresample=44100"
+                    : $"{strategyAf},aresample=44100";
+                sb.AppendLine($"[{i}:a]{afChain}{aName};");
+
+                concatInputs.Add(vName);
+                concatInputs.Add(aName);
             }
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}{string.Join("", concatAudioInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa]");
+            sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa]");
         }
         else if (mode == AudioMode.RemoveOriginal)
         {
