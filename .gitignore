@@ -1,0 +1,30 @@
+## .NET
+bin/
+obj/
+*.user
+*.suo
+*.cache
+*.vs/
+*.DotSettings.user
+*.nupkg
+**/packages/
+
+## IDE
+.idea/
+.vscode/
+*.swp
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Build
+TestResults/
+*.log
+
+## Mixcut
+output/
+logs/
+*.db
+*.zip
+素材库/

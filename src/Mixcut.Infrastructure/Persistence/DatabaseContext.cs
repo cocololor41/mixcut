@@ -1,0 +1,91 @@
+using Microsoft.Data.Sqlite;
+
+namespace Mixcut.Infrastructure.Persistence;
+
+public class DatabaseContext : IDisposable
+{
+    private readonly SqliteConnection _connection;
+
+    public DatabaseContext(string dbPath)
+    {
+        var dir = Path.GetDirectoryName(dbPath);
+        if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
+            Directory.CreateDirectory(dir);
+
+        _connection = new SqliteConnection($"Data Source={dbPath}");
+        _connection.Open();
+        InitializeSchema();
+    }
+
+    public SqliteConnection Connection => _connection;
+
+    private void InitializeSchema()
+    {
+        using var cmd = _connection.CreateCommand();
+        cmd.CommandText = @"
+            CREATE TABLE IF NOT EXISTS MediaAssets (
+                Id TEXT PRIMARY KEY,
+                Path TEXT NOT NULL,
+                FileName TEXT NOT NULL,
+                Duration REAL NOT NULL,
+                Width INTEGER NOT NULL,
+                Height INTEGER NOT NULL,
+                Fps REAL NOT NULL,
+                VideoCodec TEXT,
+                AudioCodec TEXT,
+                Bitrate INTEGER,
+                HasAudio INTEGER NOT NULL,
+                FileSize INTEGER NOT NULL,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS MixJobs (
+                Id TEXT PRIMARY KEY,
+                PlanJson TEXT NOT NULL,
+                StrategyFingerprint TEXT NOT NULL,
+                OutputPath TEXT,
+                Status TEXT NOT NULL DEFAULT 'Pending',
+                RetryCount INTEGER NOT NULL DEFAULT 0,
+                ErrorMessage TEXT,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                StartedAt TEXT,
+                CompletedAt TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS MixTasks (
+                TaskId TEXT PRIMARY KEY,
+                JobId TEXT NOT NULL,
+                Status TEXT NOT NULL DEFAULT 'Pending',
+                FfmpegArgs TEXT,
+                OutputPath TEXT,
+                RetryCount INTEGER NOT NULL DEFAULT 0,
+                ErrorMessage TEXT,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
+                StartedAt TEXT,
+                CompletedAt TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS StrategyPresets (
+                Id TEXT PRIMARY KEY,
+                Name TEXT NOT NULL,
+                PresetJson TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS TaskLogs (
+                Id INTEGER PRIMARY KEY AUTOINCREMENT,
+                TaskId TEXT NOT NULL,
+                Level TEXT NOT NULL,
+                Message TEXT NOT NULL,
+                Timestamp TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+        ";
+        cmd.ExecuteNonQuery();
+    }
+
+    public void Dispose()
+    {
+        _connection?.Close();
+        _connection?.Dispose();
+    }
+}
