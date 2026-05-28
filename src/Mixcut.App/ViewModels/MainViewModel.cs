@@ -674,6 +674,53 @@ public partial class MainViewModel : ObservableObject
             : 0;
     }
 
+    /// <summary>生成低清预览 — 选中任务的 ultrafast 480p 预览</summary>
+    [RelayCommand]
+    private async Task GeneratePreview()
+    {
+        var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending);
+        if (task?.MixPlan == null) return;
+
+        var previewPath = Path.Combine(
+            Path.GetDirectoryName(task.OutputPath) ?? "output",
+            Path.GetFileNameWithoutExtension(task.OutputPath) + "_preview.mp4");
+
+        var plan = new OutputVideoPlan
+        {
+            OutputFileName = Path.GetFileName(previewPath),
+            Segments = task.MixPlan.Segments.Select(s => new VideoSegment
+            {
+                SourceFilePath = s.MediaPath,
+                StartSeconds = s.SourceStartSeconds,
+                DurationSeconds = s.Duration
+            }).ToList(),
+            TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration)
+        };
+
+        // 低清预览压缩参数
+        var previewComp = new VideoCompressionOptions
+        {
+            Enabled = true, Preset = "ultrafast", Crf = 32,
+            AudioBitrateKbps = 96, Faststart = true
+        };
+
+        task.Status = Core.Enums.TaskStatus.GeneratingPreview;
+        Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
+
+        var result = await _renderer.RenderAsync(plan, previewPath,
+            compression: previewComp, audioSettings: BuildAudioSettings());
+
+        task.PreviewPath = result.Success ? previewPath : null;
+        task.Status = result.Success ? Core.Enums.TaskStatus.Pending : Core.Enums.TaskStatus.Failed;
+
+        // 预览生成后自动播放
+        if (result.Success)
+        {
+            PlayMedia(previewPath);
+            PreviewTitle = $"预览 — {plan.OutputFileName}";
+        }
+    }
+
     /// <summary>暂停队列 — 发送取消令牌，不终止当前正在跑的 FFmpeg 进程</summary>
     [RelayCommand]
     private void PauseQueue()

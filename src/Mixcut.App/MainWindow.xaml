@@ -1118,7 +1118,8 @@
                                     Command="{Binding AnalyzeMaterialsCommand}" />
                             <Button Content="生成任务列表" Style="{StaticResource PrimaryButton}" Width="100" Margin="0,0,6,4"
                                     Command="{Binding GenerateTaskListCommand}" />
-                            <Button Content="生成预览" Style="{StaticResource ButtonSecondary}" Width="85" Margin="0,0,6,4" />
+                            <Button Content="生成预览" Style="{StaticResource ButtonSecondary}" Width="85" Margin="0,0,6,4"
+                                    Command="{Binding GeneratePreviewCommand}" />
                             <Button Content="开始批量生成" Style="{StaticResource SuccessButton}" Width="100" Margin="0,0,6,4"
                                     Command="{Binding StartBatchRenderCommand}" />
                             <Button Content="暂停" Style="{StaticResource WarningButton}" Width="65" Margin="0,0,6,4"
