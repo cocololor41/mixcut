@@ -52,11 +52,9 @@
                             Padding="10,4" Margin="0,0,12,0">
                         <TextBlock Text="体验版" Foreground="{StaticResource TextSecondary}" FontSize="12" />
                     </Border>
-                    <Button Content="设置" Style="{StaticResource ButtonSecondary}" Margin="0,0,6,0"
-                            Padding="10,5" />
-                    <Button Content="帮助" Style="{StaticResource ButtonSecondary}" Margin="0,0,6,0"
-                            Padding="10,5" />
-                    <Button Content="关于" Style="{StaticResource ButtonSecondary}" Padding="10,5" />
+                    <Button Content="设置" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0" />
+                    <Button Content="帮助" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0" />
+                    <Button Content="关于" Style="{StaticResource ButtonGhost}" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -65,7 +63,7 @@
         <Grid Grid.Row="1" Margin="12,10,12,6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280" />
-                <ColumnDefinition Width="400" />
+                <ColumnDefinition Width="420" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
 
@@ -93,8 +91,22 @@
                                 Foreground="{StaticResource AccentError}" Padding="10,5" />
                     </WrapPanel>
 
-                    <!-- 空状态引导 -->                    <TextBlock Grid.Row="2" Text="拖拽视频文件或文件夹到这里&#x0a;支持 mp4 / mov / mkv / avi / webm"
-                               Style="{StaticResource EmptyGuideStyle}" x:Name="MaterialEmptyGuide" />
+                    <!-- 空状态引导 -->
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center"
+                                x:Name="MaterialEmptyGuide">
+                        <!-- 文件夹图标占位 -->
+                        <Border Width="48" Height="48" Background="{StaticResource BgCard}"
+                                CornerRadius="8" HorizontalAlignment="Center" Margin="0,0,0,12">
+                            <TextBlock Text="&#x1F4C1;" FontSize="24"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="拖拽视频文件或文件夹到这里"
+                                   Foreground="{StaticResource TextSecondary}" FontSize="13"
+                                   HorizontalAlignment="Center" />
+                        <TextBlock Text="支持 mp4 / mov / mkv / avi / webm"
+                                   Foreground="{StaticResource TextMuted}" FontSize="11"
+                                   HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
 
                     <!-- DataGrid（隐藏，后续绑定数据后显示） -->
                     <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="MaterialGrid">
@@ -357,42 +369,58 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 统计栏 -->
-                    <Border Background="{StaticResource BgCard}" CornerRadius="4"
-                            Padding="10,8" Margin="0,0,0,8">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-                            <StackPanel Orientation="Horizontal">
-                                <StackPanel Margin="0,0,18,0">
-                                    <TextBlock Text="总任务" Style="{StaticResource StatLabelStyle}" />
-                                    <TextBlock Text="0" Style="{StaticResource StatValueStyle}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,18,0">
-                                    <TextBlock Text="运行中" Style="{StaticResource StatLabelStyle}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource AccentPrimary}"
-                                               FontWeight="Bold" FontSize="14" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,18,0">
-                                    <TextBlock Text="已完成" Style="{StaticResource StatLabelStyle}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource AccentSuccess}"
-                                               FontWeight="Bold" FontSize="14" />
-                                </StackPanel>
-                                <StackPanel>
-                                    <TextBlock Text="失败" Style="{StaticResource StatLabelStyle}" />
-                                    <TextBlock Text="0" Foreground="{StaticResource AccentError}"
-                                               FontWeight="Bold" FontSize="14" />
-                                </StackPanel>
+                    <!-- 统计小卡片 -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="总任务" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="0" Style="{StaticResource StatCardValue}" />
                             </StackPanel>
-                            <ProgressBar Grid.Row="1" Value="0" Maximum="100" Margin="0,6,0,0" />
-                        </Grid>
-                    </Border>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="运行中" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="0" Foreground="{StaticResource AccentPrimary}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="已完成" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="0" Foreground="{StaticResource AccentSuccess}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="失败" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="0" Foreground="{StaticResource AccentError}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                        <!-- 进度 -->
+                        <Border Background="{StaticResource BgCard}" CornerRadius="4"
+                                Padding="10,6" MinWidth="100">
+                            <StackPanel>
+                                <TextBlock Text="总进度" Style="{StaticResource StatCardLabel}" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar Value="0" Maximum="100" VerticalAlignment="Center"
+                                                 Margin="0,0,6,0" />
+                                    <TextBlock Grid.Column="1" Text="0%" Foreground="{StaticResource TextSecondary}"
+                                               FontSize="11" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
 
-                    <!-- 操作按钮行 -->
+                    <!-- 操作按钮 -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
                         <Button Content="生成任务" Width="90" Margin="0,0,6,0" />
                         <Button Content="开始执行" Width="90"
@@ -402,17 +430,27 @@
                         <Button Content="取消全部" Width="75" Style="{StaticResource ButtonDanger}" />
                     </StackPanel>
 
-                    <!-- 任务队列表格空状态卡片 -->
+                    <!-- 任务队列空状态卡片 -->
                     <Border Grid.Row="2" Background="{StaticResource BgCard}" CornerRadius="6"
                             Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            MaxWidth="300" x:Name="TaskEmptyCard">
+                            MaxWidth="320" x:Name="TaskEmptyCard">
                         <StackPanel>
                             <TextBlock Text="暂无任务" Foreground="{StaticResource TextMuted}"
                                        FontSize="16" FontWeight="SemiBold"
                                        HorizontalAlignment="Center" Margin="0,0,0,8" />
                             <TextBlock Text="添加素材并点击&#x201C;生成任务&#x201D;后，任务会显示在这里。"
                                        Foreground="{StaticResource TextMuted}" FontSize="12"
-                                       TextWrapping="Wrap" TextAlignment="Center" />
+                                       TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,12" />
+                            <Border Background="{StaticResource BgPanel}" CornerRadius="4"
+                                    Padding="12,8" HorizontalAlignment="Stretch">
+                                <StackPanel>
+                                    <TextBlock Text="流程引导" Foreground="{StaticResource TextSecondary}"
+                                               FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                    <TextBlock Text="1. 添加素材 &#x2192; 2. 配置参数 &#x2192; 3. 生成任务 &#x2192; 4. 开始执行"
+                                               Foreground="{StaticResource TextMuted}" FontSize="11"
+                                               TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
 
@@ -427,12 +465,23 @@
                             <DataGridTextColumn Header="操作" Width="80" />
                         </DataGrid.Columns>
                     </DataGrid>
+
+                    <!-- 任务执行摘要 -->
+                    <Border Grid.Row="3" Background="{StaticResource BgCard}" CornerRadius="4"
+                            Padding="10,6" Margin="0,8,0,0">
+                        <Grid>
+                            <TextBlock Text="当前任务：暂无" Foreground="{StaticResource TextMuted}"
+                                       FontSize="11" VerticalAlignment="Center" />
+                            <Button Content="查看详情" Style="{StaticResource ButtonGhost}"
+                                    HorizontalAlignment="Right" Padding="6,3" FontSize="11" />
+                        </Grid>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- ==================== E. 底部日志/结果面板 ==================== -->
-        <Border Grid.Row="2" Background="{StaticResource BgPanel}" MinHeight="160"
+        <Border Grid.Row="2" Background="{StaticResource BgPanel}" Height="190"
                 BorderBrush="{StaticResource DividerColor}" BorderThickness="0,1,0,0">
             <TabControl Margin="8,4,8,6">
                 <!-- Tab 1: 输出结果 -->
@@ -451,16 +500,20 @@
                                     Padding="10,4" />
                         </StackPanel>
 
-                        <DataGrid Grid.Row="1" x:Name="OutputGrid">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="文件名" Width="*" />
-                                <DataGridTextColumn Header="时长" Width="55" />
-                                <DataGridTextColumn Header="分辨率" Width="70" />
-                                <DataGridTextColumn Header="大小" Width="65" />
-                                <DataGridTextColumn Header="状态" Width="55" />
-                                <DataGridTextColumn Header="操作" Width="80" />
-                            </DataGrid.Columns>
-                        </DataGrid>
+                        <Grid Grid.Row="1">
+                            <TextBlock Text="暂无输出结果，任务完成后会显示在这里"
+                                       Style="{StaticResource EmptyGuideStyle}" Panel.ZIndex="0" />
+                            <DataGrid Panel.ZIndex="1" x:Name="OutputGrid">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="文件名" Width="*" />
+                                    <DataGridTextColumn Header="时长" Width="55" />
+                                    <DataGridTextColumn Header="分辨率" Width="70" />
+                                    <DataGridTextColumn Header="大小" Width="65" />
+                                    <DataGridTextColumn Header="状态" Width="55" />
+                                    <DataGridTextColumn Header="操作" Width="80" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
                     </Grid>
                 </TabItem>
 

@@ -54,6 +54,13 @@
             <Setter Property="Background" Value="{StaticResource AccentError}" />
         </Style>
 
+        <!-- 弱化按钮（顶部栏） -->
+        <Style x:Key="ButtonGhost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="Padding" Value="10,5" />
+        </Style>
+
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{StaticResource BgCard}" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
@@ -68,6 +75,13 @@
             <Setter Property="Background" Value="{StaticResource BgCard}" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
             <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- ComboBoxItem（深色下拉项） -->
+        <Style TargetType="ComboBoxItem">
+            <Setter Property="Background" Value="{StaticResource BgCard}" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
             <Setter Property="FontSize" Value="12" />
         </Style>
 
@@ -194,6 +208,26 @@
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="12" />
             <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <!-- 小统计卡片 -->
+        <Style x:Key="StatCard" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgCard}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MinWidth" Value="68" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+        </Style>
+
+        <Style x:Key="StatCardValue" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="18" />
+        </Style>
+
+        <Style x:Key="StatCardLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+            <Setter Property="FontSize" Value="10" />
         </Style>
 
         <!-- 空状态提示文字 -->
