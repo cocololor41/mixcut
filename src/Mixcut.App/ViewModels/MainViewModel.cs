@@ -243,6 +243,96 @@ public partial class MainViewModel : ObservableObject
         _mediaPlayer.Play(media);
     }
 
+    // ==================== 音频设置（绑定 UI Tab） ====================
+
+    /// <summary>0=保留原音频, 1=去除音频, 2=替换新音频</summary>
+    [ObservableProperty]
+    private int _audioModeIndex;
+
+    [ObservableProperty]
+    private string _newAudioPath = string.Empty;
+
+    [ObservableProperty]
+    private int _audioFitIndex;
+
+    [ObservableProperty]
+    private double _audioVolume = 100;
+
+    [ObservableProperty]
+    private bool _enableFadeIn = true;
+
+    [ObservableProperty]
+    private double _fadeInSeconds = 1.0;
+
+    [ObservableProperty]
+    private bool _enableFadeOut = true;
+
+    [ObservableProperty]
+    private double _fadeOutSeconds = 1.5;
+
+    /// <summary>从 UI 值构建 AudioSettings 对象</summary>
+    private AudioSettings BuildAudioSettings()
+    {
+        return new AudioSettings
+        {
+            Mode = AudioModeIndex switch
+            {
+                1 => Core.Enums.AudioMode.RemoveOriginal,
+                2 => Core.Enums.AudioMode.ReplaceWithNewAudio,
+                _ => Core.Enums.AudioMode.KeepOriginal
+            },
+            NewAudioPath = string.IsNullOrWhiteSpace(NewAudioPath) ? null : NewAudioPath,
+            FitMode = AudioFitIndex switch
+            {
+                1 => Core.Enums.AudioFitMode.TrimToVideoDuration,
+                2 => Core.Enums.AudioFitMode.PadSilenceIfShort,
+                _ => Core.Enums.AudioFitMode.LoopToVideoDuration
+            },
+            VolumePercent = AudioVolume,
+            EnableFadeIn = EnableFadeIn,
+            FadeInSeconds = FadeInSeconds,
+            EnableFadeOut = EnableFadeOut,
+            FadeOutSeconds = FadeOutSeconds
+        };
+    }
+
+    /// <summary>选择替换音频文件</summary>
+    [RelayCommand]
+    private void SelectNewAudio()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择替换音频文件",
+            Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() == true)
+            NewAudioPath = dlg.FileName;
+    }
+
+    /// <summary>清除音频文件</summary>
+    [RelayCommand]
+    private void ClearNewAudio()
+    {
+        NewAudioPath = string.Empty;
+    }
+
+    // ==================== 输出结果 ====================
+
+    [ObservableProperty]
+    private ObservableCollection<OutputVideoInfo> _outputResults = new();
+
+    /// <summary>添加输出结果到底部表格</summary>
+    public void AddOutputResult(string filePath, string status)
+    {
+        var fi = new FileInfo(filePath);
+        OutputResults.Add(new OutputVideoInfo
+        {
+            FileName = fi.Name,
+            FileSize = fi.Exists ? fi.Length : 0,
+            Status = status
+        });
+    }
+
     // ==================== 音频素材 ====================
 
     [ObservableProperty]
@@ -506,7 +596,7 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>
     /// 开始批量生成 — 按任务队列逐个调用 FFmpeg 渲染。
-    /// 支持暂停（CancelToken）和异常捕获。
+    /// 支持暂停（CancelToken）、异常捕获、输出结果记录。
     /// </summary>
     [RelayCommand]
     private async Task StartBatchRender()
@@ -515,6 +605,8 @@ public partial class MainViewModel : ObservableObject
 
         _renderCts = new CancellationTokenSource();
         var ct = _renderCts.Token;
+        var audioSettings = BuildAudioSettings();
+        OutputResults.Clear();
 
         foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
         {
@@ -523,7 +615,6 @@ public partial class MainViewModel : ObservableObject
             task.Status = Core.Enums.TaskStatus.RenderingVideo;
             RunningTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.RenderingVideo);
 
-            // 从 MixTask 还原 OutputVideoPlan（供 VideoRenderer 使用）
             var plan = new OutputVideoPlan
             {
                 OutputIndex = Tasks.IndexOf(task),
@@ -541,7 +632,6 @@ public partial class MainViewModel : ObservableObject
 
             try
             {
-                // 逐行进度回调（解析 FFmpeg stderr 中的 time= 行）
                 var progress = new Progress<string>(line =>
                 {
                     if (line.Contains("time="))
@@ -550,7 +640,8 @@ public partial class MainViewModel : ObservableObject
                 });
 
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
-                var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress);
+                var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
+                    audioSettings: audioSettings);
 
                 task.Status = result.Success
                     ? Core.Enums.TaskStatus.Succeeded
@@ -558,6 +649,10 @@ public partial class MainViewModel : ObservableObject
 
                 if (!result.Success)
                     task.ErrorMessage = result.FfmpegLog[^Math.Min(500, result.FfmpegLog.Length)..];
+
+                // 记录输出结果
+                App.Current.Dispatcher.Invoke(() =>
+                    AddOutputResult(task.OutputPath, result.Success ? "成功" : "失败"));
             }
             catch (OperationCanceledException)
             {
@@ -571,7 +666,6 @@ public partial class MainViewModel : ObservableObject
             }
         }
 
-        // 最终统计
         CompletedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Succeeded);
         FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
         RunningTaskCount = 0;

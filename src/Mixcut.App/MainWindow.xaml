@@ -592,10 +592,12 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="新音频文件" Foreground="{StaticResource TextSecondary}"
                                            FontSize="12" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="1" Text="" Margin="6,0" />
+                                <TextBox Grid.Column="1" Text="{Binding NewAudioPath}" Margin="6,0" />
                                 <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                    <Button Content="选择" Style="{StaticResource ButtonSecondary}" Padding="8,3" Margin="0,0,4,0" />
-                                    <Button Content="清除" Style="{StaticResource ButtonSecondary}" Padding="8,3" />
+                                    <Button Content="选择" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                            Margin="0,0,4,0" Command="{Binding SelectNewAudioCommand}" />
+                                    <Button Content="清除" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                            Command="{Binding ClearNewAudioCommand}" />
                                 </StackPanel>
                             </Grid>
 
@@ -625,8 +627,8 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="40" />
                                     </Grid.ColumnDefinitions>
-                                    <Slider Minimum="0" Maximum="200" Value="100" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="100%" Foreground="{StaticResource TextSecondary}"
+                                    <Slider Minimum="0" Maximum="200" Value="{Binding AudioVolume}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding AudioVolume, StringFormat={}{0:F0}%}" Foreground="{StaticResource TextSecondary}"
                                                FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                 </Grid>
                             </Grid>
@@ -637,12 +639,12 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <StackPanel Margin="0,0,4,0">
-                                    <CheckBox Content="开头淡入" IsChecked="True" />
-                                    <TextBox Text="1.0" Margin="20,2,0,0" Width="50" FontSize="11" />
+                                    <CheckBox Content="开头淡入" IsChecked="{Binding EnableFadeIn}" />
+                                    <TextBox Text="{Binding FadeInSeconds}" Margin="20,2,0,0" Width="50" FontSize="11" />
                                 </StackPanel>
                                 <StackPanel>
-                                    <CheckBox Content="结尾淡出" IsChecked="True" />
-                                    <TextBox Text="1.5" Margin="20,2,0,0" Width="50" FontSize="11" />
+                                    <CheckBox Content="结尾淡出" IsChecked="{Binding EnableFadeOut}" />
+                                    <TextBox Text="{Binding FadeOutSeconds}" Margin="20,2,0,0" Width="50" FontSize="11" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -1195,14 +1197,15 @@
                         <Grid Grid.Row="1">
                             <TextBlock Text="暂无输出结果，任务完成后会显示在这里"
                                        Style="{StaticResource EmptyGuideStyle}" Panel.ZIndex="0" />
-                            <DataGrid Panel.ZIndex="1" x:Name="OutputGrid">
+                            <DataGrid Panel.ZIndex="1" x:Name="OutputGrid"
+                                      ItemsSource="{Binding OutputResults}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="文件名" Width="*" />
+                                    <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
                                     <DataGridTextColumn Header="时长" Width="55" />
                                     <DataGridTextColumn Header="分辨率" Width="70" />
-                                    <DataGridTextColumn Header="大小" Width="55" />
+                                    <DataGridTextColumn Header="大小" Width="55" Binding="{Binding FileSize, StringFormat={}{0:N0}B}" />
                                     <DataGridTextColumn Header="压缩率" Width="55" />
-                                    <DataGridTextColumn Header="状态" Width="55" />
+                                    <DataGridTextColumn Header="状态" Width="55" Binding="{Binding Status}" />
                                     <DataGridTextColumn Header="操作" Width="80" />
                                 </DataGrid.Columns>
                             </DataGrid>
