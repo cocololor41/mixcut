@@ -108,22 +108,47 @@ public partial class MainViewModel : ObservableObject
         ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v"
     };
 
+    /// <summary>写日志到文件</summary>
+    private static void Log(string msg)
+    {
+        try
+        {
+            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+            if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            var today = DateTime.Now.ToString("yyyyMMdd");
+            File.AppendAllText(Path.Combine(dir, $"app-{today}.log"),
+                $"[{DateTime.Now:HH:mm:ss}] {msg}\n");
+        }
+        catch { }
+    }
+
     public MainViewModel()
     {
+        Log("MainViewModel 初始化开始");
+
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
         _probeClient = new FfprobeClient(_ffEnv);
-        CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到，请在设置中配置路径";
         _renderer = new VideoRenderer(_ffEnv);
         _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();
         _planner = new Mixcut.Core.Services.AutoMixPlanner();
         _capacityCalc = new Mixcut.Core.Services.MixCapacityCalculator();
+        CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
 
-        // 初始化 LibVLC
-        LibVLCSharp.Shared.Core.Initialize();
-        _libVlc = new LibVLC();
-        _mediaPlayer = new MediaPlayer(_libVlc);
-        _mediaPlayer.EnableHardwareDecoding = true;
+        Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
+
+        try
+        {
+            LibVLCSharp.Shared.Core.Initialize();
+            _libVlc = new LibVLC();
+            _mediaPlayer = new MediaPlayer(_libVlc);
+            _mediaPlayer.EnableHardwareDecoding = true;
+            Log("LibVLC 初始化成功");
+        }
+        catch (Exception ex)
+        {
+            Log($"LibVLC 初始化失败: {ex.Message}");
+        }
 
         _mediaPlayer.Playing += (_, _) =>
         {
@@ -811,7 +836,6 @@ public partial class MainViewModel : ObservableObject
             var result = await _probeClient.ProbeAsync(item.Path);
             if (result != null)
             {
-                // 原地更新集合中的 MediaInfo 属性
                 var idx = VideoMaterials.IndexOf(VideoMaterials.First(m => m.Path == item.Path));
                 if (idx < 0) return;
 
@@ -825,14 +849,15 @@ public partial class MainViewModel : ObservableObject
                 existing.Bitrate = result.Bitrate;
                 existing.HasAudio = result.HasAudio;
 
-                // 触发 UI 刷新（ObservableCollection 替换项需要移除+插入）
                 VideoMaterials.RemoveAt(idx);
                 VideoMaterials.Insert(idx, existing);
+
+                Log($"探针成功: {item.FileName} {result.Width}x{result.Height} {result.Fps}fps {result.Duration:F1}s");
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // 解析失败，保留原始信息（Duration=0 表示未解析）
+            Log($"探针失败 {item.FileName}: {ex.GetType().Name} - {ex.Message}");
         }
     }
 }
