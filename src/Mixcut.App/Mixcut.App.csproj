@@ -20,4 +20,11 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+  <Target Name="CopyFfmpeg" AfterTargets="Build">
+    <ItemGroup>
+      <FfmpegFiles Include="..\..\tools\ffmpeg\ffmpeg.exe" />
+      <FfmpegFiles Include="..\..\tools\ffmpeg\ffprobe.exe" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FfmpegFiles)" DestinationFolder="$(OutputPath)ffmpeg" SkipUnchangedFiles="true" />
+  </Target>
 </Project>

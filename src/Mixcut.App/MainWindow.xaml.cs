@@ -15,8 +15,9 @@ public partial class MainWindow : Window
         _vm = new MainViewModel();
         DataContext = _vm;
 
-        // 注入 VideoView 到 ViewModel
+        // 注入 VideoView 并绑定 MediaPlayer
         _vm.VideoView = PlayerView;
+        PlayerView.MediaPlayer = _vm.MediaPlayer;
 
         // 监听视频素材变化，切换空状态/DataGrid
         _vm.PropertyChanged += (_, e) =>
@@ -39,7 +40,6 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(MainViewModel.IsPlaying))
             {
                 PreviewEmptyGuide.Visibility = _vm.IsPlaying ? Visibility.Collapsed : Visibility.Visible;
-                PlayerView.Visibility = _vm.IsPlaying ? Visibility.Visible : Visibility.Collapsed;
             }
         };
 

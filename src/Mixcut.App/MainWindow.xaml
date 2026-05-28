@@ -134,10 +134,10 @@
                                         <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
                                         <DataGridTextColumn Header="时长" Width="48" Binding="{Binding Duration, StringFormat={}{0:F0}s}" />
                                         <DataGridTextColumn Header="分辨率" Width="70"
-                                                            Binding="{Binding Converter={StaticResource ResConverter}}" />
+                                                            Binding="{Binding Converter={StaticResource ResConverter}, Mode=OneWay}" />
                                         <DataGridTextColumn Header="帧率" Width="40" Binding="{Binding Fps, StringFormat={}{0:F1}}" />
                                         <DataGridTextColumn Header="状态" Width="55"
-                                                            Binding="{Binding Converter={StaticResource StatusConverter}}" />
+                                                            Binding="{Binding Converter={StaticResource StatusConverter}, Mode=OneWay}" />
                                     </DataGrid.Columns>
                                 </DataGrid>
                             </Grid>
@@ -1013,7 +1013,7 @@
                                                Margin="0,6,0,0" LineHeight="20" />
                                 </StackPanel>
                                 <!-- LibVLC 播放器 -->
-                                <vlc:VideoView x:Name="PlayerView" Visibility="Collapsed" />
+                                <vlc:VideoView x:Name="PlayerView" />
                                 </Grid>
                             </Border>
 

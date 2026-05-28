@@ -47,6 +47,9 @@ public partial class MainViewModel : ObservableObject
     /// <summary>VideoView 由 MainWindow 注入</summary>
     public LibVLCSharp.WPF.VideoView? VideoView { get; set; }
 
+    /// <summary>MediaPlayer 由 MainWindow 绑定到 VideoView</summary>
+    public MediaPlayer MediaPlayer => _mediaPlayer;
+
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
     private bool _isFfprobeReady;
@@ -119,21 +122,28 @@ public partial class MainViewModel : ObservableObject
         LibVLCSharp.Shared.Core.Initialize();
         _libVlc = new LibVLC();
         _mediaPlayer = new MediaPlayer(_libVlc);
+        _mediaPlayer.EnableHardwareDecoding = true;
 
         _mediaPlayer.Playing += (_, _) =>
         {
-            IsPlaying = true;
+            App.Current.Dispatcher.Invoke(() => IsPlaying = true);
         };
         _mediaPlayer.EndReached += (_, _) =>
         {
-            IsPlaying = false;
-            PositionSeconds = 0;
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                IsPlaying = false;
+                PositionSeconds = 0;
+            });
         };
         _mediaPlayer.TimeChanged += (_, e) =>
         {
-            PositionSeconds = e.Time / 1000.0;
-            if (_mediaPlayer.Length > 0)
-                DurationSeconds = _mediaPlayer.Length / 1000.0;
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                PositionSeconds = e.Time / 1000.0;
+                if (_mediaPlayer.Length > 0)
+                    DurationSeconds = _mediaPlayer.Length / 1000.0;
+            });
         };
     }
 

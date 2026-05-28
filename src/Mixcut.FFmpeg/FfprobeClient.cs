@@ -56,10 +56,21 @@ public class FfprobeClient
 
         if (root.TryGetProperty("format", out var format))
         {
-            if (format.TryGetProperty("duration", out var dur) && dur.TryGetDouble(out var d))
-                info.Duration = d;
-            if (format.TryGetProperty("bit_rate", out var br) && br.TryGetInt64(out var b))
-                info.Bitrate = b;
+            // duration 可能是字符串类型（如 "29.233333"）
+            if (format.TryGetProperty("duration", out var dur))
+            {
+                if (dur.ValueKind == JsonValueKind.String && double.TryParse(dur.GetString(), out var d))
+                    info.Duration = d;
+                else if (dur.TryGetDouble(out var d2))
+                    info.Duration = d2;
+            }
+            if (format.TryGetProperty("bit_rate", out var br))
+            {
+                if (br.ValueKind == JsonValueKind.String && long.TryParse(br.GetString(), out var b))
+                    info.Bitrate = b;
+                else if (br.TryGetInt64(out var b2))
+                    info.Bitrate = b2;
+            }
         }
 
         if (root.TryGetProperty("streams", out var streams))
@@ -68,8 +79,8 @@ public class FfprobeClient
             {
                 if (stream.TryGetProperty("codec_type", out var ctProp) && ctProp.GetString() == "video")
                 {
-                    info.Width = stream.TryGetProperty("width", out var w) ? w.GetInt32() : 0;
-                    info.Height = stream.TryGetProperty("height", out var h) ? h.GetInt32() : 0;
+                    info.Width = GetIntValue(stream, "width");
+                    info.Height = GetIntValue(stream, "height");
                     if (stream.TryGetProperty("r_frame_rate", out var fps))
                     {
                         var parts = fps.GetString()?.Split('/');
@@ -87,5 +98,13 @@ public class FfprobeClient
         }
 
         return info;
+    }
+
+    private static int GetIntValue(JsonElement el, string prop)
+    {
+        if (!el.TryGetProperty(prop, out var val)) return 0;
+        if (val.ValueKind == JsonValueKind.String && int.TryParse(val.GetString(), out var i))
+            return i;
+        return val.TryGetInt32(out var i2) ? i2 : 0;
     }
 }
