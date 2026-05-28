@@ -5,27 +5,31 @@
              xmlns:local="clr-namespace:Mixcut.App"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
-        <!-- ==================== 主题色（WPF界面设计规范 §7） ==================== -->
+        <!-- ==================== 主题色 ==================== -->
 
-        <!-- 背景色 -->
+        <!-- 背景 -->
         <SolidColorBrush x:Key="BgPrimary" Color="#0F172A" />
         <SolidColorBrush x:Key="BgPanel" Color="#111827" />
         <SolidColorBrush x:Key="BgCard" Color="#1F2937" />
+        <SolidColorBrush x:Key="BgHover" Color="#263144" />
 
         <!-- 功能色 -->
         <SolidColorBrush x:Key="AccentPrimary" Color="#3B82F6" />
         <SolidColorBrush x:Key="AccentSuccess" Color="#22C55E" />
         <SolidColorBrush x:Key="AccentWarning" Color="#F59E0B" />
         <SolidColorBrush x:Key="AccentError" Color="#EF4444" />
+        <SolidColorBrush x:Key="AccentMuted" Color="#2D3748" />
 
-        <!-- 文本色 -->
+        <!-- 文本 -->
         <SolidColorBrush x:Key="TextPrimary" Color="#F9FAFB" />
         <SolidColorBrush x:Key="TextSecondary" Color="#9CA3AF" />
+        <SolidColorBrush x:Key="TextMuted" Color="#6B7280" />
 
-        <!-- 边框 -->
+        <!-- 分割线 / 边框（深灰，降低视觉干扰） -->
+        <SolidColorBrush x:Key="DividerColor" Color="#2D3748" />
         <SolidColorBrush x:Key="BorderSubtle" Color="#374151" />
 
-        <!-- ==================== 默认控件样式覆盖 ==================== -->
+        <!-- ==================== 全局控件样式 ==================== -->
 
         <Style TargetType="Window">
             <Setter Property="Background" Value="{StaticResource BgPrimary}" />
@@ -37,56 +41,107 @@
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="12,6" />
             <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <!-- 次要按钮 -->
+        <Style x:Key="ButtonSecondary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource BgCard}" />
+        </Style>
+
+        <!-- 危险按钮 -->
+        <Style x:Key="ButtonDanger" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Background" Value="{StaticResource AccentError}" />
         </Style>
 
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{StaticResource BgCard}" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Padding" Value="8,4" />
             <Setter Property="CaretBrush" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
         <Style TargetType="ComboBox">
             <Setter Property="Background" Value="{StaticResource BgCard}" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
         <Style TargetType="CheckBox">
             <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
 
-        <Style TargetType="TextBlock" x:Key="TextBlockSecondary">
-            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
-        </Style>
-
-        <Style TargetType="ListBoxItem">
+        <!-- DataGrid -->
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="{StaticResource BgCard}" />
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="RowBackground" Value="Transparent" />
+            <Setter Property="AlternatingRowBackground" Value="#1A2433" />
+            <Setter Property="GridLinesVisibility" Value="Horizontal" />
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="ColumnHeaderHeight" Value="32" />
+            <Setter Property="RowHeight" Value="28" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" />
+            <Setter Property="CanUserReorderColumns" Value="False" />
+            <Setter Property="CanUserResizeRows" Value="False" />
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="SelectionUnit" Value="FullRow" />
+        </Style>
+
+        <Style TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{StaticResource BgPanel}" />
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Padding" Value="8,0" />
+        </Style>
+
+        <Style TargetType="DataGridCell">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="BorderBrush" Value="{StaticResource DividerColor}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
+
+        <Style TargetType="DataGridRow">
             <Setter Property="Background" Value="Transparent" />
         </Style>
 
-        <Style TargetType="ListView">
-            <Setter Property="Background" Value="{StaticResource BgPanel}" />
-            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtle}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <!-- TabControl -->
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
 
-        <!-- ==================== 布局常量 ==================== -->
-        <sys:Double x:Key="TopBarHeight">56</sys:Double>
-        <sys:Double x:Key="LogPanelHeight">180</sys:Double>
-        <sys:Double x:Key="MaterialPanelWidth">300</sys:Double>
-        <sys:Double x:Key="ConfigPanelWidth">430</sys:Double>
-
-        <!-- 卡片样式 -->
-        <Style x:Key="CardStyle" TargetType="Border">
+        <!-- ProgressBar -->
+        <Style TargetType="ProgressBar">
             <Setter Property="Background" Value="{StaticResource BgCard}" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Padding" Value="12" />
-            <Setter Property="Margin" Value="0,0,0,10" />
+            <Setter Property="Foreground" Value="{StaticResource AccentPrimary}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Height" Value="6" />
         </Style>
+
+        <!-- Expander -->
+        <Style TargetType="Expander">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <!-- ==================== 命名样式 ==================== -->
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
@@ -94,5 +149,42 @@
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
+
+        <Style x:Key="CardStyle" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgCard}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <!-- 空状态提示文字 -->
+        <Style x:Key="EmptyGuideStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+
+        <!-- 统计数字 -->
+        <Style x:Key="StatValueStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextPrimary}" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+
+        <Style x:Key="StatLabelStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource TextMuted}" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+
+        <!-- 面板 -->
+        <Style x:Key="PanelBorder" TargetType="Border">
+            <Setter Property="Background" Value="{StaticResource BgPanel}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="12" />
+        </Style>
+
     </Application.Resources>
 </Application>
