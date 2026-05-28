@@ -24,7 +24,7 @@ public class FfmpegEnvironment
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
         var srcDir = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
 
-        // 1. Bundled path
+        // 1. Bundled path (bin/ffmpeg/)
         foreach (var exe in FfmpegExeNames)
         {
             var bundled = Path.Combine(baseDir, "ffmpeg", exe);
@@ -43,6 +43,13 @@ public class FfmpegEnvironment
                 break;
             }
         }
+
+        // 1b. 回退：直接在 bin 目录查找（便于开发调试）
+        if (FfmpegPath == null)
+            FfmpegPath = FfmpegExeNames.Select(e => Path.Combine(baseDir, e)).FirstOrDefault(File.Exists);
+        if (FfprobePath == null)
+            FfprobePath = FfprobeExeNames.Select(e => Path.Combine(baseDir, e)).FirstOrDefault(File.Exists);
+
         if (FfmpegPath != null && FfprobePath != null)
         {
             Source = FfmpegSource.Bundled;
