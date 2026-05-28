@@ -70,7 +70,10 @@
             </Grid.ColumnDefinitions>
 
             <!-- ========== 左侧：素材区 ========== -->
-            <Border Grid.Column="0" Style="{StaticResource PanelBorder}" Margin="0,0,8,0">
+            <Border Grid.Column="0" Style="{StaticResource PanelBorder}" Margin="0,0,8,0"
+                    AllowDrop="True"
+                    DragOver="VideoArea_DragOver"
+                    Drop="PanelArea_Drop">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -83,8 +86,8 @@
                         <TabItem Header="视频素材">
                             <Grid Background="{StaticResource PanelBrush}"
                                   AllowDrop="True"
-                                  DragOver="VideoArea_DragOver"
-                                  Drop="VideoArea_Drop">
+                                   DragOver="VideoArea_DragOver"
+                                   Drop="AudioArea_Drop">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
@@ -139,7 +142,7 @@
                             <Grid Background="{StaticResource PanelBrush}"
                                   AllowDrop="True"
                                   DragOver="VideoArea_DragOver"
-                                  Drop="AudioArea_Drop">
+                                   Drop="VideoArea_Drop">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />

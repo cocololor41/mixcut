@@ -1,4 +1,5 @@
-﻿using System.Windows;
+﻿using System.IO;
+using System.Windows;
 using Mixcut.App.ViewModels;
 using Mixcut.Core.Models;
 
@@ -69,7 +70,24 @@ public partial class MainWindow : Window
             _vm.ImportFromDrop(files);
     }
 
-    /// <summary>拖拽文件到音频素材区</summary>
+    /// <summary>整个左侧面板拖拽 — 根据当前激活 Tab 路由到视频或音频导入</summary>
+    private void PanelArea_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+
+        // 判断当前激活的 Tab：简单处理——先试视频格式，没有则试音频
+        var videoExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v" };
+        var audioExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            { ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg" };
+
+        var videoFiles = files.Where(f => videoExts.Contains(Path.GetExtension(f))).ToArray();
+        var audioFiles = files.Where(f => audioExts.Contains(Path.GetExtension(f))).ToArray();
+
+        if (videoFiles.Length > 0) _vm.ImportFromDrop(videoFiles);
+        if (audioFiles.Length > 0) _vm.ImportAudioFromDrop(audioFiles);
+    }
+
     private void AudioArea_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
