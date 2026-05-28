@@ -124,8 +124,8 @@
                                           ItemsSource="{Binding VideoMaterials}">
                                     <DataGrid.Columns>
                                         <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
-                                        <DataGridTextColumn Header="时长" Width="45" Binding="{Binding Duration, StringFormat={}{0:mm\\:ss}}" />
-                                        <DataGridTextColumn Header="分辨率" Width="65" />
+                                        <DataGridTextColumn Header="时长" Width="48" Binding="{Binding Duration, StringFormat={}{0:F0}s}" />
+                                        <DataGridTextColumn Header="分辨率" Width="70" />
                                         <DataGridTextColumn Header="帧率" Width="40" Binding="{Binding Fps, StringFormat={}{0:F1}}" />
                                         <DataGridTextColumn Header="状态" Width="50" />
                                     </DataGrid.Columns>
