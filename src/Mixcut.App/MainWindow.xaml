@@ -172,14 +172,28 @@
                 </Grid>
             </Border>
 
-            <!-- ========== 中间：配置面板（Tab分页） ========== -->
-            <TabControl Grid.Column="1" Background="{StaticResource BgPrimary}"
-                        BorderThickness="0" Margin="0,0,8,0">
+            <!-- ========== 中间：参数设置（Tab分页） ========== -->
+            <Border Grid.Column="1" Background="{StaticResource PanelBrush}"
+                    BorderBrush="{StaticResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="0" Margin="0,0,8,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <!-- Group 标题 -->
+                    <Border Background="{StaticResource CardBrush}" CornerRadius="6,6,0,0"
+                            Padding="12,8" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+                        <TextBlock Text="参数设置" Foreground="{StaticResource TextPrimary}"
+                                   FontSize="14" FontWeight="SemiBold" />
+                    </Border>
+                    <TabControl Grid.Row="1" Background="Transparent"
+                                BorderThickness="0" Padding="0">
 
                 <!-- ===== Tab 1: 输出设置 ===== -->
-                <TabItem Header="输出">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="输出" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C1. 输出设置 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -261,9 +275,9 @@
                 </TabItem>
 
                 <!-- ===== Tab 2: 混剪设置 ===== -->
-                <TabItem Header="混剪">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="混剪" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C2. 混剪设置 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -353,9 +367,9 @@
                 </TabItem>
 
                 <!-- ===== Tab 3: 智能组片 ===== -->
-                <TabItem Header="组片">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="组片" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C2.4. 智能组片 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -522,9 +536,9 @@
                 </TabItem>
 
                 <!-- ===== Tab 4: 音频设置 ===== -->
-                <TabItem Header="音频">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="音频" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C2.5. 音频设置 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -611,9 +625,9 @@
                 </TabItem>
 
                 <!-- ===== Tab 5: 输出压缩 ===== -->
-                <TabItem Header="压缩">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="压缩" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C2.6. 输出压缩 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -830,9 +844,9 @@
                 </TabItem>
 
                 <!-- ===== Tab 6: 差异化策略 ===== -->
-                <TabItem Header="策略">
-                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource BgPrimary}">
-                        <StackPanel Margin="0,4,0,0">
+                <TabItem Header="策略" Background="{StaticResource PanelBrush}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
+                        <StackPanel Margin="8,4,8,8">
 
                     <!-- C3. 差异化策略 -->
                     <Border Style="{StaticResource CardStyle}">
@@ -911,6 +925,8 @@
                     </ScrollViewer>
                 </TabItem>
             </TabControl>
+                </Grid>
+            </Border>
 
             <!-- ========== 右侧：预览与任务区 ========== -->
             <Border Grid.Column="2" Style="{StaticResource PanelBorder}">
