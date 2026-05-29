@@ -29,3 +29,10 @@ logs/
 *.zip
 素材库/
 deploy/
+
+## 外部依赖（可从网上下载）
+tools/ffmpeg/
+
+## 本地测试项目（不入仓库）
+test-pipeline/
+subtitle-test/
