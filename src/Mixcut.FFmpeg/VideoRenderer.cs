@@ -119,10 +119,14 @@ public class VideoRenderer
                 if (segments[i].HasAudio)
                 {
                     var strategyAf = segmentFilters[i].audio;
-                    var afChain = string.IsNullOrEmpty(strategyAf)
-                        ? $"aresample=44100"
-                        : $"{strategyAf},aresample=44100";
-                    sb.AppendLine($"[{i}:a]{afChain}{aName};");
+                    var afParts = new List<string>();
+                    if (!string.IsNullOrEmpty(strategyAf))
+                        afParts.Add(strategyAf);
+                    // 音量调整（保留原音频模式也生效）
+                    if (audioSettings != null && Math.Abs(audioSettings.VolumePercent - 100) > 0.1)
+                        afParts.Add($"volume={audioSettings.VolumePercent / 100.0:F2}");
+                    afParts.Add("aresample=44100");
+                    sb.AppendLine($"[{i}:a]{string.Join(",", afParts)}{aName};");
                 }
                 else
                 {
@@ -133,7 +137,27 @@ public class VideoRenderer
                 concatInputs.Add(vName);
                 concatInputs.Add(aName);
             }
-            sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa];");
+            // 判断是否需要音频后处理（淡入淡出）
+            bool needsPostProcess = (audioSettings?.EnableFadeIn == true && audioSettings.FadeInSeconds > 0)
+                || (audioSettings?.EnableFadeOut == true && audioSettings.FadeOutSeconds > 0);
+
+            if (needsPostProcess)
+            {
+                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa_raw];");
+                var postFilters = new List<string>();
+                if (audioSettings!.EnableFadeIn && audioSettings.FadeInSeconds > 0)
+                    postFilters.Add($"afade=t=in:st=0:d={audioSettings.FadeInSeconds:F2}");
+                if (audioSettings.EnableFadeOut && audioSettings.FadeOutSeconds > 0)
+                {
+                    var fadeStart = Math.Max(0, videoDuration - audioSettings.FadeOutSeconds);
+                    postFilters.Add($"afade=t=out:st={fadeStart:F2}:d={audioSettings.FadeOutSeconds:F2}");
+                }
+                sb.AppendLine($"[outa_raw]{string.Join(",", postFilters)}[outa];");
+            }
+            else
+            {
+                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa];");
+            }
         }
         else if (mode == AudioMode.RemoveOriginal)
         {
@@ -157,7 +181,8 @@ public class VideoRenderer
         }
         else
         {
-            // 无有效音频模式时降级为仅视频拼接
+            // 无有效音频模式时降级为仅视频拼接（强制 RemoveOriginal 行为）
+            mode = AudioMode.RemoveOriginal;
             sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
         }
 
