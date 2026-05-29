@@ -14,12 +14,12 @@ public class SpeedStrategy : IComplexStrategy
         graph.VideoChain.Filters.Add(new FilterNode
         {
             Name = "setpts",
-            Args = new Dictionary<string, string> { ["expr"] = invertPts }
+            PositionalArgs = new List<string> { invertPts }
         });
         graph.AudioChain.Filters.Add(new FilterNode
         {
             Name = "atempo",
-            Args = new Dictionary<string, string> { ["tempo"] = $"{value:F3}" }
+            PositionalArgs = new List<string> { $"{value:F3}" }
         });
     }
 }

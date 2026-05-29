@@ -9,11 +9,8 @@ namespace Mixcut.Core.Services;
 /// </summary>
 public class CandidateSegmentBuilder
 {
-    private readonly Random _rng;
-
     public CandidateSegmentBuilder(Random? rng = null)
     {
-        _rng = rng ?? new Random();
     }
 
     /// <summary>
@@ -54,8 +51,8 @@ public class CandidateSegmentBuilder
                 var maxDur = Math.Min(maxDuration, src.DurationSeconds - pos);
                 if (maxDur < minDuration) break;
 
-                var dur = minDuration + _rng.NextDouble() * (maxDur - minDuration);
-                dur = Math.Round(dur, 2);
+                // 素材分析结果需要稳定，重复分析同一批素材时不能因为随机切片而漂移。
+                var dur = GetDeterministicDuration(srcIdx, pos, minDuration, maxDur);
 
                 candidates.Add(new VideoSegment
                 {
@@ -154,7 +151,7 @@ public class CandidateSegmentBuilder
         {
             var maxDur = Math.Min(maxDuration, src.DurationSeconds - pos);
             if (maxDur < minDuration) break;
-            var dur = minDuration + _rng.NextDouble() * (maxDur - minDuration);
+            var dur = GetDeterministicDuration(srcIdx, pos, minDuration, maxDur);
 
             result.Add(new VideoSegment
             {
@@ -169,6 +166,17 @@ public class CandidateSegmentBuilder
             pos += step;
         }
         return result;
+    }
+
+    private static double GetDeterministicDuration(int sourceIndex, double startSeconds, double minDuration, double maxDuration)
+    {
+        if (maxDuration <= minDuration)
+            return Math.Round(minDuration, 2);
+
+        var bucket = (sourceIndex * 131 + (int)Math.Round(startSeconds * 100)) % 1000;
+        var ratio = bucket / 999.0;
+        var duration = minDuration + ratio * (maxDuration - minDuration);
+        return Math.Round(duration, 2);
     }
 
     private static List<(double start, double end)> MergeShortSegments(

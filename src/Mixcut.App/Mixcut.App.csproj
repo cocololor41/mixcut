@@ -30,11 +30,23 @@
     <PublishDir>..\..\deploy\</PublishDir>
   </PropertyGroup>
 
+  <Target Name="EnsureFfmpegBinaries" BeforeTargets="Build;Publish">
+    <PropertyGroup>
+      <FfmpegToolsDir>$(MSBuildProjectDirectory)\..\..\tools\ffmpeg</FfmpegToolsDir>
+      <FfmpegScript>$(MSBuildProjectDirectory)\..\..\tools\download-ffmpeg.ps1</FfmpegScript>
+    </PropertyGroup>
+    <Exec Condition="!Exists('$(FfmpegToolsDir)\ffmpeg.exe') Or !Exists('$(FfmpegToolsDir)\ffprobe.exe')"
+          Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(FfmpegScript)&quot;"
+          ContinueOnError="true" />
+  </Target>
+
   <Target Name="CopyFfmpegToBuildOutput" AfterTargets="Build">
     <ItemGroup>
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffmpeg.exe" />
       <FfmpegFiles Include="..\..\tools\ffmpeg\ffprobe.exe" />
     </ItemGroup>
+    <Error Condition="'@(FfmpegFiles)' == ''"
+           Text="未找到 FFmpeg 二进制。请手动将 ffmpeg.exe 和 ffprobe.exe 放入 tools\ffmpeg\，或运行 tools\download-ffmpeg.ps1。下载页：https://www.gyan.dev/ffmpeg/builds/" />
     <Copy SourceFiles="@(FfmpegFiles)" DestinationFolder="$(TargetDir)ffmpeg" SkipUnchangedFiles="true" />
   </Target>
 

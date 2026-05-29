@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using Mixcut.App.ViewModels;
 using Mixcut.Core.Models;
 
@@ -21,6 +22,8 @@ public partial class MainWindow : Window
 
         // 注入 VideoView 并绑定 MediaPlayer
         _vm.VideoView = PlayerView;
+        PlayerView.Background = Brushes.Black;
+        PlayerView.Visibility = Visibility.Hidden;
         PlayerView.MediaPlayer = _vm.MediaPlayer;
 
         // 监听视频素材变化，切换空状态/DataGrid
@@ -43,7 +46,11 @@ public partial class MainWindow : Window
             }
             if (e.PropertyName == nameof(MainViewModel.HasPreviewMedia))
             {
-                PreviewEmptyGuide.Visibility = _vm.HasPreviewMedia ? Visibility.Collapsed : Visibility.Visible;
+                SyncPreviewSurfaceVisibility();
+            }
+            if (e.PropertyName == nameof(MainViewModel.ShowVideoSurface))
+            {
+                SyncPreviewSurfaceVisibility();
             }
         };
 
@@ -60,6 +67,13 @@ public partial class MainWindow : Window
             if (AudioGrid.SelectedItem is AudioAsset audio)
                 _vm.PlayAudioMaterial(audio);
         };
+    }
+
+    private void SyncPreviewSurfaceVisibility()
+    {
+        var shouldShowVideoSurface = _vm.HasPreviewMedia && _vm.ShowVideoSurface;
+        PlayerView.Visibility = shouldShowVideoSurface ? Visibility.Visible : Visibility.Hidden;
+        PreviewEmptyGuide.Visibility = shouldShowVideoSurface ? Visibility.Collapsed : Visibility.Visible;
     }
 
     /// <summary>拖拽文件到视频素材区</summary>
