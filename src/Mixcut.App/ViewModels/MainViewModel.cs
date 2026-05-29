@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Windows;
+using System.Windows.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
@@ -15,6 +18,7 @@ using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
+using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.App.ViewModels;
 
@@ -34,7 +38,14 @@ public partial class MainViewModel : ObservableObject
     private readonly SegmentScorer _scorer;
     private readonly SegmentDeduplicator _deduplicator;
     private readonly OutputPlanner _outputPlanner;
+    private readonly DatabaseContext _presetDb;
+    private readonly StrategyPresetRepository _strategyPresetRepository;
+    private readonly UserSettingsRepository _userSettings;
     private CancellationTokenSource? _renderCts;
+
+    // 持久化：记住用户上一次选择的目录
+    private string _lastVideoDir = string.Empty;
+    private string _lastAudioDir = string.Empty;
 
     // 分析结果缓存（当前会话）
     private List<VideoAnalysisResult> _analysisResults = new();
@@ -97,6 +108,12 @@ public partial class MainViewModel : ObservableObject
     public string CurrentTaskDetail => BuildCurrentTaskDetail();
 
     public string TaskTimelineHint => BuildTaskTimelineHint();
+
+    public string TaskTimelineHeader => BuildTaskTimelineHeader();
+
+    public string TaskTimelineAudioSummary => BuildTaskTimelineAudioSummary();
+
+    public bool HasTimelineSegments => TimelineSegments.Count > 0;
 
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
@@ -178,9 +195,41 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private int _outputCount = 10;
 
+    /// <summary>从 SQLite 加载上一次使用的路径</summary>
+    private void LoadPersistedPaths()
+    {
+        var videoDir = _userSettings.Get("LastVideoDir");
+        if (!string.IsNullOrWhiteSpace(videoDir) && Directory.Exists(videoDir))
+            _lastVideoDir = videoDir;
+
+        var audioDir = _userSettings.Get("LastAudioDir");
+        if (!string.IsNullOrWhiteSpace(audioDir) && Directory.Exists(audioDir))
+            _lastAudioDir = audioDir;
+
+        var outputDir = _userSettings.Get("OutputDirectory");
+        if (!string.IsNullOrWhiteSpace(outputDir) && Directory.Exists(outputDir))
+            OutputDirectory = outputDir;
+    }
+
+    /// <summary>持久化保存路径</summary>
+    private void SavePath(string key, string path)
+    {
+        try { _userSettings.Set(key, path); } catch { }
+    }
+
+    /// <summary>输出目录变更时持久化</summary>
+    partial void OnOutputDirectoryChanged(string value)
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+            SavePath("OutputDirectory", value);
+    }
+
     /// <summary>输出文件名模板，支持 date / index / random 占位符。</summary>
     [ObservableProperty]
     private string _outputFileNameTemplate = "date_index";
+
+    [ObservableProperty]
+    private int _outputFormatIndex;
 
     [ObservableProperty]
     private double _minOutputDurationSeconds = 15;
@@ -266,6 +315,78 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private bool _compressionFaststart = true;
 
+    [ObservableProperty]
+    private bool _enableWatermarkText;
+
+    [ObservableProperty]
+    private string _watermarkText = "Mixcut";
+
+    [ObservableProperty]
+    private bool _enableBgmMix;
+
+    [ObservableProperty]
+    private string _bgmAudioPath = string.Empty;
+
+    [ObservableProperty]
+    private double _bgmVolume = 35;
+
+    [ObservableProperty]
+    private bool _enableAutoSubtitles;
+
+    [ObservableProperty]
+    private string _subtitleFilePath = string.Empty;
+
+    [ObservableProperty]
+    private bool _removeOriginalSubtitles;
+
+    [ObservableProperty]
+    private double _subtitleCropPercent = 12;
+
+    [ObservableProperty]
+    private ObservableCollection<TimelineSegmentItem> _timelineSegments = new();
+
+    // ---- 新字幕处理系统 ----
+
+    /// <summary>字幕处理模式选项列表</summary>
+    public ObservableCollection<SubtitleProcessModeItem> SubtitleProcessModes { get; } = new()
+    {
+        new() { Mode = SubtitleProcessMode.None, DisplayName = "不处理" },
+        new() { Mode = SubtitleProcessMode.CropBottom, DisplayName = "裁切底部字幕" },
+        new() { Mode = SubtitleProcessMode.ZoomCrop, DisplayName = "放大裁切字幕" },
+        new() { Mode = SubtitleProcessMode.MaskOverlay, DisplayName = "遮罩覆盖字幕" }
+    };
+
+    [ObservableProperty]
+    private SubtitleProcessModeItem? _selectedSubtitleProcessMode;
+
+    [ObservableProperty]
+    private double _subtitleBottomAreaPercent = 18;
+
+    [ObservableProperty]
+    private double _subtitleMaskOpacityPercent = 85;
+
+    /// <summary>字幕区域高度百分比文本（5%~35%）</summary>
+    public string SubtitleBottomAreaPercentText => $"{SubtitleBottomAreaPercent:F0}%";
+
+    /// <summary>是否启用字幕处理参数（模式非 None 时）</summary>
+    public bool IsSubtitleProcessingEnabled =>
+        SelectedSubtitleProcessMode?.Mode != SubtitleProcessMode.None;
+
+    /// <summary>是否为遮罩覆盖模式</summary>
+    public bool IsMaskOverlayMode =>
+        SelectedSubtitleProcessMode?.Mode == SubtitleProcessMode.MaskOverlay;
+
+    partial void OnSelectedSubtitleProcessModeChanged(SubtitleProcessModeItem? value)
+    {
+        OnPropertyChanged(nameof(IsSubtitleProcessingEnabled));
+        OnPropertyChanged(nameof(IsMaskOverlayMode));
+    }
+
+    partial void OnSubtitleBottomAreaPercentChanged(double value)
+    {
+        OnPropertyChanged(nameof(SubtitleBottomAreaPercentText));
+    }
+
     /// <summary>浏览选择输出目录（使用原生 Windows Shell 对话框）</summary>
     [RelayCommand]
     private void BrowseOutputDirectory()
@@ -274,7 +395,10 @@ public partial class MainViewModel : ObservableObject
         var path = FolderBrowser.ShowDialog("选择混剪输出目录");
         Log($"FolderBrowser 返回: {(path ?? "null/取消")}");
         if (!string.IsNullOrWhiteSpace(path))
+        {
             OutputDirectory = path;
+            SavePath("OutputDirectory", path);
+        }
     }
 
     /// <summary>内容模板列表（用于 ComboBox）</summary>
@@ -284,6 +408,14 @@ public partial class MainViewModel : ObservableObject
     /// <summary>风格预设列表（用于 ComboBox）</summary>
     public List<string> StylePresetNames { get; } =
         BuiltInMixcutStylePresets.All.Select(p => p.Name).ToList();
+
+    public List<string> OutputFormatNames { get; } = new()
+    {
+        "MP4",
+        "MOV",
+        "MKV",
+        "M4V"
+    };
 
     /// <summary>获取当前选中的内容模板</summary>
     private MixcutContentTemplate? GetSelectedContentTemplate()
@@ -571,8 +703,16 @@ public partial class MainViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(fileName))
             fileName = $"output_{outputIndex:D3}";
 
-        return $"{fileName}.mp4";
+        return $"{fileName}{GetSelectedOutputExtension()}";
     }
+
+    private string GetSelectedOutputExtension() => OutputFormatIndex switch
+    {
+        1 => ".mov",
+        2 => ".mkv",
+        3 => ".m4v",
+        _ => ".mp4"
+    };
 
     private static int BuildSegmentRenderSeed(string mediaPath, double startSeconds, double durationSeconds, int order)
     {
@@ -620,11 +760,17 @@ public partial class MainViewModel : ObservableObject
         _scorer = new SegmentScorer();
         _deduplicator = new SegmentDeduplicator();
         _outputPlanner = new OutputPlanner();
+        var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
+        _presetDb = new DatabaseContext(dbPath);
+        _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
+        _userSettings = new UserSettingsRepository(_presetDb);
+        LoadPersistedPaths();
         CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
 
         // 默认选中"通用混剪"+"自然清晰"
         ContentTemplateIndex = 0;
         StylePresetIndex = 0;
+        SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
 
         Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
 
@@ -689,10 +835,13 @@ public partial class MainViewModel : ObservableObject
         {
             Title = "选择视频文件",
             Filter = "视频文件|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v|所有文件|*.*",
-            Multiselect = true
+            Multiselect = true,
+            InitialDirectory = _lastVideoDir
         };
         if (dlg.ShowDialog() == true)
         {
+            _lastVideoDir = Path.GetDirectoryName(dlg.FileNames[0]) ?? _lastVideoDir;
+            SavePath("LastVideoDir", _lastVideoDir);
             ImportFiles(dlg.FileNames.Distinct());
         }
     }
@@ -929,6 +1078,87 @@ public partial class MainViewModel : ObservableObject
         return $"已生成 {TotalTaskCount} 个任务，首个任务包含 {segmentCount} 个片段。";
     }
 
+    private string BuildTaskTimelineHeader()
+    {
+        var task = GetTimelineSourceTask();
+        if (task?.MixPlan == null)
+            return "生成任务后，这里会显示视频片段和音轨布局";
+
+        var outputName = Path.GetFileName(task.OutputPath);
+        return $"{outputName} · {task.MixPlan.Segments.Count} 段 · {FormatPlaybackTime(task.MixPlan.TotalDuration)}";
+    }
+
+    private string BuildTaskTimelineAudioSummary()
+    {
+        var task = GetTimelineSourceTask();
+        var settings = task?.AudioSettings;
+        if (settings == null)
+            return "音频轨：沿用当前参数设置";
+
+        return settings.Mode switch
+        {
+            Core.Enums.AudioMode.RemoveOriginal => "音频轨：已去除原音频",
+            Core.Enums.AudioMode.ReplaceWithNewAudio when !string.IsNullOrWhiteSpace(settings.NewAudioPath)
+                => $"音频轨：替换为 {Path.GetFileName(settings.NewAudioPath)}",
+            Core.Enums.AudioMode.ReplaceWithNewAudio => "音频轨：替换为新音频",
+            _ => $"音频轨：保留原片段音频 · 音量 {settings.VolumePercent:F0}%"
+        };
+    }
+
+    private MixTask? GetTimelineSourceTask()
+    {
+        return Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status)) ?? Tasks.FirstOrDefault();
+    }
+
+    private void RefreshTimelinePresentation()
+    {
+        TimelineSegments.Clear();
+
+        var task = GetTimelineSourceTask();
+        var segments = task?.MixPlan?.Segments;
+        if (segments == null || segments.Count == 0)
+        {
+            OnPropertyChanged(nameof(TaskTimelineHint));
+            OnPropertyChanged(nameof(TaskTimelineHeader));
+            OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+            OnPropertyChanged(nameof(HasTimelineSegments));
+            return;
+        }
+
+        var totalDuration = Math.Max(segments.Sum(s => s.Duration), 0.001);
+        var elapsed = 0.0;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var width = Math.Max(56, segment.Duration / totalDuration * 440);
+            TimelineSegments.Add(new TimelineSegmentItem
+            {
+                Index = i + 1,
+                Title = Path.GetFileName(segment.MediaPath),
+                DurationText = FormatPlaybackTime(segment.Duration),
+                RangeText = $"{FormatPlaybackTime(elapsed)} - {FormatPlaybackTime(elapsed + segment.Duration)}",
+                Width = width,
+                FillHex = GetTimelineFillHex(i)
+            });
+            elapsed += segment.Duration;
+        }
+
+        OnPropertyChanged(nameof(TaskTimelineHint));
+        OnPropertyChanged(nameof(TaskTimelineHeader));
+        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+        OnPropertyChanged(nameof(HasTimelineSegments));
+    }
+
+    private static string GetTimelineFillHex(int index) => (index % 6) switch
+    {
+        0 => "#3B82F6",
+        1 => "#14B8A6",
+        2 => "#F59E0B",
+        3 => "#8B5CF6",
+        4 => "#EF4444",
+        _ => "#22C55E"
+    };
+
     private string BuildPreviewHintText()
     {
         if (!HasPreviewMedia)
@@ -1082,6 +1312,7 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentTaskTitle));
         OnPropertyChanged(nameof(CurrentTaskDetail));
         OnPropertyChanged(nameof(TaskTimelineHint));
+        RefreshTimelinePresentation();
     }
 
     private void UpdateTaskProgressFromRenderLog(MixTask task, string line, double totalDurationSeconds)
@@ -1192,6 +1423,33 @@ public partial class MainViewModel : ObservableObject
         };
     }
 
+    /// <summary>构建附加渲染配置，统一承接高级策略区的水印、BGM 和字幕功能。</summary>
+    private AdvancedRenderOptions BuildAdvancedRenderOptions()
+    {
+        var mode = SelectedSubtitleProcessMode?.Mode ?? SubtitleProcessMode.None;
+        return new AdvancedRenderOptions
+        {
+            EnableWatermarkText = EnableWatermarkText && !string.IsNullOrWhiteSpace(WatermarkText),
+            WatermarkText = string.IsNullOrWhiteSpace(WatermarkText) ? null : WatermarkText.Trim(),
+            EnableBgmMix = EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath),
+            BgmAudioPath = string.IsNullOrWhiteSpace(BgmAudioPath) ? null : BgmAudioPath,
+            BgmVolumePercent = Math.Clamp(BgmVolume, 0, 200),
+            EnableAutoSubtitles = EnableAutoSubtitles,
+            SubtitleFilePath = string.IsNullOrWhiteSpace(SubtitleFilePath) ? null : SubtitleFilePath,
+            RemoveOriginalSubtitles = RemoveOriginalSubtitles,
+            SubtitleCropPercent = Math.Clamp(SubtitleCropPercent, 0, 30),
+            SubtitleProcess = mode != SubtitleProcessMode.None
+                ? new SubtitleProcessOptions
+                {
+                    Mode = mode,
+                    BottomAreaRatio = Math.Clamp(SubtitleBottomAreaPercent / 100.0, 0.05, 0.35),
+                    MaskOpacity = Math.Clamp(SubtitleMaskOpacityPercent / 100.0, 0.1, 1.0),
+                    MaskColor = "black"
+                }
+                : null
+        };
+    }
+
     /// <summary>选择替换音频文件</summary>
     [RelayCommand]
     private void SelectNewAudio()
@@ -1210,6 +1468,284 @@ public partial class MainViewModel : ObservableObject
     private void ClearNewAudio()
     {
         NewAudioPath = string.Empty;
+    }
+
+    [RelayCommand]
+    private void SelectBgmAudio()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择 BGM 音频文件",
+            Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        BgmAudioPath = dlg.FileName;
+        EnableBgmMix = true;
+    }
+
+    [RelayCommand]
+    private void ClearBgmAudio()
+    {
+        BgmAudioPath = string.Empty;
+    }
+
+    [RelayCommand]
+    private void SelectSubtitleFile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择字幕文件",
+            Filter = "字幕文件|*.srt;*.ass;*.ssa;*.vtt|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        SubtitleFilePath = dlg.FileName;
+        EnableAutoSubtitles = true;
+    }
+
+    [RelayCommand]
+    private void ClearSubtitleFile()
+    {
+        SubtitleFilePath = string.Empty;
+    }
+
+    [RelayCommand]
+    private void SaveStrategyPreset()
+    {
+        var name = $"{GetSelectedContentTemplate()?.Name ?? "通用"}_{DateTime.Now:MMdd_HHmmss}";
+        var snapshot = CaptureStrategyPresetSnapshot();
+        var record = new StrategyPresetRecord(
+            Guid.NewGuid().ToString("N"),
+            name,
+            JsonSerializer.Serialize(snapshot),
+            DateTime.Now);
+        _strategyPresetRepository.Upsert(record);
+        MessageBox.Show($"已保存预设：{name}", "预设管理", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    [RelayCommand]
+    private void ManageStrategyPresets()
+    {
+        var presets = _strategyPresetRepository.GetAll();
+        if (presets.Count == 0)
+        {
+            MessageBox.Show("当前还没有已保存的用户预设。", "预设管理", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var window = new Window
+        {
+            Title = "预设管理",
+            Width = 420,
+            Height = 420,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+        };
+
+        var root = new DockPanel { Margin = new Thickness(12) };
+        var detailsBox = new TextBox
+        {
+            IsReadOnly = true,
+            TextWrapping = TextWrapping.Wrap,
+            AcceptsReturn = true,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Margin = new Thickness(0, 0, 0, 12),
+            MinHeight = 140
+        };
+        var listBox = new ListBox
+        {
+            DisplayMemberPath = nameof(StrategyPresetRecord.Name),
+            ItemsSource = presets,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        DockPanel.SetDock(listBox, Dock.Top);
+        root.Children.Add(listBox);
+        DockPanel.SetDock(detailsBox, Dock.Top);
+        root.Children.Add(detailsBox);
+
+        void RefreshPresetDetail()
+        {
+            if (listBox.SelectedItem is not StrategyPresetRecord selected)
+            {
+                detailsBox.Text = "选择一个预设后，这里会显示它包含的内容、风格和高级策略。";
+                return;
+            }
+
+            var snapshot = JsonSerializer.Deserialize<StrategyPresetSnapshot>(selected.PresetJson);
+            detailsBox.Text = snapshot == null
+                ? "该预设内容无法解析。"
+                : BuildStrategyPresetSummary(selected, snapshot);
+        }
+
+        listBox.SelectionChanged += (_, _) => RefreshPresetDetail();
+        listBox.SelectedIndex = 0;
+        RefreshPresetDetail();
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+
+        var applyButton = new Button { Content = "应用选中", Width = 86, Margin = new Thickness(0, 0, 8, 0) };
+        var deleteButton = new Button { Content = "删除选中", Width = 86, Margin = new Thickness(0, 0, 8, 0) };
+        var closeButton = new Button { Content = "关闭", Width = 72 };
+
+        applyButton.Click += (_, _) =>
+        {
+            if (listBox.SelectedItem is not StrategyPresetRecord selected)
+                return;
+
+            var snapshot = JsonSerializer.Deserialize<StrategyPresetSnapshot>(selected.PresetJson);
+            if (snapshot == null)
+                return;
+
+            ApplyStrategyPresetSnapshot(snapshot);
+            window.Close();
+        };
+
+        deleteButton.Click += (_, _) =>
+        {
+            if (listBox.SelectedItem is not StrategyPresetRecord selected)
+                return;
+
+            if (MessageBox.Show($"确认删除预设“{selected.Name}”？", "预设管理", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            _strategyPresetRepository.Delete(selected.Id);
+            listBox.ItemsSource = _strategyPresetRepository.GetAll();
+            listBox.SelectedIndex = 0;
+            RefreshPresetDetail();
+        };
+
+        closeButton.Click += (_, _) => window.Close();
+
+        buttons.Children.Add(applyButton);
+        buttons.Children.Add(deleteButton);
+        buttons.Children.Add(closeButton);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        root.Children.Add(buttons);
+
+        window.Content = root;
+        window.ShowDialog();
+    }
+
+    private StrategyPresetSnapshot CaptureStrategyPresetSnapshot()
+    {
+        return new StrategyPresetSnapshot
+        {
+            ContentTemplateIndex = ContentTemplateIndex,
+            StylePresetIndex = StylePresetIndex,
+            IntensityLevel = IntensityLevel,
+            EnableWatermarkText = EnableWatermarkText,
+            WatermarkText = WatermarkText,
+            EnableBgmMix = EnableBgmMix,
+            BgmAudioPath = BgmAudioPath,
+            BgmVolume = BgmVolume,
+            EnableAutoSubtitles = EnableAutoSubtitles,
+            SubtitleFilePath = SubtitleFilePath,
+            RemoveOriginalSubtitles = RemoveOriginalSubtitles,
+            SubtitleCropPercent = SubtitleCropPercent
+        };
+    }
+
+    private void ApplyStrategyPresetSnapshot(StrategyPresetSnapshot snapshot)
+    {
+        ContentTemplateIndex = snapshot.ContentTemplateIndex;
+        StylePresetIndex = snapshot.StylePresetIndex;
+        IntensityLevel = snapshot.IntensityLevel;
+        EnableWatermarkText = snapshot.EnableWatermarkText;
+        WatermarkText = snapshot.WatermarkText;
+        EnableBgmMix = snapshot.EnableBgmMix;
+        BgmAudioPath = snapshot.BgmAudioPath;
+        BgmVolume = snapshot.BgmVolume;
+        EnableAutoSubtitles = snapshot.EnableAutoSubtitles;
+        SubtitleFilePath = snapshot.SubtitleFilePath;
+        RemoveOriginalSubtitles = snapshot.RemoveOriginalSubtitles;
+        SubtitleCropPercent = snapshot.SubtitleCropPercent;
+    }
+
+    private string BuildStrategyPresetSummary(StrategyPresetRecord record, StrategyPresetSnapshot snapshot)
+    {
+        var templateName = snapshot.ContentTemplateIndex >= 0 && snapshot.ContentTemplateIndex < ContentTemplateNames.Count
+            ? ContentTemplateNames[snapshot.ContentTemplateIndex]
+            : "未指定";
+        var styleName = snapshot.StylePresetIndex >= 0 && snapshot.StylePresetIndex < StylePresetNames.Count
+            ? StylePresetNames[snapshot.StylePresetIndex]
+            : "未指定";
+        var intensity = snapshot.IntensityLevel switch
+        {
+            0 => "轻度",
+            2 => "强度",
+            _ => "中度"
+        };
+        var subtitleMode = snapshot.EnableAutoSubtitles
+            ? string.IsNullOrWhiteSpace(snapshot.SubtitleFilePath)
+                ? "自动匹配同名 .srt/.vtt"
+                : $"使用字幕文件: {Path.GetFileName(snapshot.SubtitleFilePath)}"
+            : "关闭";
+        var watermark = snapshot.EnableWatermarkText
+            ? $"开启: {snapshot.WatermarkText}"
+            : "关闭";
+        var bgm = snapshot.EnableBgmMix
+            ? $"开启: {Path.GetFileName(snapshot.BgmAudioPath)} ({snapshot.BgmVolume:F0}%)"
+            : "关闭";
+        var removeSubtitle = snapshot.RemoveOriginalSubtitles
+            ? $"开启，裁切底部 {snapshot.SubtitleCropPercent:F0}%"
+            : "关闭";
+
+        return
+            $"预设名称: {record.Name}\n" +
+            $"保存时间: {record.CreatedAt:yyyy-MM-dd HH:mm:ss}\n\n" +
+            $"内容模板: {templateName}\n" +
+            $"风格预设: {styleName}\n" +
+            $"处理强度: {intensity}\n\n" +
+            $"水印文字: {watermark}\n" +
+            $"BGM混音: {bgm}\n" +
+            $"自动字幕: {subtitleMode}\n" +
+            $"剔除原视频字幕: {removeSubtitle}";
+    }
+
+    private bool EnsureAdvancedRenderOptionsReady(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
+    {
+        if (!advancedOptions.EnableAutoSubtitles)
+            return true;
+
+        if (HasAvailableSubtitleSource(segments, advancedOptions))
+            return true;
+
+        MessageBox.Show(
+            "当前未找到可用字幕文件。请手动选择 .srt/.vtt 字幕文件，或把同名字幕文件放到视频素材同目录后再生成。\n\n当前版本不包含语音识别自动生成字幕。",
+            "字幕提示",
+            MessageBoxButton.OK,
+            MessageBoxImage.Information);
+        return false;
+    }
+
+    private static bool HasAvailableSubtitleSource(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
+    {
+        if (!advancedOptions.EnableAutoSubtitles)
+            return true;
+
+        if (!string.IsNullOrWhiteSpace(advancedOptions.SubtitleFilePath) && File.Exists(advancedOptions.SubtitleFilePath))
+            return true;
+
+        foreach (var segment in segments)
+        {
+            var directory = Path.GetDirectoryName(segment.SourceFilePath);
+            var fileName = Path.GetFileNameWithoutExtension(segment.SourceFilePath);
+            if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
+                continue;
+
+            if (File.Exists(Path.Combine(directory, fileName + ".srt")) ||
+                File.Exists(Path.Combine(directory, fileName + ".vtt")))
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>从音频素材库选择一首作为替换音频</summary>
@@ -1261,10 +1797,13 @@ public partial class MainViewModel : ObservableObject
         {
             Title = "选择音频文件",
             Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*",
-            Multiselect = true
+            Multiselect = true,
+            InitialDirectory = _lastAudioDir
         };
         if (dlg.ShowDialog() == true)
         {
+            _lastAudioDir = Path.GetDirectoryName(dlg.FileNames[0]) ?? _lastAudioDir;
+            SavePath("LastAudioDir", _lastAudioDir);
             ImportAudioFiles(dlg.FileNames.Distinct());
         }
     }
@@ -1558,6 +2097,7 @@ public partial class MainViewModel : ObservableObject
                                 HasAudio = s.HasAudio
                             }).ToList()
                         },
+                        AudioSettings = BuildAudioSettings(),
                         OutputPath = Path.GetFullPath(Path.Combine(
                             ResolveOutputDirectory(),
                             outputFileName)),
@@ -1583,6 +2123,7 @@ public partial class MainViewModel : ObservableObject
         var ct = _renderCts.Token;
         var audioSettings = BuildAudioSettings();
         var compressionSettings = BuildCompressionSettings();
+        var advancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
 
         foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
@@ -1610,6 +2151,14 @@ public partial class MainViewModel : ObservableObject
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
             };
 
+            if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
+            {
+                task.Status = Core.Enums.TaskStatus.Pending;
+                task.ProgressPercent = 0;
+                RefreshTaskDashboard();
+                break;
+            }
+
             try
             {
                 var progress = new Progress<string>(line =>
@@ -1629,7 +2178,10 @@ public partial class MainViewModel : ObservableObject
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
                 var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
                 var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
-                    compression: compressionSettings, audioSettings: audioSettings, resolvedOptions: resolvedOpts);
+                    compression: compressionSettings,
+                    audioSettings: audioSettings,
+                    resolvedOptions: resolvedOpts,
+                    advancedOptions: advancedOptions);
 
                 task.Status = result.Success
                     ? Core.Enums.TaskStatus.Succeeded
@@ -1696,6 +2248,10 @@ public partial class MainViewModel : ObservableObject
             TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration)
         };
 
+        var previewAdvancedOptions = BuildAdvancedRenderOptions();
+        if (!EnsureAdvancedRenderOptionsReady(plan.Segments, previewAdvancedOptions))
+            return;
+
         // 低清预览压缩参数
         var previewComp = new VideoCompressionOptions
         {
@@ -1709,7 +2265,10 @@ public partial class MainViewModel : ObservableObject
         Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
 
         var result = await _renderer.RenderAsync(plan, previewPath,
-            compression: previewComp, audioSettings: BuildAudioSettings());
+            compression: previewComp,
+            audioSettings: BuildAudioSettings(),
+            resolvedOptions: BuildResolvedOptions(BuildUserMixOptions()),
+            advancedOptions: previewAdvancedOptions);
 
         task.PreviewPath = result.Success ? previewPath : null;
         task.Status = result.Success ? Core.Enums.TaskStatus.Pending : Core.Enums.TaskStatus.Failed;
@@ -1827,4 +2386,30 @@ public partial class MainViewModel : ObservableObject
             Log($"探针失败 {item.FileName}: {ex.GetType().Name} - {ex.Message}");
         }
     }
+}
+
+internal sealed class StrategyPresetSnapshot
+{
+    public int ContentTemplateIndex { get; set; }
+    public int StylePresetIndex { get; set; }
+    public int IntensityLevel { get; set; }
+    public bool EnableWatermarkText { get; set; }
+    public string WatermarkText { get; set; } = "Mixcut";
+    public bool EnableBgmMix { get; set; }
+    public string BgmAudioPath { get; set; } = string.Empty;
+    public double BgmVolume { get; set; } = 35;
+    public bool EnableAutoSubtitles { get; set; }
+    public string SubtitleFilePath { get; set; } = string.Empty;
+    public bool RemoveOriginalSubtitles { get; set; }
+    public double SubtitleCropPercent { get; set; } = 12;
+}
+
+public sealed class TimelineSegmentItem
+{
+    public int Index { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string DurationText { get; set; } = string.Empty;
+    public string RangeText { get; set; } = string.Empty;
+    public double Width { get; set; }
+    public string FillHex { get; set; } = "#3B82F6";
 }

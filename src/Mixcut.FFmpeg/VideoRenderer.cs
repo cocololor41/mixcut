@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
@@ -6,7 +7,7 @@ using Mixcut.Core.Models;
 namespace Mixcut.FFmpeg;
 
 /// <summary>
-/// 视频渲染器。使用 filter_complex 拼接片段，并应用音频与压缩设置。
+/// 视频渲染器。使用 filter_complex 拼接片段，并应用音频、压缩与高级渲染设置。
 /// </summary>
 public class VideoRenderer
 {
@@ -22,7 +23,8 @@ public class VideoRenderer
         string outputPath,
         VideoCompressionOptions? compression = null,
         AudioSettings? audioSettings = null,
-        ResolvedMixcutOptions? resolvedOptions = null)
+        ResolvedMixcutOptions? resolvedOptions = null,
+        AdvancedRenderOptions? advancedOptions = null)
     {
         if (_env.FfmpegPath == null)
             throw new InvalidOperationException("FFmpeg 未找到");
@@ -36,7 +38,7 @@ public class VideoRenderer
             CreateNoWindow = true
         };
 
-        var args = BuildArgs(plan, compression, audioSettings, resolvedOptions);
+        var args = BuildArgs(plan, compression, audioSettings, resolvedOptions, advancedOptions);
         args.Add("-y");
         args.Add(outputPath);
 
@@ -56,7 +58,8 @@ public class VideoRenderer
         OutputVideoPlan plan,
         VideoCompressionOptions? compression,
         AudioSettings? audioSettings,
-        ResolvedMixcutOptions? resolvedOptions)
+        ResolvedMixcutOptions? resolvedOptions,
+        AdvancedRenderOptions? advancedOptions)
     {
         var args = new List<string>();
         var segments = plan.Segments;
@@ -73,19 +76,32 @@ public class VideoRenderer
         foreach (var seg in segments)
         {
             args.Add("-ss");
-            args.Add(seg.StartSeconds.ToString("F3"));
+            args.Add(seg.StartSeconds.ToString("F3", CultureInfo.InvariantCulture));
             args.Add("-to");
-            args.Add((seg.StartSeconds + seg.DurationSeconds).ToString("F3"));
+            args.Add((seg.StartSeconds + seg.DurationSeconds).ToString("F3", CultureInfo.InvariantCulture));
             args.Add("-i");
             args.Add(seg.SourceFilePath);
         }
 
         var audioInputIndex = -1;
+        var bgmInputIndex = -1;
+        var nextInputIndex = segments.Count;
         if (mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(audioSettings?.NewAudioPath))
         {
-            audioInputIndex = segments.Count;
+            audioInputIndex = nextInputIndex++;
             args.Add("-i");
             args.Add(audioSettings.NewAudioPath);
+        }
+
+        if (advancedOptions?.EnableBgmMix == true &&
+            !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath) &&
+            File.Exists(advancedOptions.BgmAudioPath))
+        {
+            bgmInputIndex = nextInputIndex;
+            args.Add("-stream_loop");
+            args.Add("-1");
+            args.Add("-i");
+            args.Add(advancedOptions.BgmAudioPath);
         }
 
         var sb = new StringBuilder();
@@ -107,9 +123,12 @@ public class VideoRenderer
                 targetWidth,
                 targetHeight,
                 targetFrameRate,
-                fitMode);
+                fitMode,
+                advancedOptions);
             concatVideoInputs.Add(outputLabel);
         }
+
+        string? finalAudioLabel = null;
 
         if (mode == AudioMode.KeepOriginal)
         {
@@ -146,7 +165,7 @@ public class VideoRenderer
 
             if (needsPostProcess)
             {
-                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa_raw];");
+                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_raw];");
                 var postFilters = new List<string>();
                 if (audioSettings!.EnableFadeIn && audioSettings.FadeInSeconds > 0)
                     postFilters.Add($"afade=t=in:st=0:d={audioSettings.FadeInSeconds:F2}");
@@ -156,44 +175,73 @@ public class VideoRenderer
                     postFilters.Add($"afade=t=out:st={fadeStart:F2}:d={audioSettings.FadeOutSeconds:F2}");
                 }
 
-                sb.AppendLine($"[outa_raw]{string.Join(",", postFilters)}[outa];");
+                sb.AppendLine($"[outa_raw]{string.Join(",", postFilters)}[outa_base];");
+                finalAudioLabel = "[outa_base]";
             }
             else
             {
-                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa];");
+                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_base];");
+                finalAudioLabel = "[outa_base]";
             }
         }
         else if (mode == AudioMode.RemoveOriginal)
         {
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
         }
         else if (audioInputIndex >= 0 && audioSettings != null)
         {
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
             var audioFilter = BuildAudioFilter(audioSettings, videoDuration);
             sb.AppendLine(string.IsNullOrWhiteSpace(audioFilter)
-                ? $"[{audioInputIndex}:a]anull[outa];"
-                : $"[{audioInputIndex}:a]{audioFilter}[outa];");
+                ? $"[{audioInputIndex}:a]anull[outa_base];"
+                : $"[{audioInputIndex}:a]{audioFilter}[outa_base];");
+            finalAudioLabel = "[outa_base]";
         }
         else
         {
-            mode = AudioMode.RemoveOriginal;
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
         }
+
+        if (bgmInputIndex >= 0 && advancedOptions != null)
+        {
+            var bgmFilter = BuildBackgroundAudioFilter(advancedOptions, videoDuration);
+            sb.AppendLine(string.IsNullOrWhiteSpace(bgmFilter)
+                ? $"[{bgmInputIndex}:a]anull[bgm_ready];"
+                : $"[{bgmInputIndex}:a]{bgmFilter}[bgm_ready];");
+
+            if (string.IsNullOrWhiteSpace(finalAudioLabel))
+            {
+                finalAudioLabel = "[bgm_ready]";
+            }
+            else
+            {
+                sb.AppendLine($"{finalAudioLabel}[bgm_ready]amix=inputs=2:duration=first:dropout_transition=0,aresample=44100[outa];");
+                finalAudioLabel = "[outa]";
+            }
+        }
+
+        var mergedSubtitleFile = BuildMergedSubtitleFile(segments, advancedOptions);
+        var finalVideoLabel = BuildFinalVideoLabel(
+            sb,
+            "[outv_base]",
+            targetWidth,
+            targetHeight,
+            advancedOptions,
+            mergedSubtitleFile);
 
         args.Add("-filter_complex");
         args.Add(sb.ToString());
         args.Add("-map");
-        args.Add("[outv]");
+        args.Add(finalVideoLabel);
 
-        if (mode != AudioMode.RemoveOriginal)
+        if (!string.IsNullOrWhiteSpace(finalAudioLabel))
         {
             args.Add("-map");
-            args.Add("[outa]");
+            args.Add(finalAudioLabel);
         }
 
         var compressionBuilder = new CompressionCommandBuilder();
-        compressionBuilder.AppendCompressionArgs(args, compressionOptions, videoDuration, mode != AudioMode.RemoveOriginal);
+        compressionBuilder.AppendCompressionArgs(args, compressionOptions, videoDuration, !string.IsNullOrWhiteSpace(finalAudioLabel));
 
         return args;
     }
@@ -206,7 +254,8 @@ public class VideoRenderer
         int targetWidth,
         int targetHeight,
         int targetFrameRate,
-        VideoFitMode fitMode)
+        VideoFitMode fitMode,
+        AdvancedRenderOptions? advancedOptions)
     {
         var inputLabel = $"[{segmentIndex}:v]";
         if (!string.IsNullOrWhiteSpace(strategyFilter))
@@ -214,6 +263,28 @@ public class VideoRenderer
             var strategyLabel = $"[vs{segmentIndex}]";
             sb.AppendLine($"{inputLabel}{strategyFilter}{strategyLabel};");
             inputLabel = strategyLabel;
+        }
+
+        // 字幕处理（裁切/放大裁切/遮罩覆盖）— 新系统
+        var subtitleFilter = SubtitleFilterBuilder.BuildVideoFilter(advancedOptions?.SubtitleProcess);
+        if (!string.IsNullOrWhiteSpace(subtitleFilter))
+        {
+            var subtitleLabel = $"[vsub{segmentIndex}]";
+            sb.AppendLine($"{inputLabel}{subtitleFilter}{subtitleLabel};");
+            inputLabel = subtitleLabel;
+        }
+        // 旧系统兼容：RemoveOriginalSubtitles 仅在未使用新系统时生效
+        else if (advancedOptions?.RemoveOriginalSubtitles == true)
+        {
+            var cropRatio = Math.Clamp(advancedOptions.SubtitleCropPercent / 100.0, 0, 0.30);
+            if (cropRatio > 0)
+            {
+                var croppedLabel = $"[vcut{segmentIndex}]";
+                var keepRatio = 1 - cropRatio;
+                sb.AppendLine(
+                    $"{inputLabel}crop=iw:floor(ih*{keepRatio.ToString("F4", CultureInfo.InvariantCulture)}):0:0{croppedLabel};");
+                inputLabel = croppedLabel;
+            }
         }
 
         switch (fitMode)
@@ -247,6 +318,247 @@ public class VideoRenderer
         }
     }
 
+    private static string BuildFinalVideoLabel(
+        StringBuilder sb,
+        string inputLabel,
+        int targetWidth,
+        int targetHeight,
+        AdvancedRenderOptions? advancedOptions,
+        string? mergedSubtitleFile)
+    {
+        var currentLabel = inputLabel;
+        var step = 0;
+
+        if (!string.IsNullOrWhiteSpace(mergedSubtitleFile))
+        {
+            var outputLabel = $"[vpost{step++}]";
+            sb.AppendLine($"{currentLabel}subtitles='{EscapeFilterPath(mergedSubtitleFile)}':charenc=UTF-8{outputLabel};");
+            currentLabel = outputLabel;
+        }
+
+        if (advancedOptions?.EnableWatermarkText == true && !string.IsNullOrWhiteSpace(advancedOptions.WatermarkText))
+        {
+            var outputLabel = $"[vpost{step++}]";
+            sb.AppendLine($"{currentLabel}{BuildWatermarkFilter(advancedOptions.WatermarkText)}{outputLabel};");
+            currentLabel = outputLabel;
+        }
+
+        return currentLabel;
+    }
+
+    private static string? ResolveSubtitleFile(VideoSegment segment, AdvancedRenderOptions options)
+    {
+        if (!options.EnableAutoSubtitles)
+            return null;
+
+        if (!string.IsNullOrWhiteSpace(options.SubtitleFilePath) && File.Exists(options.SubtitleFilePath))
+            return options.SubtitleFilePath;
+
+        var directory = Path.GetDirectoryName(segment.SourceFilePath);
+        var fileNameWithoutExtension = Path.GetFileNameWithoutExtension(segment.SourceFilePath);
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileNameWithoutExtension))
+            return null;
+
+        foreach (var extension in new[] { ".srt", ".vtt" })
+        {
+            var candidate = Path.Combine(directory, fileNameWithoutExtension + extension);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private static string? BuildMergedSubtitleFile(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions? advancedOptions)
+    {
+        if (advancedOptions?.EnableAutoSubtitles != true)
+            return null;
+
+        var mergedEntries = new List<SubtitleCue>();
+        var outputCursor = 0.0;
+
+        foreach (var segment in segments)
+        {
+            var subtitlePath = ResolveSubtitleFile(segment, advancedOptions);
+            if (string.IsNullOrWhiteSpace(subtitlePath))
+            {
+                outputCursor += segment.DurationSeconds;
+                continue;
+            }
+
+            foreach (var cue in ParseSubtitleFile(subtitlePath))
+            {
+                var segmentStart = segment.StartSeconds;
+                var segmentEnd = segment.StartSeconds + segment.DurationSeconds;
+                var overlapStart = Math.Max(cue.StartSeconds, segmentStart);
+                var overlapEnd = Math.Min(cue.EndSeconds, segmentEnd);
+                if (overlapEnd <= overlapStart)
+                    continue;
+
+                mergedEntries.Add(new SubtitleCue(
+                    outputCursor + (overlapStart - segmentStart),
+                    outputCursor + (overlapEnd - segmentStart),
+                    cue.Text));
+            }
+
+            outputCursor += segment.DurationSeconds;
+        }
+
+        if (mergedEntries.Count == 0)
+            return null;
+
+        var tempDir = Path.Combine(Path.GetTempPath(), "mixcut-subtitles");
+        Directory.CreateDirectory(tempDir);
+        var tempFile = Path.Combine(tempDir, $"merged_{Guid.NewGuid():N}.srt");
+        using var writer = new StreamWriter(tempFile, false, Encoding.UTF8);
+        for (var i = 0; i < mergedEntries.Count; i++)
+        {
+            var cue = mergedEntries[i];
+            writer.WriteLine(i + 1);
+            writer.WriteLine($"{FormatSrtTime(cue.StartSeconds)} --> {FormatSrtTime(cue.EndSeconds)}");
+            writer.WriteLine(cue.Text);
+            writer.WriteLine();
+        }
+
+        return tempFile;
+    }
+
+    private static List<SubtitleCue> ParseSubtitleFile(string subtitlePath)
+    {
+        var extension = Path.GetExtension(subtitlePath).ToLowerInvariant();
+        var content = File.ReadAllText(subtitlePath, Encoding.UTF8);
+        return extension switch
+        {
+            ".vtt" => ParseWebVtt(content),
+            _ => ParseSrt(content)
+        };
+    }
+
+    private static List<SubtitleCue> ParseSrt(string content)
+    {
+        var lines = content.Replace("\r\n", "\n").Split('\n');
+        var cues = new List<SubtitleCue>();
+        for (var i = 0; i < lines.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(lines[i]))
+                continue;
+
+            if (i + 1 >= lines.Length)
+                break;
+
+            var timingLine = lines[i].Contains("-->") ? lines[i] : lines[i + 1];
+            if (!timingLine.Contains("-->"))
+                continue;
+
+            var timingParts = timingLine.Split("-->", StringSplitOptions.TrimEntries);
+            if (timingParts.Length != 2 ||
+                !TryParseSubtitleTime(timingParts[0], out var start) ||
+                !TryParseSubtitleTime(timingParts[1], out var end))
+                continue;
+
+            var textStart = lines[i].Contains("-->") ? i + 1 : i + 2;
+            var textLines = new List<string>();
+            while (textStart < lines.Length && !string.IsNullOrWhiteSpace(lines[textStart]))
+            {
+                textLines.Add(lines[textStart]);
+                textStart++;
+            }
+
+            if (textLines.Count > 0)
+                cues.Add(new SubtitleCue(start, end, string.Join("\\N", textLines)));
+
+            i = textStart;
+        }
+
+        return cues;
+    }
+
+    private static List<SubtitleCue> ParseWebVtt(string content)
+    {
+        var normalized = content.Replace("WEBVTT", string.Empty, StringComparison.OrdinalIgnoreCase).Trim();
+        return ParseSrt(normalized.Replace('.', ','));
+    }
+
+    private static bool TryParseSubtitleTime(string text, out double seconds)
+    {
+        text = text.Trim().Replace('.', ',');
+        if (TimeSpan.TryParseExact(text, @"hh\:mm\:ss\,fff", null, out var full))
+        {
+            seconds = full.TotalSeconds;
+            return true;
+        }
+
+        if (TimeSpan.TryParseExact(text, @"mm\:ss\,fff", null, out var shortForm))
+        {
+            seconds = shortForm.TotalSeconds;
+            return true;
+        }
+
+        seconds = 0;
+        return false;
+    }
+
+    private static string FormatSrtTime(double seconds)
+    {
+        var time = TimeSpan.FromSeconds(Math.Max(0, seconds));
+        return $"{(int)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00},{time.Milliseconds:000}";
+    }
+
+    private static string BuildBackgroundAudioFilter(AdvancedRenderOptions options, double videoDuration)
+    {
+        var filters = new List<string>
+        {
+            $"atrim=0:{videoDuration:F3}",
+            $"volume={Math.Clamp(options.BgmVolumePercent, 0, 200) / 100.0:F2}",
+            "aresample=44100"
+        };
+
+        return string.Join(",", filters);
+    }
+
+    private static string BuildWatermarkFilter(string text)
+    {
+        var escapedText = EscapeDrawtext(text);
+        var fontPath = ResolveChineseFontPath();
+        var fontPart = string.IsNullOrWhiteSpace(fontPath)
+            ? string.Empty
+            : $"fontfile='{EscapeFilterPath(fontPath)}':";
+
+        return $"drawtext={fontPart}text='{escapedText}':fontcolor=white@0.82:fontsize=28:x=w-tw-32:y=h-th-32:box=1:boxcolor=black@0.35:boxborderw=12";
+    }
+
+    private static string? ResolveChineseFontPath()
+    {
+        var fontDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+        foreach (var fontName in new[] { "msyh.ttc", "msyhbd.ttc", "simhei.ttf", "simsun.ttc" })
+        {
+            var candidate = Path.Combine(fontDirectory, fontName);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private static string EscapeFilterPath(string path)
+    {
+        return path
+            .Replace("\\", "/")
+            .Replace(":", "\\:")
+            .Replace("'", "\\'");
+    }
+
+    private static string EscapeDrawtext(string text)
+    {
+        return text
+            .Replace("\\", "\\\\")
+            .Replace(":", "\\:")
+            .Replace("'", "\\'")
+            .Replace("%", "\\%")
+            .Replace(",", "\\,")
+            .Replace(";", "\\;");
+    }
+
     private static (int width, int height) ResolveOutputSize(VideoCompressionOptions? compression)
     {
         return compression?.OutputResolution switch
@@ -256,7 +568,6 @@ public class VideoRenderer
             OutputResolutionMode.Landscape1920x1080 => (1920, 1080),
             OutputResolutionMode.Landscape1280x720 => (1280, 720),
             OutputResolutionMode.Square1080x1080 => (1080, 1080),
-            // 当前渲染链需要统一输出画布，保持原始分辨率暂用默认竖屏规格兜底。
             _ => (1080, 1920)
         };
     }
@@ -298,9 +609,10 @@ public class VideoRenderer
         RenderPlan renderPlan,
         string outputPath,
         VideoCompressionOptions? compression = null,
-        AudioSettings? audioSettings = null)
+        AudioSettings? audioSettings = null,
+        AdvancedRenderOptions? advancedOptions = null)
     {
-        return BuildRenderProcess(renderPlan.Plan, outputPath, compression, audioSettings, renderPlan.Options);
+        return BuildRenderProcess(renderPlan.Plan, outputPath, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 
     public Task<RenderResult> RenderAsync(
@@ -309,9 +621,10 @@ public class VideoRenderer
         CancellationToken ct = default,
         IProgress<string>? progress = null,
         VideoCompressionOptions? compression = null,
-        AudioSettings? audioSettings = null)
+        AudioSettings? audioSettings = null,
+        AdvancedRenderOptions? advancedOptions = null)
     {
-        return RenderAsync(renderPlan.Plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options);
+        return RenderAsync(renderPlan.Plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 
     public async Task<RenderResult> RenderAsync(
@@ -321,9 +634,10 @@ public class VideoRenderer
         IProgress<string>? progress = null,
         VideoCompressionOptions? compression = null,
         AudioSettings? audioSettings = null,
-        ResolvedMixcutOptions? resolvedOptions = null)
+        ResolvedMixcutOptions? resolvedOptions = null,
+        AdvancedRenderOptions? advancedOptions = null)
     {
-        var psi = BuildRenderProcess(plan, outputPath, compression, audioSettings, resolvedOptions);
+        var psi = BuildRenderProcess(plan, outputPath, compression, audioSettings, resolvedOptions, advancedOptions);
         var process = new Process { StartInfo = psi };
 
         WriteDebugLog("FFmpeg 命令", $"{psi.FileName} {psi.Arguments}");
@@ -383,6 +697,8 @@ public class VideoRenderer
             // ignore
         }
     }
+
+    private sealed record SubtitleCue(double StartSeconds, double EndSeconds, string Text);
 }
 
 public class RenderResult

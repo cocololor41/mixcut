@@ -79,6 +79,11 @@ public class DatabaseContext : IDisposable
                 Message TEXT NOT NULL,
                 Timestamp TEXT NOT NULL DEFAULT (datetime('now'))
             );
+
+            CREATE TABLE IF NOT EXISTS UserSettings (
+                Key TEXT PRIMARY KEY,
+                Value TEXT NOT NULL
+            );
         ";
         cmd.ExecuteNonQuery();
     }

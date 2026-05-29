@@ -308,9 +308,10 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="输出格式" Foreground="{StaticResource TextSecondary}"
                                            FontSize="12" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" SelectedIndex="0" Margin="6,0,0,0">
-                                    <ComboBoxItem Content="MP4" />
-                                </ComboBox>
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding OutputFormatNames}"
+                                          SelectedIndex="{Binding OutputFormatIndex}"
+                                          Margin="6,0,0,0" />
                             </Grid>
 
                             <Grid>
@@ -1049,20 +1050,119 @@
                                 <StackPanel Margin="0,4,0,0">
                                     <CheckBox Content="镜像翻转（由风格预设控制）"
                                               IsChecked="False" IsEnabled="False" Margin="0,2" />
-                                    <Grid Margin="0,4,0,0">
+                                    <Grid Margin="0,6,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox Content="水印文字" IsChecked="False" Margin="0,0,10,0" />
-                                        <TextBox Grid.Column="1" Text="" IsEnabled="False" />
+                                        <CheckBox Content="水印文字" IsChecked="{Binding EnableWatermarkText}"
+                                                  Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Text="{Binding WatermarkText}" IsEnabled="{Binding EnableWatermarkText}" />
                                     </Grid>
-                                    <CheckBox Content="BGM混音" IsChecked="False" IsEnabled="False"
-                                              Margin="0,4,0,2" />
-                                    <CheckBox Content="自动字幕" IsChecked="False" IsEnabled="False"
-                                              Margin="0,2" />
-                                    <TextBlock Text="BGM/字幕功能开发中"
-                                               Foreground="{StaticResource TextMuted}" FontSize="11" />
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Content="BGM混音" IsChecked="{Binding EnableBgmMix}"
+                                                  Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Text="{Binding BgmAudioPath}" Margin="0,0,6,0"
+                                                 IsEnabled="{Binding EnableBgmMix}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                            <Button Content="选择" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                                    Margin="0,0,4,0" Command="{Binding SelectBgmAudioCommand}" />
+                                            <Button Content="清除" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                                    Command="{Binding ClearBgmAudioCommand}" />
+                                        </StackPanel>
+                                        <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,6,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="44" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="BGM音量" Foreground="{StaticResource TextSecondary}"
+                                                       FontSize="11" VerticalAlignment="Center" />
+                                            <Slider Grid.Column="1" Minimum="0" Maximum="200" Value="{Binding BgmVolume}"
+                                                    Margin="8,0,8,0" VerticalAlignment="Center"
+                                                    IsEnabled="{Binding EnableBgmMix}" />
+                                            <TextBlock Grid.Column="2" Text="{Binding BgmVolume, StringFormat={}{0:F0}%}"
+                                                       Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                                       HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Grid>
+
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Content="自动字幕" IsChecked="{Binding EnableAutoSubtitles}"
+                                                  Margin="0,0,10,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1" Text="{Binding SubtitleFilePath}" Margin="0,0,6,0"
+                                                 IsEnabled="{Binding EnableAutoSubtitles}" />
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal">
+                                            <Button Content="选择" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                                    Margin="0,0,4,0" Command="{Binding SelectSubtitleFileCommand}" />
+                                            <Button Content="清除" Style="{StaticResource ButtonSecondary}" Padding="8,3"
+                                                    Command="{Binding ClearSubtitleFileCommand}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                                   Text="当前版本会自动匹配每个视频同目录下的同名字幕文件（.srt/.vtt），不含语音识别生成字幕"
+                                                   Foreground="{StaticResource TextMuted}" FontSize="11"
+                                                   Margin="0,6,0,0" TextWrapping="Wrap" />
+                                    </Grid>
+
+                                    <!-- 字幕处理（新系统） -->
+                                    <StackPanel Margin="0,8,0,0">
+                                        <TextBlock Text="原视频字幕处理" Foreground="{StaticResource TextSecondary}"
+                                                   FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                        <ComboBox ItemsSource="{Binding SubtitleProcessModes}"
+                                                  SelectedItem="{Binding SelectedSubtitleProcessMode}"
+                                                  DisplayMemberPath="DisplayName"
+                                                  Margin="0,0,0,6" />
+
+                                        <Grid Margin="0,0,0,4"
+                                              Visibility="{Binding IsSubtitleProcessingEnabled, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="50" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="字幕区域高度" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource TextMuted}" FontSize="11" />
+                                            <TextBox Grid.Column="1" Text="{Binding SubtitleBottomAreaPercent}"
+                                                     Margin="6,0" TextAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SubtitleBottomAreaPercentText}"
+                                                       Foreground="{StaticResource TextMuted}" FontSize="11"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <Grid Margin="0,4,0,0"
+                                              Visibility="{Binding IsMaskOverlayMode, Converter={StaticResource BoolToVisibility}}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="50" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="遮罩透明度" VerticalAlignment="Center"
+                                                       Foreground="{StaticResource TextMuted}" FontSize="11" />
+                                            <TextBox Grid.Column="1" Text="{Binding SubtitleMaskOpacityPercent}"
+                                                     Margin="6,0" TextAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="%" Foreground="{StaticResource TextMuted}"
+                                                       FontSize="11" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </StackPanel>
                                 </StackPanel>
                             </Expander>
                         </StackPanel>
@@ -1079,10 +1179,12 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <Button Grid.Column="0" Content="保存为预设"
-                                        Style="{StaticResource ButtonSecondary}" Padding="10,5" />
+                                        Style="{StaticResource ButtonSecondary}" Padding="10,5"
+                                        Command="{Binding SaveStrategyPresetCommand}" />
                                 <Button Grid.Column="1" Content="管理预设"
                                         Style="{StaticResource ButtonSecondary}"
-                                        Margin="6,0,0,0" Padding="10,5" />
+                                        Margin="6,0,0,0" Padding="10,5"
+                                        Command="{Binding ManageStrategyPresetsCommand}" />
                             </Grid>
                         </StackPanel>
                     </Border>
@@ -1289,10 +1391,79 @@
                                         <TextBlock Text="简易时间轴" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
 
                                         <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="12,10">
-                                            <TextBlock Text="{Binding TaskTimelineHint}"
-                                                       Foreground="{StaticResource TextMuted}" FontSize="11"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       TextAlignment="Center" TextWrapping="Wrap" />
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="*" />
+                                                </Grid.RowDefinitions>
+
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding TaskTimelineHeader}"
+                                                               Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                                               FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                                               Foreground="{StaticResource TextMuted}" FontSize="11"
+                                                               Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                </StackPanel>
+
+                                                <ScrollViewer Grid.Row="1"
+                                                              HorizontalScrollBarVisibility="Auto"
+                                                              VerticalScrollBarVisibility="Disabled"
+                                                              Margin="0,10,0,0"
+                                                              Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}}">
+                                                    <ItemsControl ItemsSource="{Binding TimelineSegments}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <StackPanel Orientation="Horizontal" />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <Border Width="{Binding Width}" MinWidth="56"
+                                                                        Background="{Binding FillHex}"
+                                                                        CornerRadius="6"
+                                                                        Padding="8,8,8,6"
+                                                                        Margin="0,0,6,0">
+                                                                    <StackPanel>
+                                                                        <TextBlock Text="{Binding Index, StringFormat=片段 {0}}"
+                                                                                   Foreground="White" FontSize="10"
+                                                                                   FontWeight="SemiBold" />
+                                                                        <TextBlock Text="{Binding DurationText}"
+                                                                                   Foreground="White" FontSize="12"
+                                                                                   FontWeight="Bold" Margin="0,4,0,0" />
+                                                                        <TextBlock Text="{Binding Title}"
+                                                                                   Foreground="#DBEAFE" FontSize="10"
+                                                                                   Margin="0,4,0,0"
+                                                                                   TextTrimming="CharacterEllipsis" />
+                                                                        <TextBlock Text="{Binding RangeText}"
+                                                                                   Foreground="#BFDBFE" FontSize="10"
+                                                                                   Margin="0,2,0,0" />
+                                                                    </StackPanel>
+                                                                </Border>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </ScrollViewer>
+
+                                                <TextBlock Grid.Row="2"
+                                                           Text="{Binding TaskTimelineHint}"
+                                                           Foreground="{StaticResource TextMuted}" FontSize="11"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Margin="0,10,0,0"
+                                                           TextAlignment="Center" TextWrapping="Wrap">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasTimelineSegments}" Value="False">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
                                         </Border>
                                     </Grid>
                                 </Border>
