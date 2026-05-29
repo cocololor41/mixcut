@@ -39,12 +39,13 @@ public class CandidateSegmentBuilder
     {
         var candidates = new List<VideoSegment>();
 
-        foreach (var src in sources)
+        for (int srcIdx = 0; srcIdx < sources.Count; srcIdx++)
         {
+            var src = sources[srcIdx];
             if (src.DurationSeconds < minDuration)
                 continue;
 
-            var step = maxDuration * 0.5; // 50% 重叠步进
+            var step = maxDuration * 0.5;
             var pos = 0.0;
 
             while (pos + minDuration <= src.DurationSeconds)
@@ -59,11 +60,11 @@ public class CandidateSegmentBuilder
                 {
                     SourceFilePath = src.FilePath,
                     SourceFileName = src.FileName,
-                    SourceIndex = sources.IndexOf(src),
+                    SourceIndex = srcIdx,
                     StartSeconds = Math.Round(pos, 2),
                     DurationSeconds = dur,
                     RandomWeight = 1.0 + src.DurationSeconds * 0.01,
-                    HasAudio = src.HasAudio // 传递音频状态，供渲染时判断
+                    HasAudio = src.HasAudio
                 });
 
                 pos += step;

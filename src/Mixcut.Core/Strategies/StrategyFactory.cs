@@ -7,7 +7,6 @@ public static class StrategyFactory
     public static IReadOnlyList<IVideoStrategy> VideoStrategies { get; } = new IVideoStrategy[]
     {
         new CropStrategy(),
-        new ScaleStrategy(),
         new BrightnessStrategy(),
         new ContrastStrategy(),
         new SaturationStrategy(),

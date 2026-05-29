@@ -106,7 +106,7 @@ public class AutoMixPlanner
 
             if (candidates.Count == 0)
             {
-                // 放宽相邻约束重试
+                // 放宽相邻约束重试，但仍优先选不同源
                 candidates = pool.Where(s =>
                 {
                     if (disallowReuse && s.UsedCount > 0)
@@ -114,7 +114,9 @@ public class AutoMixPlanner
                     if (accumulatedDuration + s.DurationSeconds > targetDuration * 1.5)
                         return false;
                     return true;
-                }).ToList();
+                }).OrderBy(s => s.SourceIndex == lastSourceIndex ? 1 : 0)
+                  .ThenBy(_ => _rng.NextDouble())
+                  .ToList();
             }
 
             if (candidates.Count == 0)

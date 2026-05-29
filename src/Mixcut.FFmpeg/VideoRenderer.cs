@@ -90,12 +90,15 @@ public class VideoRenderer
         var concatVideoInputs = new List<string>();
         var strategyBuilder = new StrategyFilterBuilder();
 
+        // 预生成每个片段的滤镜（音画同步）
+        var segmentFilters = new List<(string video, string audio)>();
+        for (int i = 0; i < segments.Count; i++)
+            segmentFilters.Add(strategyBuilder.BuildSegmentFilters(resolvedOptions));
+
         for (int i = 0; i < segments.Count; i++)
         {
             var vName = $"[v{i}]";
-
-            // 策略滤镜（放在 scale/pad 之前）
-            var strategyVf = strategyBuilder.BuildVideoFilters(resolvedOptions);
+            var strategyVf = segmentFilters[i].video;
             var vfChain = string.IsNullOrEmpty(strategyVf)
                 ? $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
                 : $"{strategyVf},scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
@@ -115,7 +118,7 @@ public class VideoRenderer
 
                 if (segments[i].HasAudio)
                 {
-                    var strategyAf = strategyBuilder.BuildAudioFilters(resolvedOptions);
+                    var strategyAf = segmentFilters[i].audio;
                     var afChain = string.IsNullOrEmpty(strategyAf)
                         ? $"aresample=44100"
                         : $"{strategyAf},aresample=44100";
@@ -123,7 +126,6 @@ public class VideoRenderer
                 }
                 else
                 {
-                    // 源视频无音频 → 用 aevalsrc 生成静音填补
                     var dur = segments[i].DurationSeconds;
                     sb.AppendLine($"aevalsrc=0,atrim=0:{dur:F2},aresample=44100{aName};");
                 }
@@ -187,7 +189,7 @@ public class VideoRenderer
             args.Add("-c:a");
             args.Add("aac");
             args.Add("-b:a");
-            args.Add($"{audioSettings?.VolumePercent ?? 128}k");
+            args.Add("128k");
         }
 
         // === 7) 压缩配置覆盖（仅视频部分） ===
