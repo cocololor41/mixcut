@@ -808,12 +808,12 @@ public partial class MainViewModel : ObservableObject
         var options = new AutoMixOptions
         {
             RequestedOutputCount = Math.Max(1, OutputCount > 0 ? OutputCount : 10),
-            MinOutputDurationSeconds = 15,
-            MaxOutputDurationSeconds = 60,
+            MinOutputDurationSeconds = resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+            MaxOutputDurationSeconds = resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
             MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
             MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
-            MinSegmentsPerOutput = 3,
-            MaxSegmentsPerOutput = 8,
+            MinSegmentsPerOutput = resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
+            MaxSegmentsPerOutput = resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
             SourceUsageStrategy = resolved.SourceUsageStrategy,
             AllowSameSourceAcrossOutputs = true,
             AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
@@ -929,7 +929,11 @@ public partial class MainViewModel : ObservableObject
 
                 plans = _outputPlanner.GeneratePlans(
                     _scoredCandidatePool, count,
-                    15, 60, 3, 8, weights,
+                    resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+                    resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
+                    resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
+                    resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
+                    weights,
                     resolved.MaxOverlapRatioBetweenOutputs);
             }
             else
@@ -945,10 +949,12 @@ public partial class MainViewModel : ObservableObject
                 var options = new AutoMixOptions
                 {
                     RequestedOutputCount = count,
-                    MinOutputDurationSeconds = 15, MaxOutputDurationSeconds = 60,
+                    MinOutputDurationSeconds = resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+                    MaxOutputDurationSeconds = resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
                     MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
                     MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
-                    MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8,
+                    MinSegmentsPerOutput = resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
+                    MaxSegmentsPerOutput = resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
                     SourceUsageStrategy = resolved.SourceUsageStrategy,
                     AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
                     PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource

@@ -33,12 +33,18 @@ public static class MixcutPresetResolver
             ? userOptions.MaxSegmentDurationSeconds
             : (stylePreset?.MaxClipSeconds ?? 6);
 
-        // ---- 2) 输出控制：用户参数优先 ----
+        // ---- 2) 输出控制：用户参数优先，否则基于风格预设推导 ----
         resolved.RequestedOutputCount = userOptions.RequestedOutputCount;
-        resolved.MinOutputDurationSeconds = userOptions.MinOutputDurationSeconds;
-        resolved.MaxOutputDurationSeconds = userOptions.MaxOutputDurationSeconds;
-        resolved.MinSegmentsPerOutput = userOptions.MinSegmentsPerOutput;
-        resolved.MaxSegmentsPerOutput = userOptions.MaxSegmentsPerOutput;
+        resolved.MinOutputDurationSeconds = userOptions.MinOutputDurationSeconds > 0
+            ? userOptions.MinOutputDurationSeconds
+            : (stylePreset?.MinClipSeconds ?? 3) * 5;
+        resolved.MaxOutputDurationSeconds = userOptions.MaxOutputDurationSeconds > 0
+            ? userOptions.MaxOutputDurationSeconds
+            : (stylePreset?.MaxClipSeconds ?? 6) * 10;
+        resolved.MinSegmentsPerOutput = userOptions.MinSegmentsPerOutput > 0
+            ? userOptions.MinSegmentsPerOutput : 3;
+        resolved.MaxSegmentsPerOutput = userOptions.MaxSegmentsPerOutput > 0
+            ? userOptions.MaxSegmentsPerOutput : 8;
         resolved.AllowSameSourceAcrossOutputs = userOptions.AllowSameSourceAcrossOutputs;
 
         // ---- 3) 挑选策略：风格预设为基准，用户可覆盖 ----

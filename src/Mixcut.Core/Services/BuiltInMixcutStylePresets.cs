@@ -31,7 +31,12 @@ public static class BuiltInMixcutStylePresets
             DisallowAdjacentSameSource = true,
             DisallowReuseSameSegment = true,
             MaxAdjacentSameSourceCount = 1,
-            PreferSourceOrder = false
+            PreferSourceOrder = false,
+            // 评分权重
+            QualityWeight = 0.35, MotionWeight = 0.15,
+            RhythmWeight = 0.15, DiversityWeight = 0.25, StyleMatchWeight = 0.10,
+            PreferredMotionLevel = 0.4, MotionTolerance = 0.4,
+            MaxOverlapRatioBetweenOutputs = 0.35, MaxSameSourceRatio = 0.4
         },
         // ---- 快节奏冲击 ----
         new()
@@ -57,7 +62,12 @@ public static class BuiltInMixcutStylePresets
             DisallowReuseSameSegment = true,
             MaxAdjacentSameSourceCount = 1,
             PreferSourceOrder = false,
-            WarningText = "该风格不适合教程、口播、流程展示类视频。"
+            WarningText = "该风格不适合教程、口播、流程展示类视频。",
+            // 评分权重: 偏好高运动、短片段
+            QualityWeight = 0.20, MotionWeight = 0.35,
+            RhythmWeight = 0.25, DiversityWeight = 0.10, StyleMatchWeight = 0.10,
+            PreferredMotionLevel = 0.7, MotionTolerance = 0.25,
+            MaxOverlapRatioBetweenOutputs = 0.30, MaxSameSourceRatio = 0.35
         },
         // ---- 电商高亮 ----
         new()
@@ -82,7 +92,12 @@ public static class BuiltInMixcutStylePresets
             DisallowAdjacentSameSource = true,
             DisallowReuseSameSegment = true,
             MaxAdjacentSameSourceCount = 1,
-            PreferSourceOrder = false
+            PreferSourceOrder = false,
+            // 评分权重: 偏好高质量清晰画面
+            QualityWeight = 0.40, MotionWeight = 0.15,
+            RhythmWeight = 0.15, DiversityWeight = 0.15, StyleMatchWeight = 0.15,
+            PreferredMotionLevel = 0.35, MotionTolerance = 0.3,
+            MaxOverlapRatioBetweenOutputs = 0.30, MaxSameSourceRatio = 0.4
         },
         // ---- 口播稳定感 ----
         new()
@@ -107,7 +122,12 @@ public static class BuiltInMixcutStylePresets
             DisallowAdjacentSameSource = false,
             DisallowReuseSameSegment = true,
             MaxAdjacentSameSourceCount = 2,
-            PreferSourceOrder = true
+            PreferSourceOrder = true,
+            // 评分权重: 偏好稳定低运动、高清晰度
+            QualityWeight = 0.45, MotionWeight = 0.10,
+            RhythmWeight = 0.10, DiversityWeight = 0.15, StyleMatchWeight = 0.20,
+            PreferredMotionLevel = 0.2, MotionTolerance = 0.2,
+            MaxOverlapRatioBetweenOutputs = 0.40, MaxSameSourceRatio = 0.5
         },
         // ---- 强差异混剪 ----
         new()
@@ -133,7 +153,12 @@ public static class BuiltInMixcutStylePresets
             DisallowReuseSameSegment = true,
             MaxAdjacentSameSourceCount = 1,
             PreferSourceOrder = false,
-            WarningText = "强差异模式可能牺牲部分画面自然度，适合批量生成差异化版本。"
+            WarningText = "强差异模式可能牺牲部分画面自然度，适合批量生成差异化版本。",
+            // 评分权重: 最大化多样性
+            QualityWeight = 0.20, MotionWeight = 0.10,
+            RhythmWeight = 0.10, DiversityWeight = 0.50, StyleMatchWeight = 0.10,
+            PreferredMotionLevel = 0.5, MotionTolerance = 0.5,
+            MaxOverlapRatioBetweenOutputs = 0.20, MaxSameSourceRatio = 0.3
         }
     };
 
