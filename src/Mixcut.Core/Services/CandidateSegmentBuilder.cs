@@ -25,27 +25,34 @@ public class CandidateSegmentBuilder
         List<SourceVideoInfo> sources,
         AutoMixOptions options)
     {
+        return BuildCandidatePool(sources, options.MinSegmentDurationSeconds, options.MaxSegmentDurationSeconds);
+    }
+
+    /// <summary>
+    /// 根据源视频列表和指定的片段时长范围生成候选池。
+    /// 优先由调用方将 ResolvedMixcutOptions 映射到此方法。
+    /// </summary>
+    public List<VideoSegment> BuildCandidatePool(
+        List<SourceVideoInfo> sources,
+        double minDuration,
+        double maxDuration)
+    {
         var candidates = new List<VideoSegment>();
 
         foreach (var src in sources)
         {
-            // 跳过时长不足的视频
-            if (src.DurationSeconds < options.MinSegmentDurationSeconds)
+            if (src.DurationSeconds < minDuration)
                 continue;
 
-            // 按最大片段时长滑动窗口切分
-            var step = options.MaxSegmentDurationSeconds * 0.5; // 50% 重叠步进
+            var step = maxDuration * 0.5; // 50% 重叠步进
             var pos = 0.0;
-            var segIndex = 0;
 
-            while (pos + options.MinSegmentDurationSeconds <= src.DurationSeconds)
+            while (pos + minDuration <= src.DurationSeconds)
             {
-                // 随机片段时长
-                var maxDur = Math.Min(options.MaxSegmentDurationSeconds, src.DurationSeconds - pos);
-                if (maxDur < options.MinSegmentDurationSeconds) break;
+                var maxDur = Math.Min(maxDuration, src.DurationSeconds - pos);
+                if (maxDur < minDuration) break;
 
-                var dur = options.MinSegmentDurationSeconds
-                          + _rng.NextDouble() * (maxDur - options.MinSegmentDurationSeconds);
+                var dur = minDuration + _rng.NextDouble() * (maxDur - minDuration);
                 dur = Math.Round(dur, 2);
 
                 candidates.Add(new VideoSegment
@@ -55,10 +62,10 @@ public class CandidateSegmentBuilder
                     SourceIndex = sources.IndexOf(src),
                     StartSeconds = Math.Round(pos, 2),
                     DurationSeconds = dur,
-                    RandomWeight = 1.0 + src.DurationSeconds * 0.01 // 长视频微增权重
+                    RandomWeight = 1.0 + src.DurationSeconds * 0.01,
+                    HasAudio = src.HasAudio // 传递音频状态，供渲染时判断
                 });
 
-                segIndex++;
                 pos += step;
             }
         }

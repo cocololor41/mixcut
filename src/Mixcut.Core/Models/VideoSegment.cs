@@ -31,4 +31,8 @@ public class VideoSegment
     /// <summary>随机权重（长视频可调高）</summary>
     [JsonPropertyName("random_weight")]
     public double RandomWeight { get; set; } = 1.0;
+
+    /// <summary>源视频是否有音频轨道</summary>
+    [JsonIgnore]
+    public bool HasAudio { get; set; } = true;
 }

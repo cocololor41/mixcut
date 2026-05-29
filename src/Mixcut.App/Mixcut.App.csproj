@@ -18,14 +18,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
-    <!-- Keep VS F5 output self-contained so the app starts without a machine-wide .NET Desktop Runtime install. -->
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
+    <OutputPath>..\..\deploy\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
   <PropertyGroup>
-    <PublishDir>..\..\deploy\win-x64\</PublishDir>
+    <PublishDir>..\..\deploy\</PublishDir>
   </PropertyGroup>
 
   <Target Name="CopyFfmpegToBuildOutput" AfterTargets="Build">

@@ -19,7 +19,8 @@ public class VideoRenderer
 
     /// <summary>构建 ProcessStartInfo（ArgumentList）</summary>
     public ProcessStartInfo BuildRenderProcess(OutputVideoPlan plan, string outputPath,
-        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null)
+        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null,
+        ResolvedMixcutOptions? resolvedOptions = null)
     {
         if (_env.FfmpegPath == null)
             throw new InvalidOperationException("FFmpeg 未找到");
@@ -33,19 +34,27 @@ public class VideoRenderer
             CreateNoWindow = true
         };
 
-        var args = BuildArgs(plan, compression, audioSettings);
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
+        var args = BuildArgs(plan, compression, audioSettings, resolvedOptions);
+        args.Add("-y");
+        args.Add(outputPath);
 
-        psi.ArgumentList.Add("-y");
-        psi.ArgumentList.Add(outputPath);
-
+        // 使用 Arguments 字符串而非 ArgumentList，避免参数转义问题
+        psi.Arguments = string.Join(" ", args.Select(EscapeArg));
         return psi;
+    }
+
+    /// <summary>对参数加双引号保护（含特殊字符时强制加引号）</summary>
+    private static string EscapeArg(string arg)
+    {
+        if (string.IsNullOrEmpty(arg)) return "\"\"";
+        // 始终加引号包裹 filter_complex 内容，防止命令解析器截断
+        return $"\"{arg.Replace("\"", "\\\"")}\"";
     }
 
     /// <summary>构建完整 FFmpeg 参数</summary>
     private List<string> BuildArgs(OutputVideoPlan plan,
-        VideoCompressionOptions? compression, AudioSettings? audioSettings)
+        VideoCompressionOptions? compression, AudioSettings? audioSettings,
+        ResolvedMixcutOptions? resolvedOptions)
     {
         var args = new List<string>();
         var segments = plan.Segments;
@@ -86,7 +95,7 @@ public class VideoRenderer
             var vName = $"[v{i}]";
 
             // 策略滤镜（放在 scale/pad 之前）
-            var strategyVf = strategyBuilder.BuildVideoFilters();
+            var strategyVf = strategyBuilder.BuildVideoFilters(resolvedOptions);
             var vfChain = string.IsNullOrEmpty(strategyVf)
                 ? $"scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30"
                 : $"{strategyVf},scale={targetW}:{targetH}:force_original_aspect_ratio=decrease,pad={targetW}:{targetH}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
@@ -97,45 +106,57 @@ public class VideoRenderer
 
         if (mode == AudioMode.KeepOriginal)
         {
-            // === 保留原音频（concat 输入顺序：v0 a0 v1 a1 ...） ===
+            // === 保留原音频 ===
             var concatInputs = new List<string>();
             for (int i = 0; i < segments.Count; i++)
             {
                 var vName = $"[v{i}]";
                 var aName = $"[a{i}]";
 
-                // 策略音频滤镜（如 atempo）+ 统一采样率
-                var strategyAf = strategyBuilder.BuildAudioFilters();
-                var afChain = string.IsNullOrEmpty(strategyAf)
-                    ? $"aresample=44100"
-                    : $"{strategyAf},aresample=44100";
-                sb.AppendLine($"[{i}:a]{afChain}{aName};");
+                if (segments[i].HasAudio)
+                {
+                    var strategyAf = strategyBuilder.BuildAudioFilters(resolvedOptions);
+                    var afChain = string.IsNullOrEmpty(strategyAf)
+                        ? $"aresample=44100"
+                        : $"{strategyAf},aresample=44100";
+                    sb.AppendLine($"[{i}:a]{afChain}{aName};");
+                }
+                else
+                {
+                    // 源视频无音频 → 用 aevalsrc 生成静音填补
+                    var dur = segments[i].DurationSeconds;
+                    sb.AppendLine($"aevalsrc=0,atrim=0:{dur:F2},aresample=44100{aName};");
+                }
 
                 concatInputs.Add(vName);
                 concatInputs.Add(aName);
             }
-            sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa]");
+            sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv][outa];");
         }
         else if (mode == AudioMode.RemoveOriginal)
         {
             // === 去除音频 ===
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv]");
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
         }
         else if (mode == AudioMode.ReplaceWithNewAudio && audioInputIndex >= 0)
         {
             // === 替换音频 ===
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv]");
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
 
-            // 构建音频处理滤镜链
             var af = BuildAudioFilter(audioSettings!, videoDuration);
             if (!string.IsNullOrEmpty(af))
             {
-                sb.AppendLine($"[{audioInputIndex}:a]{af}[outa]");
+                sb.AppendLine($"[{audioInputIndex}:a]{af}[outa];");
             }
             else
             {
-                sb.AppendLine($"[{audioInputIndex}:a]anull[outa]");
+                sb.AppendLine($"[{audioInputIndex}:a]anull[outa];");
             }
+        }
+        else
+        {
+            // 无有效音频模式时降级为仅视频拼接
+            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv];");
         }
 
         args.Add("-filter_complex");
@@ -227,10 +248,14 @@ public class VideoRenderer
     /// <summary>异步执行渲染</summary>
     public async Task<RenderResult> RenderAsync(OutputVideoPlan plan, string outputPath,
         CancellationToken ct = default, IProgress<string>? progress = null,
-        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null)
+        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null,
+        ResolvedMixcutOptions? resolvedOptions = null)
     {
-        var psi = BuildRenderProcess(plan, outputPath, compression, audioSettings);
+        var psi = BuildRenderProcess(plan, outputPath, compression, audioSettings, resolvedOptions);
         var process = new Process { StartInfo = psi };
+
+        // 记录完整 FFmpeg 命令到日志
+        WriteDebugLog("FFmpeg 命令", $"{psi.FileName} {psi.Arguments}");
 
         var stderr = new StringBuilder();
         process.ErrorDataReceived += (_, e) =>
@@ -268,6 +293,19 @@ public class VideoRenderer
                 Cancelled = true
             };
         }
+    }
+
+    /// <summary>将完整命令写入 debug 日志</summary>
+    private static void WriteDebugLog(string label, string content)
+    {
+        try
+        {
+            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "ffmpeg-cmds.log"),
+                $"\n===== [{DateTime.Now:HH:mm:ss}] {label} =====\n{content}\n");
+        }
+        catch { }
     }
 }
 

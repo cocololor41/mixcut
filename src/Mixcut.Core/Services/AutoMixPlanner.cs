@@ -17,15 +17,15 @@ public class AutoMixPlanner
     }
 
     /// <summary>
-    /// 生成指定数量的输出视频计划。
+    /// 生成指定数量的输出视频计划，支持风格预设参数覆盖。
     /// </summary>
     public List<OutputVideoPlan> GeneratePlans(
         List<VideoSegment> candidatePool,
-        AutoMixOptions options)
+        AutoMixOptions options,
+        ResolvedMixcutOptions? resolvedOptions = null)
     {
         var plans = new List<OutputVideoPlan>();
 
-        // 创建可修改的候选池副本
         var pool = candidatePool.Select(s => new VideoSegment
         {
             SegmentId = s.SegmentId,
@@ -35,23 +35,21 @@ public class AutoMixPlanner
             StartSeconds = s.StartSeconds,
             DurationSeconds = s.DurationSeconds,
             UsedCount = s.UsedCount,
-            RandomWeight = s.RandomWeight
+            RandomWeight = s.RandomWeight,
+            HasAudio = s.HasAudio
         }).ToList();
 
         for (int i = 0; i < options.RequestedOutputCount; i++)
         {
-            // 随机目标片段数
             var segCount = _rng.Next(options.MinSegmentsPerOutput, options.MaxSegmentsPerOutput + 1);
 
-            // 随机目标时长
             var targetDuration = options.MinOutputDurationSeconds
                 + _rng.NextDouble() * (options.MaxOutputDurationSeconds - options.MinOutputDurationSeconds);
 
-            // 挑选片段
-            var selectedSegments = PickSegments(pool, options, segCount, targetDuration);
+            var selectedSegments = PickSegments(pool, options, segCount, targetDuration, resolvedOptions);
 
             if (selectedSegments.Count == 0)
-                continue; // 池中无可选片段
+                continue;
 
             plans.Add(new OutputVideoPlan
             {
@@ -67,26 +65,36 @@ public class AutoMixPlanner
 
     /// <summary>
     /// 从候选池中挑选片段，遵循策略和约束。
+    /// 若提供 resolvedOptions，策略和约束优先使用其中的值。
     /// </summary>
     private List<VideoSegment> PickSegments(
         List<VideoSegment> pool,
         AutoMixOptions options,
         int targetSegCount,
-        double targetDuration)
+        double targetDuration,
+        ResolvedMixcutOptions? resolvedOptions = null)
     {
         var selected = new List<VideoSegment>();
         var accumulatedDuration = 0.0;
         int? lastSourceIndex = null;
+        var consecutiveSameSource = 0; // 连续同源计数
+
+        // 从 resolvedOptions 或 options 获取最终约束
+        var disallowReuse = resolvedOptions?.DisallowReuseSameSegment ?? !options.AllowSameSegmentReuse;
+        var disallowAdjacent = resolvedOptions?.DisallowAdjacentSameSource ?? options.PreventSameSourceAdjacent;
+        var maxAdjacentSame = resolvedOptions?.MaxAdjacentSameSourceCount ?? 1;
+        var usageStrategy = resolvedOptions?.SourceUsageStrategy ?? options.SourceUsageStrategy;
+        var preferOrder = resolvedOptions?.PreferSourceOrder ?? false;
 
         for (int i = 0; i < targetSegCount; i++)
         {
-            // 过滤可选片段
             var candidates = pool.Where(s =>
             {
-                if (!options.AllowSameSegmentReuse && s.UsedCount > 0)
+                if (disallowReuse && s.UsedCount > 0)
                     return false;
 
-                if (options.PreventSameSourceAdjacent && s.SourceIndex == lastSourceIndex)
+                // 连续同源约束：根据 MaxAdjacentSameSourceCount 控制
+                if (disallowAdjacent && s.SourceIndex == lastSourceIndex && consecutiveSameSource >= maxAdjacentSame)
                     return false;
 
                 // 不超出目标时长太多
@@ -101,7 +109,7 @@ public class AutoMixPlanner
                 // 放宽相邻约束重试
                 candidates = pool.Where(s =>
                 {
-                    if (!options.AllowSameSegmentReuse && s.UsedCount > 0)
+                    if (disallowReuse && s.UsedCount > 0)
                         return false;
                     if (accumulatedDuration + s.DurationSeconds > targetDuration * 1.5)
                         return false;
@@ -112,20 +120,26 @@ public class AutoMixPlanner
             if (candidates.Count == 0)
                 break;
 
-            // 根据策略排序
-            var picked = PickOne(candidates, options.SourceUsageStrategy);
+            // 偏好保留源顺序时按 SourceIndex 排序，否则按策略
+            var picked = preferOrder
+                ? candidates.OrderBy(c => c.SourceIndex).ThenBy(_ => _rng.NextDouble()).First()
+                : PickOne(candidates, usageStrategy);
             if (picked == null) break;
 
             selected.Add(picked);
             accumulatedDuration += picked.DurationSeconds;
+
+            // 更新连续同源计数
+            if (picked.SourceIndex == lastSourceIndex)
+                consecutiveSameSource++;
+            else
+                consecutiveSameSource = 1;
             lastSourceIndex = picked.SourceIndex;
 
-            // 更新池中 UsedCount
             var poolItem = pool.First(s => s.SegmentId == picked.SegmentId);
             poolItem.UsedCount++;
 
-            // 如不允许复用则从池中移除
-            if (!options.AllowSameSegmentReuse)
+            if (disallowReuse)
                 pool.Remove(poolItem);
         }
 

@@ -4,7 +4,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
 using Microsoft.Win32;
+using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
+using Mixcut.Core.Services;
 using Mixcut.FFmpeg;
 
 namespace Mixcut.App.ViewModels;
@@ -112,6 +114,161 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private string _capacityStatusText = "请先分析素材";
 
+    // ==================== 内容模板 & 风格预设 ====================
+
+    [ObservableProperty]
+    private int _contentTemplateIndex;
+
+    [ObservableProperty]
+    private int _stylePresetIndex;
+
+    [ObservableProperty]
+    private int _intensityLevel = 1; // 0=轻度 1=中度 2=强度
+
+    [ObservableProperty]
+    private string _combinationDescription = string.Empty;
+
+    [ObservableProperty]
+    private string _presetWarningText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasPresetWarning;
+
+    /// <summary>输出目录（默认 ./output，用户可从 UI 修改）</summary>
+    [ObservableProperty]
+    private string _outputDirectory = @".\output";
+
+    /// <summary>生成数量（默认 10）</summary>
+    [ObservableProperty]
+    private int _outputCount = 10;
+
+    /// <summary>浏览选择输出目录（使用原生 Windows Shell 对话框）</summary>
+    [RelayCommand]
+    private void BrowseOutputDirectory()
+    {
+        Log("BrowseOutputDirectory 按钮被点击");
+        var path = FolderBrowser.ShowDialog("选择混剪输出目录");
+        Log($"FolderBrowser 返回: {(path ?? "null/取消")}");
+        if (!string.IsNullOrWhiteSpace(path))
+            OutputDirectory = path;
+    }
+
+    /// <summary>内容模板列表（用于 ComboBox）</summary>
+    public List<string> ContentTemplateNames { get; } =
+        BuiltInContentTemplates.All.Select(t => t.Name).ToList();
+
+    /// <summary>风格预设列表（用于 ComboBox）</summary>
+    public List<string> StylePresetNames { get; } =
+        BuiltInMixcutStylePresets.All.Select(p => p.Name).ToList();
+
+    /// <summary>获取当前选中的内容模板</summary>
+    private MixcutContentTemplate? GetSelectedContentTemplate()
+    {
+        var templates = BuiltInContentTemplates.All;
+        return ContentTemplateIndex >= 0 && ContentTemplateIndex < templates.Count
+            ? templates[ContentTemplateIndex] : null;
+    }
+
+    /// <summary>获取当前选中的风格预设</summary>
+    private MixcutStylePreset? GetSelectedStylePreset()
+    {
+        var presets = BuiltInMixcutStylePresets.All;
+        return StylePresetIndex >= 0 && StylePresetIndex < presets.Count
+            ? presets[StylePresetIndex] : null;
+    }
+
+    /// <summary>强度倍率映射</summary>
+    private static double IntensityToMultiplier(int level) => level switch
+    {
+        0 => 0.6,  // 轻度
+        2 => 1.2,  // 强度
+        _ => 1.0   // 中度
+    };
+
+    private void RefreshPresetCombination()
+    {
+        var ct = GetSelectedContentTemplate();
+        var sp = GetSelectedStylePreset();
+        if (ct == null || sp == null)
+        {
+            CombinationDescription = "请选择内容模板和风格预设";
+            PresetWarningText = string.Empty;
+            HasPresetWarning = false;
+            return;
+        }
+
+        CombinationDescription = $"当前组合：{ct.Name} + {sp.Name}\n{sp.Description}";
+        PresetWarningText = sp.WarningText ?? string.Empty;
+        HasPresetWarning = !string.IsNullOrWhiteSpace(sp.WarningText);
+    }
+
+    /// <summary>内容模板或风格预设变更时刷新组合说明 + 自动切换默认风格</summary>
+    partial void OnContentTemplateIndexChanged(int oldValue, int newValue)
+    {
+        // 自动切换到该内容模板的默认风格预设
+        var ct = GetSelectedContentTemplate();
+        if (ct != null)
+        {
+            var defaultPreset = BuiltInMixcutStylePresets.All
+                .Select((p, i) => new { p, i })
+                .FirstOrDefault(x => x.p.Id == ct.DefaultStylePresetId);
+            if (defaultPreset != null)
+                StylePresetIndex = defaultPreset.i;
+        }
+        RefreshPresetCombination();
+    }
+
+    partial void OnStylePresetIndexChanged(int oldValue, int newValue)
+    {
+        RefreshPresetCombination();
+    }
+
+    /// <summary>构建合并后的运行配置</summary>
+    private ResolvedMixcutOptions BuildResolvedOptions(AutoMixOptions? baseOptions = null)
+    {
+        var ct = GetSelectedContentTemplate();
+        var sp = GetSelectedStylePreset();
+        var resolved = MixcutPresetResolver.Resolve(ct, sp, baseOptions, IntensityToMultiplier(IntensityLevel));
+
+        // 记录当前使用的关键参数到日志，方便验证
+        Log($"预设解析: 内容模板={ct?.Name ?? "默认"} 风格={sp?.Name ?? "默认"} 强度={IntensityLevel}");
+        Log($"片段时长={resolved.MinSegmentDurationSeconds}-{resolved.MaxSegmentDurationSeconds}s " +
+            $"速度={resolved.MinSpeed:F2}-{resolved.MaxSpeed:F2} " +
+            $"裁剪={resolved.MinCropPercent:F2}-{resolved.MaxCropPercent:F2}");
+        Log($"亮度={resolved.MinBrightness:F2}-{resolved.MaxBrightness:F2} " +
+            $"对比度={resolved.MinContrast:F2}-{resolved.MaxContrast:F2} " +
+            $"饱和度={resolved.MinSaturation:F2}-{resolved.MaxSaturation:F2}");
+        Log($"滤镜数量={resolved.MinFilterCount}-{resolved.MaxFilterCount} " +
+            $"概率:裁剪={resolved.CropProbability:F0} 颜色={resolved.ColorAdjustProbability:F0} " +
+            $"变速={resolved.SpeedProbability:F0} 镜像={resolved.HFlipProbability:F0} 模糊={resolved.BlurBorderProbability:F0}");
+        Log($"挑选策略={resolved.SourceUsageStrategy} 禁止同源相邻={resolved.DisallowAdjacentSameSource} " +
+            $"禁止复用={resolved.DisallowReuseSameSegment} 保留顺序={resolved.PreferSourceOrder}");
+        if (!string.IsNullOrWhiteSpace(resolved.WarningText))
+            Log($"⚠ 预设警告: {resolved.WarningText}");
+
+        return resolved;
+    }
+
+    /// <summary>设置处理强度</summary>
+    [RelayCommand]
+    private void SetIntensity(string level)
+    {
+        if (int.TryParse(level, out var val) && val >= 0 && val <= 2)
+            IntensityLevel = val;
+    }
+
+    /// <summary>解析输出目录为绝对路径（相对路径基于应用目录）</summary>
+    private string ResolveOutputDirectory()
+    {
+        if (string.IsNullOrWhiteSpace(OutputDirectory))
+            return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output");
+
+        if (Path.IsPathRooted(OutputDirectory))
+            return OutputDirectory;
+
+        return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OutputDirectory));
+    }
+
     /// <summary>支持的视频扩展名</summary>
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -144,6 +301,10 @@ public partial class MainViewModel : ObservableObject
         _planner = new Mixcut.Core.Services.AutoMixPlanner();
         _capacityCalc = new Mixcut.Core.Services.MixCapacityCalculator();
         CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
+
+        // 默认选中"通用混剪"+"自然清晰"
+        ContentTemplateIndex = 0;
+        StylePresetIndex = 0;
 
         Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
 
@@ -290,7 +451,12 @@ public partial class MainViewModel : ObservableObject
         if (_syncingPositionFromPlayer || _mediaPlayer.Media == null || _mediaPlayer.Length <= 0)
             return;
 
-        Seek(value);
+        // 在 Dispatcher 异步执行 Seek，避免同步重入导致死锁
+        App.Current.Dispatcher.BeginInvoke(new Action(() =>
+        {
+            if (_mediaPlayer.Media != null && !_syncingPositionFromPlayer)
+                Seek(value);
+        }), System.Windows.Threading.DispatcherPriority.Background);
     }
 
     partial void OnDurationSecondsChanged(double value)
@@ -312,10 +478,19 @@ public partial class MainViewModel : ObservableObject
     public void Seek(double value)
     {
         if (_mediaPlayer.Length <= 0) return;
-
-        var ms = (long)Math.Clamp(value * 1000.0, 0, _mediaPlayer.Length);
-        if (Math.Abs(_mediaPlayer.Time - ms) > 250)
-            _mediaPlayer.Time = ms;
+        try
+        {
+            var ms = (long)Math.Clamp(value * 1000.0, 0, _mediaPlayer.Length);
+            if (Math.Abs(_mediaPlayer.Time - ms) > 250)
+            {
+                _syncingPositionFromPlayer = true;
+                _mediaPlayer.Time = ms;
+            }
+        }
+        finally
+        {
+            _syncingPositionFromPlayer = false;
+        }
     }
 
     /// <summary>音量变化</summary>
@@ -335,14 +510,22 @@ public partial class MainViewModel : ObservableObject
     /// <summary>统一播放入口</summary>
     private void PlayMedia(string path)
     {
-        _mediaPlayer.Stop();
-        HasPreviewMedia = true;
-        PositionSeconds = 0;
-        DurationSeconds = 0;
-        var media = new Media(_libVlc, new Uri(path));
-        _mediaPlayer.Volume = Volume;
-        _mediaPlayer.Mute = IsMuted;
-        _mediaPlayer.Play(media);
+        _syncingPositionFromPlayer = true;
+        try
+        {
+            _mediaPlayer.Stop();
+            HasPreviewMedia = true;
+            PositionSeconds = 0;
+            DurationSeconds = 0;
+            var media = new Media(_libVlc, path);
+            _mediaPlayer.Volume = Volume;
+            _mediaPlayer.Mute = IsMuted;
+            _mediaPlayer.Play(media);
+        }
+        finally
+        {
+            _syncingPositionFromPlayer = false;
+        }
     }
 
     private static string FormatPlaybackTime(double seconds)
@@ -601,20 +784,21 @@ public partial class MainViewModel : ObservableObject
             HasAudio = m.HasAudio
         }).ToList();
 
-        // 组片参数（后续从 UI Tab 绑定，当前用默认值）
+        // 组片参数 — 优先从风格预设构建，再叠加基础参数
+        var resolved = BuildResolvedOptions();
         var options = new AutoMixOptions
         {
-            RequestedOutputCount = 12,
+            RequestedOutputCount = Math.Max(1, OutputCount > 0 ? OutputCount : 10),
             MinOutputDurationSeconds = 15,
             MaxOutputDurationSeconds = 60,
-            MinSegmentDurationSeconds = 2,
-            MaxSegmentDurationSeconds = 8,
+            MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
+            MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
             MinSegmentsPerOutput = 3,
             MaxSegmentsPerOutput = 8,
-            SourceUsageStrategy = Core.Enums.SourceUsageStrategy.Balanced,
+            SourceUsageStrategy = resolved.SourceUsageStrategy,
             AllowSameSourceAcrossOutputs = true,
-            AllowSameSegmentReuse = true,
-            PreventSameSourceAdjacent = true,
+            AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
+            PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource,
             ReuseLevel = Core.Enums.ReuseLevel.Medium
         };
 
@@ -655,12 +839,17 @@ public partial class MainViewModel : ObservableObject
             Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
         }).ToList();
 
+        var resolved = BuildResolvedOptions();
         var options = new AutoMixOptions
         {
-            RequestedOutputCount = (int)Math.Min(RecommendedCount, 12),
+            RequestedOutputCount = Math.Max(1, OutputCount > 0 ? OutputCount : 10),
             MinOutputDurationSeconds = 15, MaxOutputDurationSeconds = 60,
-            MinSegmentDurationSeconds = 2, MaxSegmentDurationSeconds = 8,
-            MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8
+            MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
+            MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
+            MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8,
+            SourceUsageStrategy = resolved.SourceUsageStrategy,
+            AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
+            PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource
         };
 
         var count = Math.Max(1, options.RequestedOutputCount);
@@ -668,7 +857,7 @@ public partial class MainViewModel : ObservableObject
         await Task.Run(() =>
         {
             var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
-            var plans = _planner.GeneratePlans(candidates, options);
+            var plans = _planner.GeneratePlans(candidates, options, resolved);
 
             App.Current.Dispatcher.Invoke(() =>
             {
@@ -686,12 +875,13 @@ public partial class MainViewModel : ObservableObject
                                 MediaPath = s.SourceFilePath,
                                 SourceStartSeconds = s.StartSeconds,
                                 SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
-                                Order = s.SourceIndex
+                                Order = s.SourceIndex,
+                                HasAudio = s.HasAudio
                             }).ToList()
                         },
-                        OutputPath = Path.Combine(
-                            Path.GetDirectoryName(VideoMaterials[0].Path) ?? "output",
-                            $"output_{plan.OutputIndex + 1:D3}.mp4"),
+                        OutputPath = Path.GetFullPath(Path.Combine(
+                            ResolveOutputDirectory(),
+                            $"output_{plan.OutputIndex + 1:D3}.mp4")),
                         Status = Core.Enums.TaskStatus.Pending
                     });
                 }
@@ -738,7 +928,8 @@ public partial class MainViewModel : ObservableObject
                     SourceFileName = Path.GetFileName(s.MediaPath),
                     SourceIndex = s.Order,
                     StartSeconds = s.SourceStartSeconds,
-                    DurationSeconds = s.Duration
+                    DurationSeconds = s.Duration,
+                    HasAudio = s.HasAudio
                 }).ToList() ?? new(),
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
             };
@@ -752,16 +943,32 @@ public partial class MainViewModel : ObservableObject
                             task.ProgressPercent = Math.Min(99, task.ProgressPercent + 5));
                 });
 
+                // 记录渲染参数用于排查
+                Log($"开始渲染 {Path.GetFileName(task.OutputPath)}: {plan.Segments.Count}个片段 总{plan.TotalDurationSeconds:F1}s");
+                for (int si = 0; si < plan.Segments.Count; si++)
+                {
+                    var seg = plan.Segments[si];
+                    Log($"  片段{si}: -ss {seg.StartSeconds:F2} -to {seg.StartSeconds + seg.DurationSeconds:F2} {Path.GetFileName(seg.SourceFilePath)} (时长{seg.DurationSeconds:F2}s)");
+                }
+
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
+                var resolvedOpts = BuildResolvedOptions();
                 var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
-                    audioSettings: audioSettings);
+                    audioSettings: audioSettings, resolvedOptions: resolvedOpts);
 
                 task.Status = result.Success
                     ? Core.Enums.TaskStatus.Succeeded
                     : Core.Enums.TaskStatus.Failed;
 
                 if (!result.Success)
-                    task.ErrorMessage = result.FfmpegLog[^Math.Min(500, result.FfmpegLog.Length)..];
+                {
+                    // 取最后 2000 字符，确保捕获到具体错误信息
+                    var logTail = result.FfmpegLog.Length > 2000
+                        ? result.FfmpegLog[^2000..]
+                        : result.FfmpegLog;
+                    task.ErrorMessage = logTail;
+                    Log($"Render FAILED: {task.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
+                }
 
                 // 记录输出结果
                 App.Current.Dispatcher.Invoke(() =>
