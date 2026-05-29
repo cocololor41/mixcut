@@ -27,6 +27,10 @@
     <ApplicationIcon>mixcut.ico</ApplicationIcon>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Resource Include="mixcut.ico" />
+  </ItemGroup>
+
   <PropertyGroup>
     <PublishDir>..\..\deploy\</PublishDir>
   </PropertyGroup>

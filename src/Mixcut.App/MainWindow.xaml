@@ -15,8 +15,7 @@
             Background="{StaticResource BackgroundBrush}"
             WindowStyle="None"
             ResizeMode="CanResize"
-            WindowStartupLocation="CenterScreen"
-            Icon="mixcut.ico">
+            WindowStartupLocation="CenterScreen">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"
@@ -52,11 +51,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Width="32" Height="32" Background="{StaticResource AccentPrimary}"
-                            CornerRadius="6" Margin="0,0,10,0">
-                        <TextBlock Text="M" Foreground="White" FontWeight="Bold" FontSize="16"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
+                    <Image Source="pack://application:,,,/mixcut.ico" Width="28" Height="28"
+                           Margin="0,0,10,0" />
                     <StackPanel>
                         <TextBlock Text="Mixcut 混剪工坊" Foreground="{StaticResource TextPrimary}"
                                    FontSize="15" FontWeight="SemiBold" />

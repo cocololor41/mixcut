@@ -1,5 +1,7 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using Mixcut.App.ViewModels;
 
 namespace Mixcut.App;
@@ -9,11 +11,23 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        SetWindowIcon();
         var vm = new MainViewModel();
         DataContext = vm;
 
         StateChanged += (_, _) => UpdateWindowControlGlyph();
         UpdateWindowControlGlyph();
+    }
+
+    private void SetWindowIcon()
+    {
+        try
+        {
+            using var stream = Application.GetResourceStream(
+                new Uri("pack://application:,,,/mixcut.ico")).Stream;
+            Icon = BitmapFrame.Create(stream);
+        }
+        catch { /* 图标加载失败不阻塞启动 */ }
     }
 
     private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
