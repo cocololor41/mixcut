@@ -4,6 +4,7 @@
             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
             xmlns:local="clr-namespace:Mixcut.App"
+            xmlns:converters="clr-namespace:Mixcut.App.Converters"
             xmlns:vm="clr-namespace:Mixcut.App.ViewModels"
             xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
             xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
@@ -23,6 +24,10 @@
                             ResizeBorderThickness="6"
                             UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <converters:IntToBoolConverter x:Key="IntToBoolConverter" />
+    </Window.Resources>
 
     <!-- ========================= 根布局 ========================= -->
     <Border Background="{StaticResource BackgroundBrush}"
@@ -625,11 +630,11 @@
                             <StackPanel Margin="0,0,0,6">
                                 <TextBlock Text="音频模式" Foreground="{StaticResource TextSecondary}" FontSize="11" Margin="0,0,0,4" />
                                 <StackPanel>
-                                    <RadioButton Content="保留原片段音频" IsChecked="True" GroupName="AudioMode"
+                                    <RadioButton Content="保留原片段音频" IsChecked="{Binding AudioModeIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=0}" GroupName="AudioMode"
                                                  Margin="0,2" Foreground="{StaticResource TextSecondary}" />
-                                    <RadioButton Content="去除原音频（输出静音视频）" GroupName="AudioMode"
+                                    <RadioButton Content="去除原音频（输出静音视频）" IsChecked="{Binding AudioModeIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=1}" GroupName="AudioMode"
                                                  Margin="0,2" Foreground="{StaticResource TextSecondary}" />
-                                    <RadioButton Content="替换为新音频" GroupName="AudioMode"
+                                    <RadioButton Content="替换为新音频" IsChecked="{Binding AudioModeIndex, Converter={StaticResource IntToBoolConverter}, ConverterParameter=2}" GroupName="AudioMode"
                                                  Margin="0,2" Foreground="{StaticResource TextSecondary}" />
                                 </StackPanel>
                             </StackPanel>
@@ -658,7 +663,7 @@
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="长度处理" Foreground="{StaticResource TextSecondary}"
                                            FontSize="12" VerticalAlignment="Center" />
-                                <ComboBox Grid.Column="1" SelectedIndex="0" Margin="6,0,0,0">
+                                <ComboBox Grid.Column="1" SelectedIndex="{Binding AudioFitIndex}" Margin="6,0,0,0">
                                     <ComboBoxItem Content="循环铺满整条视频" />
                                     <ComboBoxItem Content="截取到视频长度" />
                                     <ComboBoxItem Content="音频不足则静音补齐" />
