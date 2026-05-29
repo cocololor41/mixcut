@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -76,6 +77,12 @@ public partial class MainViewModel : ObservableObject
     public string DurationDisplay => FormatPlaybackTime(DurationSeconds);
 
     public string PlayPauseButtonText => IsPlaying ? "⏸ 暂停" : "▶ 播放";
+
+    public string CurrentTaskTitle => BuildCurrentTaskTitle();
+
+    public string CurrentTaskDetail => BuildCurrentTaskDetail();
+
+    public string TaskTimelineHint => BuildTaskTimelineHint();
 
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
@@ -495,6 +502,50 @@ public partial class MainViewModel : ObservableObject
         OnPropertyChanged(nameof(PlayPauseButtonText));
     }
 
+    private string BuildCurrentTaskTitle()
+    {
+        var activeTask = Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status));
+        if (activeTask != null)
+            return $"当前任务：{Path.GetFileName(activeTask.OutputPath)}";
+
+        if (Tasks.Count == 0)
+            return "当前任务：暂无";
+
+        if (CompletedTaskCount + FailedTaskCount == TotalTaskCount && TotalTaskCount > 0)
+            return FailedTaskCount > 0 ? "当前任务：队列已结束，存在失败项" : "当前任务：全部任务已完成";
+
+        return "当前任务：等待开始";
+    }
+
+    private string BuildCurrentTaskDetail()
+    {
+        var activeTask = Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status));
+        if (activeTask != null)
+        {
+            var statusText = activeTask.Status == Core.Enums.TaskStatus.GeneratingPreview ? "正在生成预览" : "正在渲染";
+            return $"{statusText} · {activeTask.ProgressPercent:F0}% · 已完成 {CompletedTaskCount}/{TotalTaskCount}";
+        }
+
+        if (Tasks.Count == 0)
+            return "添加素材并生成任务后，这里会显示当前执行状态。";
+
+        if (CompletedTaskCount + FailedTaskCount == TotalTaskCount && TotalTaskCount > 0)
+            return FailedTaskCount > 0
+                ? $"成功 {CompletedTaskCount} 个，失败 {FailedTaskCount} 个。"
+                : $"共 {CompletedTaskCount} 个任务，全部执行完成。";
+
+        return $"共 {TotalTaskCount} 个任务，等待开始执行。";
+    }
+
+    private string BuildTaskTimelineHint()
+    {
+        if (Tasks.Count == 0)
+            return "生成任务后将显示片段顺序和音频轨道";
+
+        var segmentCount = Tasks.FirstOrDefault()?.MixPlan?.Segments.Count ?? 0;
+        return $"已生成 {TotalTaskCount} 个任务，首个任务包含 {segmentCount} 个片段。";
+    }
+
     /// <summary>拖动进度条</summary>
     public void Seek(double value)
     {
@@ -558,6 +609,87 @@ public partial class MainViewModel : ObservableObject
         return time.TotalHours >= 1
             ? time.ToString(@"hh\:mm\:ss")
             : time.ToString(@"mm\:ss");
+    }
+
+    private static bool IsActiveTaskStatus(Core.Enums.TaskStatus status) =>
+        status is Core.Enums.TaskStatus.RenderingVideo or Core.Enums.TaskStatus.GeneratingPreview;
+
+    private static double GetDisplayProgress(MixTask task) => task.Status switch
+    {
+        Core.Enums.TaskStatus.Succeeded => 100,
+        Core.Enums.TaskStatus.Failed => 100,
+        Core.Enums.TaskStatus.Cancelled => 100,
+        Core.Enums.TaskStatus.Pending => 0,
+        _ => Math.Clamp(task.ProgressPercent, 0, 99)
+    };
+
+    private void RefreshTaskDashboard()
+    {
+        HasTasks = Tasks.Count > 0;
+        TotalTaskCount = Tasks.Count;
+        CompletedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Succeeded);
+        FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
+        RunningTaskCount = Tasks.Count(t => IsActiveTaskStatus(t.Status));
+        TotalProgress = Tasks.Count > 0 ? Tasks.Average(GetDisplayProgress) : 0;
+
+        OnPropertyChanged(nameof(CurrentTaskTitle));
+        OnPropertyChanged(nameof(CurrentTaskDetail));
+        OnPropertyChanged(nameof(TaskTimelineHint));
+    }
+
+    private void UpdateTaskProgressFromRenderLog(MixTask task, string line, double totalDurationSeconds)
+    {
+        if (!TryParseRenderProgressPercent(line, totalDurationSeconds, out var progressPercent))
+            return;
+
+        App.Current.Dispatcher.Invoke(() =>
+        {
+            task.ProgressPercent = Math.Clamp(progressPercent, 0, 99);
+            RefreshTaskDashboard();
+        });
+    }
+
+    private static bool TryParseRenderProgressPercent(string line, double totalDurationSeconds, out double progressPercent)
+    {
+        progressPercent = 0;
+        if (totalDurationSeconds <= 0)
+            return false;
+
+        var markerIndex = line.IndexOf("time=", StringComparison.OrdinalIgnoreCase);
+        if (markerIndex < 0)
+            return false;
+
+        var tokenStart = markerIndex + 5;
+        var tokenEnd = tokenStart;
+        while (tokenEnd < line.Length && !char.IsWhiteSpace(line[tokenEnd]))
+            tokenEnd++;
+
+        var timeToken = line[tokenStart..tokenEnd].Trim();
+        if (string.IsNullOrWhiteSpace(timeToken))
+            return false;
+
+        if (!TryParseFfmpegTime(timeToken, out var renderSeconds))
+            return false;
+
+        progressPercent = renderSeconds / totalDurationSeconds * 100;
+        return true;
+    }
+
+    private static bool TryParseFfmpegTime(string timeToken, out double seconds)
+    {
+        seconds = 0;
+        if (timeToken.Contains(':'))
+        {
+            if (TimeSpan.TryParse(timeToken, CultureInfo.InvariantCulture, out var parsed))
+            {
+                seconds = parsed.TotalSeconds;
+                return true;
+            }
+
+            return false;
+        }
+
+        return double.TryParse(timeToken, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds);
     }
 
     // ==================== 音频设置（绑定 UI Tab） ====================
@@ -631,6 +763,16 @@ public partial class MainViewModel : ObservableObject
     private void ClearNewAudio()
     {
         NewAudioPath = string.Empty;
+    }
+
+    /// <summary>从音频素材库选择一首作为替换音频</summary>
+    [RelayCommand]
+    private void UseAudioAsReplacement(AudioAsset? audio)
+    {
+        if (audio == null || string.IsNullOrWhiteSpace(audio.LocalPath)) return;
+        NewAudioPath = audio.LocalPath;
+        AudioModeIndex = 2; // 切换到"替换为新音频"模式
+        Log($"已选择替换音频: {audio.Title}");
     }
 
     // ==================== 输出结果 ====================
@@ -989,12 +1131,7 @@ public partial class MainViewModel : ObservableObject
                     });
                 }
 
-                HasTasks = Tasks.Count > 0;
-                TotalTaskCount = Tasks.Count;
-                CompletedTaskCount = 0;
-                FailedTaskCount = 0;
-                RunningTaskCount = 0;
-                TotalProgress = 0;
+                RefreshTaskDashboard();
             });
         });
     }
@@ -1018,7 +1155,8 @@ public partial class MainViewModel : ObservableObject
             if (ct.IsCancellationRequested) break;
 
             task.Status = Core.Enums.TaskStatus.RenderingVideo;
-            RunningTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.RenderingVideo);
+            task.ProgressPercent = 0;
+            RefreshTaskDashboard();
 
             var plan = new OutputVideoPlan
             {
@@ -1041,8 +1179,7 @@ public partial class MainViewModel : ObservableObject
                 var progress = new Progress<string>(line =>
                 {
                     if (line.Contains("time="))
-                        App.Current.Dispatcher.Invoke(() =>
-                            task.ProgressPercent = Math.Min(99, task.ProgressPercent + 5));
+                        UpdateTaskProgressFromRenderLog(task, line, plan.TotalDurationSeconds);
                 });
 
                 // 记录渲染参数用于排查
@@ -1061,6 +1198,9 @@ public partial class MainViewModel : ObservableObject
                 task.Status = result.Success
                     ? Core.Enums.TaskStatus.Succeeded
                     : Core.Enums.TaskStatus.Failed;
+                task.ProgressPercent = result.Success
+                    ? 100
+                    : Math.Clamp(task.ProgressPercent, 0, 99);
 
                 if (!result.Success)
                 {
@@ -1075,25 +1215,25 @@ public partial class MainViewModel : ObservableObject
                 // 记录输出结果
                 App.Current.Dispatcher.Invoke(() =>
                     AddOutputResult(task.OutputPath, result.Success ? "成功" : "失败"));
+                RefreshTaskDashboard();
             }
             catch (OperationCanceledException)
             {
                 task.Status = Core.Enums.TaskStatus.Cancelled;
+                task.ProgressPercent = Math.Clamp(task.ProgressPercent, 0, 99);
+                RefreshTaskDashboard();
                 break;
             }
             catch (Exception ex)
             {
                 task.Status = Core.Enums.TaskStatus.Failed;
                 task.ErrorMessage = ex.Message;
+                task.ProgressPercent = Math.Clamp(task.ProgressPercent, 0, 99);
+                RefreshTaskDashboard();
             }
         }
 
-        CompletedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Succeeded);
-        FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
-        RunningTaskCount = 0;
-        TotalProgress = TotalTaskCount > 0
-            ? (double)(CompletedTaskCount + FailedTaskCount) / TotalTaskCount * 100
-            : 0;
+        RefreshTaskDashboard();
     }
 
     /// <summary>生成低清预览 — 选中任务的 ultrafast 480p 预览</summary>
@@ -1127,6 +1267,8 @@ public partial class MainViewModel : ObservableObject
         };
 
         task.Status = Core.Enums.TaskStatus.GeneratingPreview;
+        task.ProgressPercent = 0;
+        RefreshTaskDashboard();
         Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
 
         var result = await _renderer.RenderAsync(plan, previewPath,
@@ -1134,6 +1276,8 @@ public partial class MainViewModel : ObservableObject
 
         task.PreviewPath = result.Success ? previewPath : null;
         task.Status = result.Success ? Core.Enums.TaskStatus.Pending : Core.Enums.TaskStatus.Failed;
+        task.ProgressPercent = result.Success ? 0 : task.ProgressPercent;
+        RefreshTaskDashboard();
 
         // 预览生成后自动播放
         if (result.Success)
@@ -1157,7 +1301,7 @@ public partial class MainViewModel : ObservableObject
         _renderCts?.Cancel();
         foreach (var t in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
             t.Status = Core.Enums.TaskStatus.Cancelled;
-        RunningTaskCount = 0;
+        RefreshTaskDashboard();
     }
 
     [RelayCommand]
