@@ -7,6 +7,8 @@
     <Application.Resources>
 
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+        <local:FileSizeConverter x:Key="FileSizeConverter" />
+        <local:FileNameConverter x:Key="FileNameConverter" />
 
         <!-- ==================== 统一颜色资源 ==================== -->
 

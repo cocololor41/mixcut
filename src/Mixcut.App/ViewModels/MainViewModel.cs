@@ -115,6 +115,10 @@ public partial class MainViewModel : ObservableObject
 
     public bool HasTimelineSegments => TimelineSegments.Count > 0;
 
+    public string TimelineEmptyHint => HasTimelineSegments
+        ? string.Empty
+        : "暂无片段 — 生成任务后此处将显示视频/音频片段轨道";
+
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
     private bool _isFfprobeReady;
