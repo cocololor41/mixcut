@@ -15,7 +15,8 @@
             Background="{StaticResource BackgroundBrush}"
             WindowStyle="None"
             ResizeMode="CanResize"
-            WindowStartupLocation="CenterScreen">
+            WindowStartupLocation="CenterScreen"
+            Icon="mixcut.ico">
 
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="0"

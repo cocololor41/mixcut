@@ -24,6 +24,7 @@
     <OutputPath>..\..\deploy\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+    <ApplicationIcon>mixcut.ico</ApplicationIcon>
   </PropertyGroup>
 
   <PropertyGroup>

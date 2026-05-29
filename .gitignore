@@ -36,3 +36,8 @@ tools/ffmpeg/
 ## 本地测试项目（不入仓库）
 test-pipeline/
 subtitle-test/
+_verify/
+HANDOFF.md
+
+## Claude Code 工作目录
+.claude/
