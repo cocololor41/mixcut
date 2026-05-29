@@ -25,6 +25,9 @@ public class VideoSegment
     [JsonPropertyName("duration_seconds")]
     public double DurationSeconds { get; set; }
 
+    [JsonPropertyName("render_seed")]
+    public int RenderSeed { get; set; }
+
     /// <summary>已被选用的次数</summary>
     [JsonPropertyName("used_count")]
     public int UsedCount { get; set; }

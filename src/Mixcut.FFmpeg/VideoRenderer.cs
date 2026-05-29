@@ -94,7 +94,7 @@ public class VideoRenderer
         var segmentFilters = new List<(string video, string audio)>();
 
         for (var i = 0; i < segments.Count; i++)
-            segmentFilters.Add(strategyBuilder.BuildSegmentFilters(resolvedOptions));
+            segmentFilters.Add(strategyBuilder.BuildSegmentFilters(resolvedOptions, segments[i].RenderSeed));
 
         for (var i = 0; i < segments.Count; i++)
         {

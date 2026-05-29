@@ -61,6 +61,7 @@ public class CandidateSegmentBuilder
                     SourceIndex = srcIdx,
                     StartSeconds = Math.Round(pos, 2),
                     DurationSeconds = dur,
+                    RenderSeed = BuildRenderSeed(src.FilePath, pos, dur, srcIdx),
                     RandomWeight = 1.0 + src.DurationSeconds * 0.01,
                     HasAudio = src.HasAudio
                 });
@@ -125,6 +126,7 @@ public class CandidateSegmentBuilder
                     SourceIndex = srcIdx,
                     StartSeconds = Math.Round(start, 2),
                     DurationSeconds = Math.Round(dur, 2),
+                    RenderSeed = BuildRenderSeed(src.FilePath, start, dur, srcIdx),
                     RandomWeight = 1.0 + src.DurationSeconds * 0.01,
                     HasAudio = src.HasAudio
                 });
@@ -160,6 +162,7 @@ public class CandidateSegmentBuilder
                 SourceIndex = srcIdx,
                 StartSeconds = Math.Round(pos, 2),
                 DurationSeconds = Math.Round(dur, 2),
+                RenderSeed = BuildRenderSeed(src.FilePath, pos, dur, srcIdx),
                 RandomWeight = 1.0 + src.DurationSeconds * 0.01,
                 HasAudio = src.HasAudio
             });
@@ -177,6 +180,15 @@ public class CandidateSegmentBuilder
         var ratio = bucket / 999.0;
         var duration = minDuration + ratio * (maxDuration - minDuration);
         return Math.Round(duration, 2);
+    }
+
+    private static int BuildRenderSeed(string filePath, double startSeconds, double durationSeconds, int sourceIndex)
+    {
+        return HashCode.Combine(
+            filePath.ToLowerInvariant(),
+            sourceIndex,
+            Math.Round(startSeconds, 2),
+            Math.Round(durationSeconds, 2));
     }
 
     private static List<(double start, double end)> MergeShortSegments(

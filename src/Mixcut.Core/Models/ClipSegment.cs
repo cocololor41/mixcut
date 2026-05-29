@@ -22,6 +22,9 @@ public class ClipSegment
     [JsonPropertyName("order")]
     public int Order { get; set; }
 
+    [JsonPropertyName("render_seed")]
+    public int RenderSeed { get; set; }
+
     /// <summary>源视频是否有音频轨道</summary>
     [JsonIgnore]
     public bool HasAudio { get; set; } = true;

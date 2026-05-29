@@ -159,18 +159,29 @@ public class OutputPlanner
     {
         double baseScore = candidate.Score;
         double freshness = usageTracker.GetFreshness(candidate.SegmentId, 3);
-        double diversityBonus = ComputeDiversityBonus(candidate, selected);
+        double diversityBonus = ComputeDiversityBonus(candidate, selected, weights);
+        var diversityWeight = Math.Clamp(weights.DiversityWeight, 0.05, 0.45);
+        var freshnessWeight = Math.Clamp(0.12 + weights.DiversityWeight * 0.35, 0.12, 0.25);
+        var baseWeight = Math.Max(0.25, 1.0 - diversityWeight - freshnessWeight);
+        var total = baseWeight + freshnessWeight + diversityWeight;
 
-        return baseScore * 0.6 + freshness * 0.2 + diversityBonus * 0.2;
+        return (baseScore * baseWeight + freshness * freshnessWeight + diversityBonus * diversityWeight) / total;
     }
 
-    private double ComputeDiversityBonus(VideoSegment candidate, List<VideoSegment> selected)
+    private double ComputeDiversityBonus(VideoSegment candidate, List<VideoSegment> selected, ScoringWeights weights)
     {
         if (selected.Count == 0) return 1.0;
 
         double score = 1.0;
         int sameSourceCount = selected.Count(s => s.SourceIndex == candidate.SourceIndex);
-        score -= sameSourceCount * 0.15;
+        var sameSourcePenalty = 0.10 + weights.DiversityWeight * 0.35;
+        var visualPenalty = 0.12 + weights.DiversityWeight * 0.35;
+        var newSourceBonus = 0.05 + weights.DiversityWeight * 0.25;
+
+        if (sameSourceCount == 0)
+            score += newSourceBonus;
+        else
+            score -= sameSourceCount * sameSourcePenalty;
 
         if (candidate.Features?.RepresentativeHash != 0)
         {
@@ -180,7 +191,7 @@ public class OutputPlanner
                 {
                     int dist = SegmentDeduplicator.HammingDistance(
                         s.Features!.RepresentativeHash, candidate.Features!.RepresentativeHash);
-                    if (dist < 8) score -= 0.2;
+                    if (dist < 8) score -= visualPenalty;
                 }
             }
         }

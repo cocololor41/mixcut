@@ -574,6 +574,15 @@ public partial class MainViewModel : ObservableObject
         return $"{fileName}.mp4";
     }
 
+    private static int BuildSegmentRenderSeed(string mediaPath, double startSeconds, double durationSeconds, int order)
+    {
+        return HashCode.Combine(
+            mediaPath.ToLowerInvariant(),
+            Math.Round(startSeconds, 2),
+            Math.Round(durationSeconds, 2),
+            order);
+    }
+
     /// <summary>支持的视频扩展名</summary>
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -1543,6 +1552,9 @@ public partial class MainViewModel : ObservableObject
                                 SourceStartSeconds = s.StartSeconds,
                                 SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
                                 Order = s.SourceIndex,
+                                RenderSeed = s.RenderSeed != 0
+                                    ? s.RenderSeed
+                                    : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
                                 HasAudio = s.HasAudio
                             }).ToList()
                         },
@@ -1592,6 +1604,7 @@ public partial class MainViewModel : ObservableObject
                     SourceIndex = s.Order,
                     StartSeconds = s.SourceStartSeconds,
                     DurationSeconds = s.Duration,
+                    RenderSeed = s.RenderSeed,
                     HasAudio = s.HasAudio
                 }).ToList() ?? new(),
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
@@ -1677,7 +1690,8 @@ public partial class MainViewModel : ObservableObject
             {
                 SourceFilePath = s.MediaPath,
                 StartSeconds = s.SourceStartSeconds,
-                DurationSeconds = s.Duration
+                DurationSeconds = s.Duration,
+                RenderSeed = s.RenderSeed
             }).ToList(),
             TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration)
         };

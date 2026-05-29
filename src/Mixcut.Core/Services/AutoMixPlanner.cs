@@ -34,6 +34,7 @@ public class AutoMixPlanner
             SourceIndex = s.SourceIndex,
             StartSeconds = s.StartSeconds,
             DurationSeconds = s.DurationSeconds,
+            RenderSeed = s.RenderSeed,
             UsedCount = s.UsedCount,
             RandomWeight = s.RandomWeight,
             HasAudio = s.HasAudio
