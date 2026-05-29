@@ -1,3 +1,4 @@
+using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Scoring;
 
@@ -24,7 +25,12 @@ public class OutputPlanner
         int maxSegments,
         ScoringWeights weights,
         double maxOverlapBetweenOutputs = 0.35,
-        int maxSegmentReuse = 3)
+        int maxSegmentReuse = 3,
+        bool allowSameSourceAcrossOutputs = true,
+        bool disallowAdjacentSameSource = true,
+        int maxAdjacentSameSourceCount = 1,
+        SourceUsageStrategy usageStrategy = SourceUsageStrategy.Balanced,
+        bool preferSourceOrder = false)
     {
         var plans = new List<OutputVideoPlan>();
         var usageTracker = new SegmentUsageTracker();
@@ -40,7 +46,9 @@ public class OutputPlanner
             var plan = BuildSingleOutput(
                 available, weights, usageTracker,
                 minOutputDuration, maxOutputDuration,
-                minSegments, maxSegments, maxSegmentReuse);
+                minSegments, maxSegments, maxSegmentReuse,
+                disallowAdjacentSameSource, maxAdjacentSameSourceCount,
+                usageStrategy, preferSourceOrder);
 
             if (plan == null || plan.Segments.Count == 0) break;
 
@@ -54,7 +62,9 @@ public class OutputPlanner
                 plan = BuildSingleOutput(
                     available, weights, usageTracker,
                     minOutputDuration, maxOutputDuration,
-                    minSegments, maxSegments, maxSegmentReuse);
+                    minSegments, maxSegments, maxSegmentReuse,
+                    disallowAdjacentSameSource, maxAdjacentSameSourceCount,
+                    usageStrategy, preferSourceOrder);
 
                 if (plan == null) break;
                 tooSimilar = plans.Any(p =>
@@ -68,6 +78,12 @@ public class OutputPlanner
 
             foreach (var seg in plan.Segments)
                 usageTracker.RecordUsage(seg.SegmentId);
+
+            if (!allowSameSourceAcrossOutputs)
+            {
+                var usedSources = plan.Segments.Select(seg => seg.SourceIndex).Distinct().ToHashSet();
+                available = available.Where(seg => !usedSources.Contains(seg.SourceIndex)).ToList();
+            }
         }
 
         return plans;
@@ -86,7 +102,11 @@ public class OutputPlanner
         SegmentUsageTracker usageTracker,
         double minDuration, double maxDuration,
         int minSegments, int maxSegments,
-        int maxReuse)
+        int maxReuse,
+        bool disallowAdjacentSameSource,
+        int maxAdjacentSameSourceCount,
+        SourceUsageStrategy usageStrategy,
+        bool preferSourceOrder)
     {
         var selected = new List<VideoSegment>();
         double currentDuration = 0;
@@ -100,14 +120,16 @@ public class OutputPlanner
 
         while (currentDuration < targetDuration && selected.Count < maxSegments)
         {
-            var best = candidates
+            var ranked = candidates
                 .Where(c => !selected.Contains(c))
-                .Where(c => !(lastSourceIndex == c.SourceIndex && consecutiveSame >= 2))
+                .Where(c => !(disallowAdjacentSameSource
+                              && lastSourceIndex == c.SourceIndex
+                              && consecutiveSame >= maxAdjacentSameSourceCount))
                 .Where(c => currentDuration + c.DurationSeconds <= targetDuration * 1.3)
                 .Select(c => (seg: c, score: ComputeDynamicScore(c, selected, usageTracker, weights)))
-                .OrderByDescending(x => x.score)
-                .FirstOrDefault();
+                .ToList();
 
+            var best = SelectCandidate(ranked, usageStrategy, preferSourceOrder, selected);
             if (best.seg == null) break;
 
             selected.Add(best.seg);
@@ -164,5 +186,39 @@ public class OutputPlanner
         }
 
         return Math.Max(0, score);
+    }
+
+    private (VideoSegment? seg, double score) SelectCandidate(
+        List<(VideoSegment seg, double score)> candidates,
+        SourceUsageStrategy strategy,
+        bool preferSourceOrder,
+        List<VideoSegment> selected)
+    {
+        if (candidates.Count == 0)
+            return default;
+
+        if (preferSourceOrder)
+        {
+            return candidates
+                .OrderBy(x => x.seg.SourceIndex)
+                .ThenBy(x => x.seg.StartSeconds)
+                .ThenByDescending(x => x.score)
+                .First();
+        }
+
+        return strategy switch
+        {
+            SourceUsageStrategy.Random => candidates[_rng.Next(candidates.Count)],
+            SourceUsageStrategy.LongestFirst => candidates
+                .OrderByDescending(x => x.seg.DurationSeconds)
+                .ThenByDescending(x => x.score)
+                .First(),
+            SourceUsageStrategy.RoundRobin => candidates
+                .OrderBy(x => selected.Count(seg => seg.SourceIndex == x.seg.SourceIndex))
+                .ThenBy(x => x.seg.SourceIndex)
+                .ThenByDescending(x => x.score)
+                .First(),
+            _ => candidates.OrderByDescending(x => x.score).First()
+        };
     }
 }

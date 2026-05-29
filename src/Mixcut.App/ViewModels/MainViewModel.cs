@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
@@ -52,6 +53,9 @@ public partial class MainViewModel : ObservableObject
     private bool _hasPreviewMedia;
 
     [ObservableProperty]
+    private bool _showVideoSurface;
+
+    [ObservableProperty]
     private double _positionSeconds;
 
     [ObservableProperty]
@@ -77,6 +81,16 @@ public partial class MainViewModel : ObservableObject
     public string DurationDisplay => FormatPlaybackTime(DurationSeconds);
 
     public string PlayPauseButtonText => IsPlaying ? "⏸ 暂停" : "▶ 播放";
+
+    public string PreviewHintText => BuildPreviewHintText();
+
+    public string MuteButtonText => IsMuted ? "取消静音" : "静音";
+
+    public string PreviewVolumeText => IsMuted ? "已静音" : $"{Volume}%";
+
+    public bool ShowH265Warning => EnableOutputCompression && CompressionVideoCodecIndex == 1;
+
+    public string CompressionSummaryText => BuildCompressionSummaryText();
 
     public string CurrentTaskTitle => BuildCurrentTaskTitle();
 
@@ -163,6 +177,94 @@ public partial class MainViewModel : ObservableObject
     /// <summary>生成数量（默认 10）</summary>
     [ObservableProperty]
     private int _outputCount = 10;
+
+    /// <summary>输出文件名模板，支持 date / index / random 占位符。</summary>
+    [ObservableProperty]
+    private string _outputFileNameTemplate = "date_index";
+
+    [ObservableProperty]
+    private double _minOutputDurationSeconds = 15;
+
+    [ObservableProperty]
+    private double _maxOutputDurationSeconds = 60;
+
+    [ObservableProperty]
+    private double _minSegmentDurationSeconds = 2;
+
+    [ObservableProperty]
+    private double _maxSegmentDurationSeconds = 8;
+
+    [ObservableProperty]
+    private int _minSegmentsPerOutput = 3;
+
+    [ObservableProperty]
+    private int _maxSegmentsPerOutput = 8;
+
+    [ObservableProperty]
+    private int _sourceUsageStrategyIndex;
+
+    [ObservableProperty]
+    private bool _allowSameSourceAcrossOutputs = true;
+
+    [ObservableProperty]
+    private bool _allowSameSegmentReuse;
+
+    [ObservableProperty]
+    private bool _preventSameSourceAdjacent = true;
+
+    [ObservableProperty]
+    private int _reuseLevelIndex = 1;
+
+    [ObservableProperty]
+    private bool _randomizeSegmentOrder = true;
+
+    [ObservableProperty]
+    private int _maxConcurrentTasks = 1;
+
+    [ObservableProperty]
+    private bool _enableOutputCompression = true;
+
+    [ObservableProperty]
+    private int _compressionModeIndex = 2;
+
+    [ObservableProperty]
+    private int _compressionOutputResolutionIndex = 1;
+
+    [ObservableProperty]
+    private int _compressionVideoFitIndex;
+
+    [ObservableProperty]
+    private int _compressionVideoCodecIndex;
+
+    [ObservableProperty]
+    private int _compressionQualityLevelIndex = 1;
+
+    [ObservableProperty]
+    private bool _limitTargetSize;
+
+    [ObservableProperty]
+    private double _compressionTargetSizeMb = 50;
+
+    [ObservableProperty]
+    private int _compressionCrf = 24;
+
+    [ObservableProperty]
+    private int _compressionPresetIndex = 3;
+
+    [ObservableProperty]
+    private int _compressionVideoBitrateKbps;
+
+    [ObservableProperty]
+    private int _compressionAudioBitrateKbps = 128;
+
+    [ObservableProperty]
+    private int _compressionFrameRate;
+
+    [ObservableProperty]
+    private bool _compressionTwoPassEncoding;
+
+    [ObservableProperty]
+    private bool _compressionFaststart = true;
 
     /// <summary>浏览选择输出目录（使用原生 Windows Shell 对话框）</summary>
     [RelayCommand]
@@ -291,6 +393,187 @@ public partial class MainViewModel : ObservableObject
         return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, OutputDirectory));
     }
 
+    private AutoMixOptions BuildUserMixOptions()
+    {
+        return new AutoMixOptions
+        {
+            RequestedOutputCount = Math.Max(1, OutputCount),
+            MinOutputDurationSeconds = Math.Max(1, Math.Min(MinOutputDurationSeconds, MaxOutputDurationSeconds)),
+            MaxOutputDurationSeconds = Math.Max(
+                Math.Max(1, Math.Min(MinOutputDurationSeconds, MaxOutputDurationSeconds)),
+                MaxOutputDurationSeconds),
+            MinSegmentDurationSeconds = Math.Max(0.2, Math.Min(MinSegmentDurationSeconds, MaxSegmentDurationSeconds)),
+            MaxSegmentDurationSeconds = Math.Max(
+                Math.Max(0.2, Math.Min(MinSegmentDurationSeconds, MaxSegmentDurationSeconds)),
+                MaxSegmentDurationSeconds),
+            MinSegmentsPerOutput = Math.Max(1, Math.Min(MinSegmentsPerOutput, MaxSegmentsPerOutput)),
+            MaxSegmentsPerOutput = Math.Max(
+                Math.Max(1, Math.Min(MinSegmentsPerOutput, MaxSegmentsPerOutput)),
+                MaxSegmentsPerOutput),
+            SourceUsageStrategy = SourceUsageStrategyIndex switch
+            {
+                1 => SourceUsageStrategy.Random,
+                2 => SourceUsageStrategy.LongestFirst,
+                3 => SourceUsageStrategy.RoundRobin,
+                _ => SourceUsageStrategy.Balanced
+            },
+            AllowSameSourceAcrossOutputs = AllowSameSourceAcrossOutputs,
+            AllowSameSegmentReuse = AllowSameSegmentReuse,
+            PreventSameSourceAdjacent = PreventSameSourceAdjacent,
+            ReuseLevel = ReuseLevelIndex switch
+            {
+                0 => ReuseLevel.None,
+                2 => ReuseLevel.Medium,
+                3 => ReuseLevel.Heavy,
+                _ => ReuseLevel.Light
+            },
+            RandomizeSegmentOrder = RandomizeSegmentOrder
+        };
+    }
+
+    private VideoCompressionOptions BuildCompressionSettings()
+    {
+        var compression = new VideoCompressionOptions
+        {
+            Enabled = EnableOutputCompression,
+            CompressionMode = CompressionModeIndex switch
+            {
+                0 => CompressionMode.SmartRecommend,
+                1 => CompressionMode.QualityFirst,
+                3 => CompressionMode.SizeFirst,
+                4 => CompressionMode.Custom,
+                _ => CompressionMode.Balanced
+            },
+            OutputResolution = CompressionOutputResolutionIndex switch
+            {
+                1 => OutputResolutionMode.Portrait1080x1920,
+                2 => OutputResolutionMode.Portrait720x1280,
+                3 => OutputResolutionMode.Landscape1920x1080,
+                4 => OutputResolutionMode.Landscape1280x720,
+                5 => OutputResolutionMode.Square1080x1080,
+                _ => OutputResolutionMode.KeepOriginal
+            },
+            VideoFit = CompressionVideoFitIndex switch
+            {
+                1 => VideoFitMode.CropToFill,
+                2 => VideoFitMode.ScaleToFit,
+                3 => VideoFitMode.BlurBackground,
+                _ => VideoFitMode.AutoFit
+            },
+            VideoCodec = CompressionVideoCodecIndex == 1 ? VideoCodec.H265 : VideoCodec.H264,
+            QualityLevel = CompressionQualityLevelIndex switch
+            {
+                0 => QualityLevel.High,
+                2 => QualityLevel.Economy,
+                _ => QualityLevel.Standard
+            },
+            LimitTargetSize = LimitTargetSize,
+            TargetSizeMb = Math.Max(1, CompressionTargetSizeMb),
+            FrameRate = Math.Max(0, CompressionFrameRate),
+            TwoPassEncoding = CompressionTwoPassEncoding,
+            Faststart = CompressionFaststart
+        };
+
+        var presetName = CompressionPresetIndex switch
+        {
+            0 => "ultrafast",
+            1 => "superfast",
+            2 => "veryfast",
+            3 => "faster",
+            4 => "fast",
+            5 => "medium",
+            6 => "slow",
+            7 => "slower",
+            8 => "veryslow",
+            _ => "medium"
+        };
+
+        if (compression.CompressionMode == CompressionMode.Custom)
+        {
+            compression.Crf = Math.Clamp(CompressionCrf, 0, 51);
+            compression.Preset = presetName;
+            compression.VideoBitrateKbps = Math.Max(0, CompressionVideoBitrateKbps);
+            compression.AudioBitrateKbps = Math.Max(32, CompressionAudioBitrateKbps);
+            return compression;
+        }
+
+        compression.Preset = compression.CompressionMode switch
+        {
+            CompressionMode.SmartRecommend => "fast",
+            CompressionMode.QualityFirst => "medium",
+            CompressionMode.SizeFirst => "veryfast",
+            _ => "faster"
+        };
+        compression.Crf = compression.CompressionMode switch
+        {
+            CompressionMode.SmartRecommend => 22,
+            CompressionMode.QualityFirst => 20,
+            CompressionMode.SizeFirst => 28,
+            _ => 24
+        };
+        compression.AudioBitrateKbps = compression.CompressionMode switch
+        {
+            CompressionMode.SizeFirst => 96,
+            CompressionMode.QualityFirst => 160,
+            _ => 128
+        };
+
+        switch (compression.QualityLevel)
+        {
+            case QualityLevel.High:
+                compression.Crf = Math.Max(16, compression.Crf - 2);
+                compression.AudioBitrateKbps = Math.Max(compression.AudioBitrateKbps, 160);
+                break;
+            case QualityLevel.Economy:
+                compression.Crf = Math.Min(34, compression.Crf + 2);
+                compression.AudioBitrateKbps = Math.Min(compression.AudioBitrateKbps, 96);
+                break;
+        }
+
+        if (CompressionVideoBitrateKbps > 0)
+            compression.VideoBitrateKbps = CompressionVideoBitrateKbps;
+        if (CompressionAudioBitrateKbps > 0)
+            compression.AudioBitrateKbps = CompressionAudioBitrateKbps;
+
+        return compression;
+    }
+
+    [RelayCommand]
+    private void SetCompressionQuality(string level)
+    {
+        if (int.TryParse(level, out var value) && value >= 0 && value <= 2)
+            CompressionQualityLevelIndex = value;
+    }
+
+    private string BuildOutputFileName(int outputIndex, DateTime timestamp, int totalCount)
+    {
+        var rawTemplate = string.IsNullOrWhiteSpace(OutputFileNameTemplate)
+            ? "date_index"
+            : OutputFileNameTemplate.Trim();
+        rawTemplate = Path.GetFileNameWithoutExtension(rawTemplate);
+
+        var hasIndexToken = Regex.IsMatch(rawTemplate, "index", RegexOptions.IgnoreCase);
+        var fileName = Regex.Replace(rawTemplate, "date", timestamp.ToString("yyyyMMdd"), RegexOptions.IgnoreCase);
+        fileName = Regex.Replace(fileName, "index", outputIndex.ToString("D3"), RegexOptions.IgnoreCase);
+        fileName = Regex.Replace(fileName, "random", Guid.NewGuid().ToString("N")[..6], RegexOptions.IgnoreCase);
+
+        if (!hasIndexToken && totalCount > 1)
+            fileName = $"{fileName}_{outputIndex:D3}";
+
+        fileName = fileName.Trim();
+        if (string.IsNullOrWhiteSpace(fileName))
+            fileName = $"output_{outputIndex:D3}";
+
+        var invalidChars = Path.GetInvalidFileNameChars();
+        fileName = string.Concat(fileName.Select(ch => invalidChars.Contains(ch) ? '_' : ch));
+        fileName = fileName.Trim('.', ' ');
+
+        if (string.IsNullOrWhiteSpace(fileName))
+            fileName = $"output_{outputIndex:D3}";
+
+        return $"{fileName}.mp4";
+    }
+
     /// <summary>支持的视频扩展名</summary>
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -352,15 +635,15 @@ public partial class MainViewModel : ObservableObject
 
         _mediaPlayer.Playing += (_, _) =>
         {
-            App.Current.Dispatcher.Invoke(() => IsPlaying = true);
+            PostToUi(() => IsPlaying = true);
         };
         _mediaPlayer.Paused += (_, _) =>
         {
-            App.Current.Dispatcher.Invoke(() => IsPlaying = false);
+            PostToUi(() => IsPlaying = false);
         };
         _mediaPlayer.Stopped += (_, _) =>
         {
-            App.Current.Dispatcher.Invoke(() =>
+            PostToUi(() =>
             {
                 IsPlaying = false;
                 PositionSeconds = 0;
@@ -368,7 +651,7 @@ public partial class MainViewModel : ObservableObject
         };
         _mediaPlayer.EndReached += (_, _) =>
         {
-            App.Current.Dispatcher.Invoke(() =>
+            PostToUi(() =>
             {
                 IsPlaying = false;
                 PositionSeconds = 0;
@@ -376,7 +659,7 @@ public partial class MainViewModel : ObservableObject
         };
         _mediaPlayer.TimeChanged += (_, e) =>
         {
-            App.Current.Dispatcher.Invoke(() =>
+            PostToUi(() =>
             {
                 _syncingPositionFromPlayer = true;
                 PositionSeconds = e.Time / 1000.0;
@@ -433,6 +716,7 @@ public partial class MainViewModel : ObservableObject
     public void PlayVideoMaterial(MediaInfo media)
     {
         if (VideoView == null) return;
+        ShowVideoSurface = true;
         PlayMedia(media.Path);
         PreviewTitle = $"素材预览 — {media.FileName}";
     }
@@ -441,6 +725,7 @@ public partial class MainViewModel : ObservableObject
     public void PlayAudioMaterial(AudioAsset audio)
     {
         if (VideoView == null) return;
+        ShowVideoSurface = false;
         PlayMedia(audio.LocalPath);
         PreviewTitle = $"音频试听 — {audio.Title}";
     }
@@ -462,6 +747,7 @@ public partial class MainViewModel : ObservableObject
         _mediaPlayer.Stop();
         IsPlaying = false;
         HasPreviewMedia = false;
+        ShowVideoSurface = false;
         PositionSeconds = 0;
     }
 
@@ -500,6 +786,94 @@ public partial class MainViewModel : ObservableObject
     partial void OnHasPreviewMediaChanged(bool value)
     {
         OnPropertyChanged(nameof(PlayPauseButtonText));
+        OnPropertyChanged(nameof(PreviewHintText));
+    }
+
+    partial void OnShowVideoSurfaceChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PreviewHintText));
+    }
+
+    partial void OnCompressionVideoCodecIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnEnableOutputCompressionChanged(bool value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionModeIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionOutputResolutionIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionVideoFitIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionQualityLevelIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnLimitTargetSizeChanged(bool value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionTargetSizeMbChanged(double value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionCrfChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionPresetIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionVideoBitrateKbpsChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionAudioBitrateKbpsChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionFrameRateChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionTwoPassEncodingChanged(bool value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnCompressionFaststartChanged(bool value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnIsMutedChanged(bool value)
+    {
+        _mediaPlayer.Mute = value;
+        OnPropertyChanged(nameof(MuteButtonText));
+        OnPropertyChanged(nameof(PreviewVolumeText));
     }
 
     private string BuildCurrentTaskTitle()
@@ -546,6 +920,70 @@ public partial class MainViewModel : ObservableObject
         return $"已生成 {TotalTaskCount} 个任务，首个任务包含 {segmentCount} 个片段。";
     }
 
+    private string BuildPreviewHintText()
+    {
+        if (!HasPreviewMedia)
+            return "点击左侧视频素材播放\n点击音频素材试听\n生成任务后可预览低清版本";
+
+        if (!ShowVideoSurface)
+            return "正在试听音频\n可使用下方进度条和音量控制";
+
+        return "正在预览当前素材\n可拖动进度条查看细节";
+    }
+
+    private void RefreshCompressionPresentation()
+    {
+        OnPropertyChanged(nameof(CompressionSummaryText));
+        OnPropertyChanged(nameof(ShowH265Warning));
+    }
+
+    private string BuildCompressionSummaryText()
+    {
+        var compression = BuildCompressionSettings();
+        if (!compression.Enabled)
+            return "已关闭输出压缩，按默认高质量参数导出";
+        var resolutionText = CompressionOutputResolutionIndex switch
+        {
+            1 => "1080x1920",
+            2 => "720x1280",
+            3 => "1920x1080",
+            4 => "1280x720",
+            5 => "1080x1080",
+            _ => "保持当前渲染规格"
+        };
+        var codecText = compression.VideoCodec == Core.Enums.VideoCodec.H265 ? "H.265" : "H.264";
+        var fitText = CompressionVideoFitIndex switch
+        {
+            1 => "裁剪铺满",
+            2 => "留边适配",
+            3 => "模糊背景",
+            _ => "自动适配"
+        };
+        var rateText = compression.LimitTargetSize
+            ? $"目标大小: 约 {compression.TargetSizeMb:F0} MB"
+            : compression.VideoBitrateKbps > 0
+                ? $"视频码率: {compression.VideoBitrateKbps} kbps"
+                : $"CRF: {compression.Crf}";
+
+        return $"分辨率: {resolutionText} | 编码: {codecText} | {rateText}";
+    }
+
+    /// <summary>
+    /// VLC 事件线程不要同步阻塞 UI 线程，否则切换素材时 Stop/事件回调容易互相等待卡死。
+    /// </summary>
+    private int GetMaxSegmentReuse(ReuseLevel level) => level switch
+    {
+        ReuseLevel.None => 1,
+        ReuseLevel.Medium => 2,
+        ReuseLevel.Heavy => 3,
+        _ => 1
+    };
+
+    private static void PostToUi(Action action)
+    {
+        App.Current.Dispatcher.BeginInvoke(action);
+    }
+
     /// <summary>拖动进度条</summary>
     public void Seek(double value)
     {
@@ -569,6 +1007,7 @@ public partial class MainViewModel : ObservableObject
     partial void OnVolumeChanged(int value)
     {
         _mediaPlayer.Volume = value;
+        OnPropertyChanged(nameof(PreviewVolumeText));
     }
 
     /// <summary>静音切换</summary>
@@ -576,7 +1015,6 @@ public partial class MainViewModel : ObservableObject
     private void ToggleMute()
     {
         IsMuted = !IsMuted;
-        _mediaPlayer.Mute = IsMuted;
     }
 
     /// <summary>统一播放入口</summary>
@@ -946,22 +1384,8 @@ public partial class MainViewModel : ObservableObject
             HasAudio = m.HasAudio
         }).ToList();
 
-        var resolved = BuildResolvedOptions();
-        var options = new AutoMixOptions
-        {
-            RequestedOutputCount = Math.Max(1, OutputCount > 0 ? OutputCount : 10),
-            MinOutputDurationSeconds = resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
-            MaxOutputDurationSeconds = resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
-            MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
-            MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
-            MinSegmentsPerOutput = resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
-            MaxSegmentsPerOutput = resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
-            SourceUsageStrategy = resolved.SourceUsageStrategy,
-            AllowSameSourceAcrossOutputs = true,
-            AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
-            PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource,
-            ReuseLevel = Core.Enums.ReuseLevel.Medium
-        };
+        var options = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(options);
 
         await Task.Run(async () =>
         {
@@ -1046,11 +1470,14 @@ public partial class MainViewModel : ObservableObject
 
         Tasks.Clear();
 
-        var resolved = BuildResolvedOptions();
-        var count = Math.Max(1, OutputCount > 0 ? OutputCount : 10);
+        var userOptions = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(userOptions);
+        var count = Math.Max(1, userOptions.RequestedOutputCount);
 
         await Task.Run(() =>
         {
+            var generationTimestamp = DateTime.Now;
+
             // 如果已有评分候选池，使用新的 OutputPlanner
             List<OutputVideoPlan> plans;
             if (_scoredCandidatePool.Count > 0)
@@ -1076,7 +1503,13 @@ public partial class MainViewModel : ObservableObject
                     resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
                     resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
                     weights,
-                    resolved.MaxOverlapRatioBetweenOutputs);
+                    resolved.MaxOverlapRatioBetweenOutputs,
+                    GetMaxSegmentReuse(userOptions.ReuseLevel),
+                    resolved.AllowSameSourceAcrossOutputs,
+                    resolved.DisallowAdjacentSameSource,
+                    resolved.MaxAdjacentSameSourceCount,
+                    resolved.SourceUsageStrategy,
+                    resolved.PreferSourceOrder);
             }
             else
             {
@@ -1088,19 +1521,7 @@ public partial class MainViewModel : ObservableObject
                     Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
                 }).ToList();
 
-                var options = new AutoMixOptions
-                {
-                    RequestedOutputCount = count,
-                    MinOutputDurationSeconds = resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
-                    MaxOutputDurationSeconds = resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
-                    MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
-                    MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
-                    MinSegmentsPerOutput = resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
-                    MaxSegmentsPerOutput = resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
-                    SourceUsageStrategy = resolved.SourceUsageStrategy,
-                    AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
-                    PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource
-                };
+                var options = userOptions;
                 var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
                 plans = _planner.GeneratePlans(candidates, options, resolved);
             }
@@ -1109,6 +1530,7 @@ public partial class MainViewModel : ObservableObject
             {
                 foreach (var plan in plans.Take(count))
                 {
+                    var outputFileName = BuildOutputFileName(plan.OutputIndex + 1, generationTimestamp, count);
                     Tasks.Add(new MixTask
                     {
                         TaskId = Guid.NewGuid().ToString("N")[..12],
@@ -1126,7 +1548,7 @@ public partial class MainViewModel : ObservableObject
                         },
                         OutputPath = Path.GetFullPath(Path.Combine(
                             ResolveOutputDirectory(),
-                            $"output_{plan.OutputIndex + 1:D3}.mp4")),
+                            outputFileName)),
                         Status = Core.Enums.TaskStatus.Pending
                     });
                 }
@@ -1148,6 +1570,7 @@ public partial class MainViewModel : ObservableObject
         _renderCts = new CancellationTokenSource();
         var ct = _renderCts.Token;
         var audioSettings = BuildAudioSettings();
+        var compressionSettings = BuildCompressionSettings();
         OutputResults.Clear();
 
         foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
@@ -1191,9 +1614,9 @@ public partial class MainViewModel : ObservableObject
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
-                var resolvedOpts = BuildResolvedOptions();
+                var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
                 var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
-                    audioSettings: audioSettings, resolvedOptions: resolvedOpts);
+                    compression: compressionSettings, audioSettings: audioSettings, resolvedOptions: resolvedOpts);
 
                 task.Status = result.Success
                     ? Core.Enums.TaskStatus.Succeeded

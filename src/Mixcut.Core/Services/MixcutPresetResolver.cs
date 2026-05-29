@@ -48,15 +48,23 @@ public static class MixcutPresetResolver
         resolved.AllowSameSourceAcrossOutputs = userOptions.AllowSameSourceAcrossOutputs;
 
         // ---- 3) 挑选策略：风格预设为基准，用户可覆盖 ----
-        resolved.SourceUsageStrategy = stylePreset?.SourceUsageStrategy
-            ?? contentTemplate?.DefaultSourceUsageStrategy
-            ?? SourceUsageStrategy.Balanced;
-        resolved.DisallowAdjacentSameSource = stylePreset?.DisallowAdjacentSameSource
-            ?? true;
-        resolved.DisallowReuseSameSegment = stylePreset?.DisallowReuseSameSegment
-            ?? true;
+        resolved.SourceUsageStrategy = hasUserOptions
+            ? userOptions.SourceUsageStrategy
+            : stylePreset?.SourceUsageStrategy
+                ?? contentTemplate?.DefaultSourceUsageStrategy
+                ?? SourceUsageStrategy.Balanced;
+        resolved.DisallowAdjacentSameSource = hasUserOptions
+            ? userOptions.PreventSameSourceAdjacent
+            : stylePreset?.DisallowAdjacentSameSource
+                ?? true;
+        resolved.DisallowReuseSameSegment = hasUserOptions
+            ? !userOptions.AllowSameSegmentReuse
+            : stylePreset?.DisallowReuseSameSegment
+                ?? true;
         resolved.MaxAdjacentSameSourceCount = stylePreset?.MaxAdjacentSameSourceCount ?? 1;
-        resolved.PreferSourceOrder = contentTemplate?.PreferSourceOrder ?? false;
+        resolved.PreferSourceOrder = hasUserOptions
+            ? !userOptions.RandomizeSegmentOrder
+            : contentTemplate?.PreferSourceOrder ?? false;
 
         // ---- 4) 应用处理强度倍率到滤镜参数 ----
         ApplyIntensity(stylePreset, intensityMultiplier, resolved);

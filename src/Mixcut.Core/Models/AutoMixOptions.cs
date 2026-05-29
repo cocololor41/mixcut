@@ -53,4 +53,7 @@ public class AutoMixOptions
     /// <summary>复用强度</summary>
     [JsonPropertyName("reuse_level")]
     public ReuseLevel ReuseLevel { get; set; } = ReuseLevel.Light;
+    /// <summary>鏄惁闅忔満鎵撲贡鐗囨椤哄簭</summary>
+    [JsonPropertyName("randomize_segment_order")]
+    public bool RandomizeSegmentOrder { get; set; } = true;
 }

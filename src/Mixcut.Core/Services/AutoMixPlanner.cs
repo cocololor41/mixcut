@@ -58,6 +58,12 @@ public class AutoMixPlanner
                 Segments = selectedSegments,
                 TotalDurationSeconds = selectedSegments.Sum(s => s.DurationSeconds)
             });
+
+            if (!options.AllowSameSourceAcrossOutputs)
+            {
+                var usedSources = selectedSegments.Select(seg => seg.SourceIndex).Distinct().ToHashSet();
+                pool.RemoveAll(seg => usedSources.Contains(seg.SourceIndex));
+            }
         }
 
         return plans;
