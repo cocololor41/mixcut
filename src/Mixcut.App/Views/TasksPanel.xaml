@@ -1,0 +1,315 @@
+<UserControl x:Class="Mixcut.App.Views.TasksPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             d:DesignHeight="800" d:DesignWidth="360">
+    <Border Style="{StaticResource PanelBorder}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid Margin="0,0,0,10">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.7*" />
+                    <ColumnDefinition Width="1.05*" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="0,0,12,0">
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="任务面板" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                            <TextBlock Text="批量生成、预览和执行状态都集中在这里"
+                                       Foreground="{StaticResource TextMuted}" FontSize="11" />
+                        </StackPanel>
+                    </Grid>
+
+                    <WrapPanel Margin="0,0,0,8">
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="总任务" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="{Binding TotalTaskCount}" Style="{StaticResource StatCardValue}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="运行中" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="{Binding RunningTaskCount}" Foreground="{StaticResource AccentBrush}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="已完成" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="{Binding CompletedTaskCount}" Foreground="{StaticResource SuccessBrush}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource StatCard}">
+                            <StackPanel>
+                                <TextBlock Text="失败" Style="{StaticResource StatCardLabel}" />
+                                <TextBlock Text="{Binding FailedTaskCount}" Foreground="{StaticResource ErrorBrush}"
+                                           FontWeight="Bold" FontSize="18" />
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+
+                    <WrapPanel>
+                        <Button Content="分析素材" Style="{StaticResource PrimaryButton}" Width="90" Margin="0,0,6,4"
+                                Command="{Binding AnalyzeMaterialsCommand}" />
+                        <Button Content="生成任务列表" Style="{StaticResource PrimaryButton}" Width="100" Margin="0,0,6,4"
+                                Command="{Binding GenerateTaskListCommand}" />
+                        <Button Content="生成预览" Style="{StaticResource ButtonSecondary}" Width="85" Margin="0,0,6,4"
+                                Command="{Binding GeneratePreviewCommand}" />
+                        <Button Content="开始批量生成" Style="{StaticResource SuccessButton}" Width="100" Margin="0,0,6,4"
+                                Command="{Binding StartBatchRenderCommand}" />
+                        <Button Content="暂停" Style="{StaticResource WarningButton}" Width="65" Margin="0,0,6,4"
+                                Command="{Binding PauseQueueCommand}" />
+                        <Button Content="取消全部" Style="{StaticResource DangerButton}" Width="75" Margin="0,0,6,4"
+                                Command="{Binding CancelAllCommand}" />
+                    </WrapPanel>
+                </StackPanel>
+                <Grid Grid.Column="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                            BorderThickness="1" CornerRadius="6" Padding="12" Margin="0,0,0,8">
+                        <StackPanel>
+                            <TextBlock Text="队列概览" Style="{StaticResource SectionTitle}" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding CurrentTaskTitle}" Foreground="{StaticResource TextPrimary}"
+                                       FontSize="12" FontWeight="SemiBold" />
+                            <TextBlock Text="{Binding CurrentTaskDetail}" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="11" TextWrapping="Wrap" Margin="0,4,0,8" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <ProgressBar Value="{Binding TotalProgress}" Maximum="100" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding TotalProgress, StringFormat={}{0:F0}%}"
+                                           Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Grid.Row="1" Background="{StaticResource CardBrush}" CornerRadius="6" Padding="12" MinHeight="96">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="简易时间轴" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
+
+                            <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="12,10">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding TaskTimelineHeader}"
+                                                   Foreground="{StaticResource TextSecondary}" FontSize="11" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                                   Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <ScrollViewer Grid.Row="1"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Disabled"
+                                                  Margin="0,10,0,0"
+                                                  Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl ItemsSource="{Binding TimelineSegments}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="{Binding Width}" MinWidth="56"
+                                                            Background="{Binding FillHex}"
+                                                            CornerRadius="6" Padding="8,8,8,6" Margin="0,0,6,0">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Index, StringFormat=片段 {0}}"
+                                                                       Foreground="White" FontSize="10" FontWeight="SemiBold" />
+                                                            <TextBlock Text="{Binding DurationText}"
+                                                                       Foreground="White" FontSize="12" FontWeight="Bold" Margin="0,4,0,0" />
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       Foreground="#DBEAFE" FontSize="10" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding RangeText}"
+                                                                       Foreground="#BFDBFE" FontSize="10" Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+
+                                    <TextBlock Grid.Row="2"
+                                               Text="{Binding TaskTimelineHint}"
+                                               Foreground="{StaticResource TextMuted}" FontSize="11"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasTimelineSegments}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+            <!-- 任务列表 + 日志 TabControl -->
+            <TabControl Grid.Row="1" Margin="0,4,0,0">
+                <!-- Tab 1: 队列 -->
+                <TabItem Header="队列">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="12,10,12,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="任务列表" Style="{StaticResource SectionTitle}" Margin="0,0,0,2" />
+                                <TextBlock Text="查看每个输出任务的状态、进度和文件路径"
+                                           Foreground="{StaticResource TextMuted}" FontSize="11" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding TotalTaskCount, StringFormat=共 {0} 项}"
+                                       Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Grid.Row="1" Background="{StaticResource PanelBrush}" Margin="12,0,12,12" CornerRadius="4">
+                            <Grid>
+                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="18,14"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="320"
+                                        x:Name="TaskEmptyCard">
+                                    <StackPanel>
+                                        <TextBlock Text="暂无任务" Foreground="{StaticResource TextPrimary}" FontSize="15" FontWeight="SemiBold"
+                                                   HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <TextBlock Text="添加素材并点击&#x201C;生成任务列表&#x201D;后，任务会显示在这里。"
+                                                   Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                                   TextWrapping="Wrap" TextAlignment="Center" Margin="0,0,0,10" />
+                                        <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="10,8" HorizontalAlignment="Stretch">
+                                            <StackPanel>
+                                                <TextBlock Text="流程引导" Foreground="{StaticResource TextSecondary}" FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                                <TextBlock Text="1. 添加素材 &#x2192; 2. 配置参数 &#x2192; 3. 生成任务 &#x2192; 4. 开始执行"
+                                                           Foreground="{StaticResource TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                                <DataGrid Visibility="Collapsed" x:Name="TaskGrid"
+                                          ItemsSource="{Binding Tasks}" Margin="0">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="编号" Width="90" Binding="{Binding TaskId}" />
+                                        <DataGridTextColumn Header="状态" Width="110" Binding="{Binding Status}" />
+                                        <DataGridTemplateColumn Header="进度" Width="180">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,2">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <ProgressBar Value="{Binding ProgressPercent}" Maximum="100"
+                                                                     VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                        <TextBlock Grid.Column="1"
+                                                                   Text="{Binding ProgressPercent, StringFormat={}{0:F0}%}"
+                                                                   Foreground="{StaticResource TextSecondary}" FontSize="11"
+                                                                   VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                        <DataGridTextColumn Header="输出文件" Width="*" Binding="{Binding OutputPath}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </TabItem>
+
+                <!-- Tab 2: 输出结果 -->
+                <TabItem Header="结果">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel Orientation="Horizontal" Margin="0,4,0,6">
+                            <Button Content="全部" Padding="10,4" Margin="0,0,6,0" />
+                            <Button Content="成功" Style="{StaticResource ButtonSecondary}" Padding="10,4" Margin="0,0,6,0" />
+                            <Button Content="失败" Style="{StaticResource ButtonSecondary}" Padding="10,4" />
+                        </StackPanel>
+
+                        <Grid Grid.Row="1">
+                            <TextBlock Text="暂无输出结果，任务完成后会显示在这里"
+                                       Style="{StaticResource EmptyGuideStyle}" Panel.ZIndex="0" />
+                            <DataGrid Panel.ZIndex="1" x:Name="OutputGrid"
+                                      ItemsSource="{Binding OutputResults}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
+                                    <DataGridTextColumn Header="时长" Width="55" />
+                                    <DataGridTextColumn Header="分辨率" Width="70" />
+                                    <DataGridTextColumn Header="大小" Width="55" Binding="{Binding FileSize, StringFormat={}{0:N0}B}" />
+                                    <DataGridTextColumn Header="压缩率" Width="55" />
+                                    <DataGridTextColumn Header="状态" Width="55" Binding="{Binding Status}" />
+                                    <DataGridTextColumn Header="操作" Width="80" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Grid>
+                </TabItem>
+                <!-- Tab 3: 运行日志 -->
+                <TabItem Header="日志">
+                    <TextBlock Text="暂无运行日志" Style="{StaticResource EmptyGuideStyle}" />
+                </TabItem>
+
+                <!-- Tab 4: 错误日志 -->
+                <TabItem Header="错误">
+                    <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}" />
+                </TabItem>
+
+                <!-- Tab 5: FFmpeg 日志 -->
+                <TabItem Header="FFmpeg">
+                    <TextBlock Text="暂无 FFmpeg 日志" Style="{StaticResource EmptyGuideStyle}" />
+                </TabItem>
+
+                <!-- Tab 6: 诊断工具 -->
+                <TabItem Header="诊断">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button Content="导出诊断包" Width="120" Margin="0,0,0,8" />
+                        <Button Content="打开日志目录" Style="{StaticResource ButtonSecondary}" Width="120" />
+                    </StackPanel>
+                </TabItem>
+            </TabControl>
+        </Grid>
+    </Border>
+</UserControl>

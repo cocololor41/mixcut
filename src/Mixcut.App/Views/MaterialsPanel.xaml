@@ -1,0 +1,160 @@
+<UserControl x:Class="Mixcut.App.Views.MaterialsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Mixcut.App"
+             d:DesignHeight="600" d:DesignWidth="280"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d">
+    <Border Style="{StaticResource PanelBorder}"
+            AllowDrop="True"
+            DragOver="VideoArea_DragOver"
+            Drop="PanelArea_Drop">
+        <TabControl x:Name="MaterialTabControl" Background="Transparent" BorderThickness="0">
+            <TabItem x:Name="VideoTab" Header="视频素材">
+                <Grid Background="{StaticResource PanelBrush}"
+                      AllowDrop="True"
+                      DragOver="VideoArea_DragOver"
+                      Drop="VideoArea_Drop">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Margin="0,8,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="视频素材" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextSecondary}" FontSize="12">
+                            <Run Text="{Binding VideoMaterials.Count, Mode=OneWay}" /><Run Text=" 个" />
+                        </TextBlock>
+                    </Grid>
+
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+                        <Button Content="添加视频" Style="{StaticResource PrimaryButton}" Margin="0,0,4,0" Padding="10,5"
+                                Command="{Binding AddVideoFilesCommand}" />
+                        <Button Content="添加文件夹" Style="{StaticResource ButtonSecondary}" Margin="0,0,4,0" Padding="10,5"
+                                Command="{Binding AddVideoFolderCommand}" />
+                        <Button Content="清空" Style="{StaticResource ButtonSecondary}"
+                                Foreground="{StaticResource ErrorBrush}" Padding="10,5"
+                                Command="{Binding ClearVideosCommand}" />
+                    </WrapPanel>
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center" x:Name="VideoEmptyGuide">
+                        <Border Width="48" Height="48" Background="{StaticResource CardBrush}" CornerRadius="8"
+                                HorizontalAlignment="Center" Margin="0,0,0,12">
+                            <TextBlock Text="&#x1F3AC;" FontSize="24" Foreground="{StaticResource TextDisabledBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="拖拽视频文件或文件夹到这里" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="13" HorizontalAlignment="Center" />
+                        <TextBlock Text="支持 mp4 / mov / mkv / avi / webm / m4v" Foreground="{StaticResource TextMuted}"
+                                   FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
+
+                    <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="VideoGrid"
+                              ItemsSource="{Binding VideoMaterials}"
+                              MouseDoubleClick="VideoGrid_MouseDoubleClick">
+                        <DataGrid.Resources>
+                            <local:DurationConverter x:Key="DurationConverter" />
+                            <local:ResolutionConverter x:Key="ResConverter" />
+                            <local:StatusConverter x:Key="StatusConverter" />
+                        </DataGrid.Resources>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
+                            <DataGridTextColumn Header="时长" Width="52"
+                                                Binding="{Binding Duration, Converter={StaticResource DurationConverter}, Mode=OneWay}" />
+                            <DataGridTextColumn Header="分辨率" Width="70"
+                                                Binding="{Binding Converter={StaticResource ResConverter}, Mode=OneWay}" />
+                            <DataGridTextColumn Header="帧率" Width="40" Binding="{Binding Fps, StringFormat={}{0:F1}}" />
+                            <DataGridTextColumn Header="状态" Width="55"
+                                                Binding="{Binding Converter={StaticResource StatusConverter}, Mode=OneWay}" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+            <!-- 音频素材 Tab -->
+            <TabItem x:Name="AudioTab" Header="音频素材">
+                <Grid Background="{StaticResource PanelBrush}"
+                      AllowDrop="True"
+                      DragOver="VideoArea_DragOver"
+                      Drop="AudioArea_Drop">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Margin="0,8,0,4">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="音频素材" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                   Foreground="{StaticResource TextSecondary}" FontSize="12">
+                            <Run Text="{Binding AudioMaterials.Count, Mode=OneWay}" /><Run Text=" 首" />
+                        </TextBlock>
+                    </Grid>
+
+                    <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+                        <Button Content="导入音频" Style="{StaticResource PrimaryButton}" Margin="0,0,4,0" Padding="10,5"
+                                Command="{Binding AddAudioFilesCommand}" />
+                        <Button Content="导入文件夹" Style="{StaticResource ButtonSecondary}" Margin="0,0,4,0" Padding="10,5"
+                                Command="{Binding AddAudioFolderCommand}" />
+                        <Button Content="清空无效" Style="{StaticResource ButtonSecondary}"
+                                Foreground="{StaticResource ErrorBrush}" Padding="10,5"
+                                Command="{Binding ClearAudioCommand}" />
+                    </WrapPanel>
+
+                    <StackPanel Grid.Row="2" VerticalAlignment="Center" x:Name="AudioEmptyGuide">
+                        <Border Width="48" Height="48" Background="{StaticResource CardBrush}" CornerRadius="8"
+                                HorizontalAlignment="Center" Margin="0,0,0,12">
+                            <TextBlock Text="&#x1F3B5;" FontSize="24" Foreground="{StaticResource TextDisabledBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <TextBlock Text="拖拽音频文件到这里" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="13" HorizontalAlignment="Center" />
+                        <TextBlock Text="支持 mp3 / wav / aac / m4a / flac / ogg" Foreground="{StaticResource TextMuted}"
+                                   FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                    </StackPanel>
+                    <DataGrid Grid.Row="2" x:Name="AudioGrid"
+                              ItemsSource="{Binding AudioMaterials}"
+                              AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" HeadersVisibility="Column"
+                              SelectionMode="Single" GridLinesVisibility="None"
+                              BorderThickness="0" Background="Transparent"
+                              RowBackground="Transparent"
+                              AlternatingRowBackground="{StaticResource PanelBrush}"
+                              MouseDoubleClick="AudioGrid_MouseDoubleClick">
+                        <DataGrid.Resources>
+                            <local:DurationConverter x:Key="DurationConverter" />
+                            <local:FileSizeConverter x:Key="FileSizeConverter" />
+                        </DataGrid.Resources>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="名称" Width="*" Binding="{Binding Title}" />
+                            <DataGridTextColumn Header="时长" Width="52"
+                                                Binding="{Binding Duration, Converter={StaticResource DurationConverter}, Mode=OneWay}" />
+                            <DataGridTextColumn Header="格式" Width="40" Binding="{Binding Format}" />
+                            <DataGridTextColumn Header="大小" Width="68"
+                                                Binding="{Binding FileSizeBytes, Converter={StaticResource FileSizeConverter}, Mode=OneWay}" />
+                            <DataGridTemplateColumn Header="操作" Width="60">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="使用" Padding="6,1" FontSize="11"
+                                                Style="{StaticResource ButtonSecondary}"
+                                                Command="{Binding DataContext.UseAudioAsReplacementCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                CommandParameter="{Binding}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Border>
+</UserControl>
