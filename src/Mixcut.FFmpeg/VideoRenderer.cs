@@ -247,6 +247,21 @@ public class VideoRenderer
         return string.Join(",", filters);
     }
 
+    /// <summary>基于 RenderPlan 构建渲染进程（委托给现有逻辑）</summary>
+    public ProcessStartInfo BuildRenderProcess(RenderPlan renderPlan, string outputPath,
+        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null)
+    {
+        return BuildRenderProcess(renderPlan.Plan, outputPath, compression, audioSettings, renderPlan.Options);
+    }
+
+    /// <summary>基于 RenderPlan 异步渲染</summary>
+    public Task<RenderResult> RenderAsync(RenderPlan renderPlan, string outputPath,
+        CancellationToken ct = default, IProgress<string>? progress = null,
+        VideoCompressionOptions? compression = null, AudioSettings? audioSettings = null)
+    {
+        return RenderAsync(renderPlan.Plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options);
+    }
+
     /// <summary>异步执行渲染</summary>
     public async Task<RenderResult> RenderAsync(OutputVideoPlan plan, string outputPath,
         CancellationToken ct = default, IProgress<string>? progress = null,

@@ -56,4 +56,21 @@ public sealed class ResolvedMixcutOptions
     public string? ContentTemplateId { get; set; }
     public string? StylePresetId { get; set; }
     public string? WarningText { get; set; }
+
+    // ---- 智能评分权重 ----
+    public double QualityWeight { get; set; } = 0.30;
+    public double MotionWeight { get; set; } = 0.25;
+    public double RhythmWeight { get; set; } = 0.15;
+    public double DiversityWeight { get; set; } = 0.15;
+    public double StyleMatchWeight { get; set; } = 0.15;
+    public double PreferredMotionLevel { get; set; } = 0.5;
+    public double MotionTolerance { get; set; } = 0.3;
+
+    // ---- 多输出差异化 ----
+    public double MaxOverlapRatioBetweenOutputs { get; set; } = 0.35;
+    public double MaxSameSourceRatio { get; set; } = 0.4;
+
+    // ---- 智能分段 ----
+    public bool UseSceneDetection { get; set; } = true;
+    public double SceneChangeThreshold { get; set; } = 0.25;
 }

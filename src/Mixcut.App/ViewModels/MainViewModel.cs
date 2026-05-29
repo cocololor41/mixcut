@@ -6,8 +6,13 @@ using LibVLCSharp.Shared;
 using Microsoft.Win32;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
+using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
+using Mixcut.Core.Services.Analysis;
+using Mixcut.Core.Services.Scoring;
 using Mixcut.FFmpeg;
+using Mixcut.FFmpeg.Analysis;
 
 namespace Mixcut.App.ViewModels;
 
@@ -21,7 +26,17 @@ public partial class MainViewModel : ObservableObject
     private readonly Mixcut.Core.Services.CandidateSegmentBuilder _segmentBuilder;
     private readonly Mixcut.Core.Services.AutoMixPlanner _planner;
     private readonly Mixcut.Core.Services.MixCapacityCalculator _capacityCalc;
+    private readonly VideoAnalysisService _analysisService;
+    private readonly AnalysisCacheService _cacheService;
+    private readonly SegmentFeatureBuilder _featureBuilder;
+    private readonly SegmentScorer _scorer;
+    private readonly SegmentDeduplicator _deduplicator;
+    private readonly OutputPlanner _outputPlanner;
     private CancellationTokenSource? _renderCts;
+
+    // 分析结果缓存（当前会话）
+    private List<VideoAnalysisResult> _analysisResults = new();
+    private List<VideoSegment> _scoredCandidatePool = new();
 
     // ==================== 播放器 ====================
 
@@ -300,6 +315,12 @@ public partial class MainViewModel : ObservableObject
         _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();
         _planner = new Mixcut.Core.Services.AutoMixPlanner();
         _capacityCalc = new Mixcut.Core.Services.MixCapacityCalculator();
+        _analysisService = new VideoAnalysisService(_ffEnv);
+        _cacheService = new AnalysisCacheService();
+        _featureBuilder = new SegmentFeatureBuilder();
+        _scorer = new SegmentScorer();
+        _deduplicator = new SegmentDeduplicator();
+        _outputPlanner = new OutputPlanner();
         CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
 
         // 默认选中"通用混剪"+"自然清晰"
@@ -772,7 +793,6 @@ public partial class MainViewModel : ObservableObject
 
         CapacityStatusText = "分析中...";
 
-        // 将 MediaInfo 列表转为算法输入 SourceVideoInfo（已含 ffprobe 解析结果）
         var sources = VideoMaterials.Select(m => new SourceVideoInfo
         {
             FilePath = m.Path,
@@ -784,7 +804,6 @@ public partial class MainViewModel : ObservableObject
             HasAudio = m.HasAudio
         }).ToList();
 
-        // 组片参数 — 优先从风格预设构建，再叠加基础参数
         var resolved = BuildResolvedOptions();
         var options = new AutoMixOptions
         {
@@ -802,21 +821,74 @@ public partial class MainViewModel : ObservableObject
             ReuseLevel = Core.Enums.ReuseLevel.Medium
         };
 
-        // 计算量大，放到后台线程避免阻塞 UI
-        await Task.Run(() =>
+        await Task.Run(async () =>
         {
-            var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
-            var result = _capacityCalc.Calculate(candidates, options);
+            // 1. 视频预分析（带缓存）
+            _analysisResults.Clear();
+            for (int i = 0; i < sources.Count; i++)
+            {
+                var src = sources[i];
+                var cacheKey = _cacheService.ComputeCacheKey(src.FilePath);
+                var cached = await _cacheService.TryGetAsync(cacheKey);
+                if (cached != null)
+                {
+                    _analysisResults.Add(cached);
+                    continue;
+                }
 
-            // 结果回 UI 线程更新组片 Tab 显示
+                try
+                {
+                    var result = await _analysisService.AnalyzeVideoAsync(src.FilePath);
+                    _analysisResults.Add(result);
+                    await _cacheService.SaveAsync(cacheKey, result);
+                }
+                catch
+                {
+                    _analysisResults.Add(new VideoAnalysisResult { VideoPath = src.FilePath });
+                }
+
+                App.Current.Dispatcher.Invoke(() =>
+                    CapacityStatusText = $"分析中... ({i + 1}/{sources.Count})");
+            }
+
+            // 2. 基于场景检测构建候选片段
+            var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
+                sources, _analysisResults,
+                resolved.MinSegmentDurationSeconds,
+                resolved.MaxSegmentDurationSeconds);
+
+            // 3. 计算片段特征 + 评分
+            _featureBuilder.ComputeFeatures(candidates, _analysisResults);
+            var weights = new ScoringWeights
+            {
+                QualityWeight = resolved.QualityWeight,
+                MotionWeight = resolved.MotionWeight,
+                RhythmWeight = resolved.RhythmWeight,
+                DiversityWeight = resolved.DiversityWeight,
+                StyleMatchWeight = resolved.StyleMatchWeight,
+                PreferredMotionLevel = resolved.PreferredMotionLevel,
+                MotionTolerance = resolved.MotionTolerance,
+                MinSegmentDuration = resolved.MinSegmentDurationSeconds,
+                MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
+                IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
+            };
+            _scorer.ScoreAll(candidates, weights);
+
+            // 4. 去重
+            _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
+
+            // 5. 容量评估
+            var capacity = _capacityCalc.Calculate(candidates, options);
+
             App.Current.Dispatcher.Invoke(() =>
             {
-                AvailableSegments = result.AvailableSegmentCount;
-                TotalSourceDuration = result.TotalSourceDurationSeconds;
-                AverageSegmentDuration = result.AverageSegmentDurationSeconds;
-                RecommendedCount = result.RecommendedMaxCount;
-                TheoreticalMaxCount = result.TheoreticalMaxCount;
-                CapacityStatusText = result.Message;
+                AvailableSegments = capacity.AvailableSegmentCount;
+                TotalSourceDuration = capacity.TotalSourceDurationSeconds;
+                AverageSegmentDuration = capacity.AverageSegmentDurationSeconds;
+                RecommendedCount = capacity.RecommendedMaxCount;
+                TheoreticalMaxCount = capacity.TheoreticalMaxCount;
+                CapacityStatusText = $"分析完成 — 有效片段 {_scoredCandidatePool.Count}，"
+                    + $"平均分 {_scoredCandidatePool.Average(s => s.Score):F2}";
             });
         });
     }
@@ -832,38 +904,63 @@ public partial class MainViewModel : ObservableObject
 
         Tasks.Clear();
 
-        var sources = VideoMaterials.Select(m => new SourceVideoInfo
-        {
-            FilePath = m.Path, FileName = m.FileName,
-            DurationSeconds = m.Duration, Width = m.Width,
-            Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
-        }).ToList();
-
         var resolved = BuildResolvedOptions();
-        var options = new AutoMixOptions
-        {
-            RequestedOutputCount = Math.Max(1, OutputCount > 0 ? OutputCount : 10),
-            MinOutputDurationSeconds = 15, MaxOutputDurationSeconds = 60,
-            MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
-            MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
-            MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8,
-            SourceUsageStrategy = resolved.SourceUsageStrategy,
-            AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
-            PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource
-        };
-
-        var count = Math.Max(1, options.RequestedOutputCount);
+        var count = Math.Max(1, OutputCount > 0 ? OutputCount : 10);
 
         await Task.Run(() =>
         {
-            var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
-            var plans = _planner.GeneratePlans(candidates, options, resolved);
+            // 如果已有评分候选池，使用新的 OutputPlanner
+            List<OutputVideoPlan> plans;
+            if (_scoredCandidatePool.Count > 0)
+            {
+                var weights = new ScoringWeights
+                {
+                    QualityWeight = resolved.QualityWeight,
+                    MotionWeight = resolved.MotionWeight,
+                    RhythmWeight = resolved.RhythmWeight,
+                    DiversityWeight = resolved.DiversityWeight,
+                    StyleMatchWeight = resolved.StyleMatchWeight,
+                    PreferredMotionLevel = resolved.PreferredMotionLevel,
+                    MotionTolerance = resolved.MotionTolerance,
+                    MinSegmentDuration = resolved.MinSegmentDurationSeconds,
+                    MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
+                    IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
+                };
+
+                plans = _outputPlanner.GeneratePlans(
+                    _scoredCandidatePool, count,
+                    15, 60, 3, 8, weights,
+                    resolved.MaxOverlapRatioBetweenOutputs);
+            }
+            else
+            {
+                // 兜底: 未分析时使用旧逻辑
+                var sources = VideoMaterials.Select(m => new SourceVideoInfo
+                {
+                    FilePath = m.Path, FileName = m.FileName,
+                    DurationSeconds = m.Duration, Width = m.Width,
+                    Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
+                }).ToList();
+
+                var options = new AutoMixOptions
+                {
+                    RequestedOutputCount = count,
+                    MinOutputDurationSeconds = 15, MaxOutputDurationSeconds = 60,
+                    MinSegmentDurationSeconds = resolved.MinSegmentDurationSeconds,
+                    MaxSegmentDurationSeconds = resolved.MaxSegmentDurationSeconds,
+                    MinSegmentsPerOutput = 3, MaxSegmentsPerOutput = 8,
+                    SourceUsageStrategy = resolved.SourceUsageStrategy,
+                    AllowSameSegmentReuse = !resolved.DisallowReuseSameSegment,
+                    PreventSameSourceAdjacent = resolved.DisallowAdjacentSameSource
+                };
+                var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
+                plans = _planner.GeneratePlans(candidates, options, resolved);
+            }
 
             App.Current.Dispatcher.Invoke(() =>
             {
                 foreach (var plan in plans.Take(count))
                 {
-                    // 将 OutputVideoPlan 映射为 MixTask（固定计划，执行时不重随机）
                     Tasks.Add(new MixTask
                     {
                         TaskId = Guid.NewGuid().ToString("N")[..12],
@@ -886,7 +983,6 @@ public partial class MainViewModel : ObservableObject
                     });
                 }
 
-                // 更新统计
                 HasTasks = Tasks.Count > 0;
                 TotalTaskCount = Tasks.Count;
                 CompletedTaskCount = 0;

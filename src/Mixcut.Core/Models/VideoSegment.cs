@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mixcut.Core.Models.Analysis;
 
 namespace Mixcut.Core.Models;
 
@@ -35,4 +36,20 @@ public class VideoSegment
     /// <summary>源视频是否有音频轨道</summary>
     [JsonIgnore]
     public bool HasAudio { get; set; } = true;
+
+    /// <summary>片段级聚合特征（分析后填充）</summary>
+    [JsonIgnore]
+    public SegmentFeatures? Features { get; set; }
+
+    /// <summary>综合评分（评分后填充）</summary>
+    [JsonIgnore]
+    public double Score { get; set; }
+
+    /// <summary>是否被质量过滤拒绝</summary>
+    [JsonIgnore]
+    public bool IsRejected { get; set; }
+
+    /// <summary>拒绝原因</summary>
+    [JsonIgnore]
+    public string? RejectReason { get; set; }
 }

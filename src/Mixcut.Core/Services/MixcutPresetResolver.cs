@@ -61,6 +61,22 @@ public static class MixcutPresetResolver
         // ---- 6) 警告文案 ----
         resolved.WarningText = stylePreset?.WarningText;
 
+        // ---- 7) 智能评分权重 ----
+        if (stylePreset != null)
+        {
+            resolved.QualityWeight = stylePreset.QualityWeight;
+            resolved.MotionWeight = stylePreset.MotionWeight;
+            resolved.RhythmWeight = stylePreset.RhythmWeight;
+            resolved.DiversityWeight = stylePreset.DiversityWeight;
+            resolved.StyleMatchWeight = stylePreset.StyleMatchWeight;
+            resolved.PreferredMotionLevel = stylePreset.PreferredMotionLevel;
+            resolved.MotionTolerance = stylePreset.MotionTolerance;
+            resolved.UseSceneDetection = stylePreset.UseSceneDetection;
+            resolved.SceneChangeThreshold = stylePreset.SceneChangeThreshold;
+            resolved.MaxOverlapRatioBetweenOutputs = stylePreset.MaxOverlapRatioBetweenOutputs;
+            resolved.MaxSameSourceRatio = stylePreset.MaxSameSourceRatio;
+        }
+
         return resolved;
     }
 

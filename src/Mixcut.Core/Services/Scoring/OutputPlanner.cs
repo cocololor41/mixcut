@@ -1,0 +1,168 @@
+using Mixcut.Core.Models;
+using Mixcut.Core.Models.Scoring;
+
+namespace Mixcut.Core.Services.Scoring;
+
+/// <summary>
+/// 基于评分的输出计划器 — 贪心+约束满足，替代随机选择。
+/// </summary>
+public class OutputPlanner
+{
+    private readonly Random _rng;
+
+    public OutputPlanner(Random? rng = null)
+    {
+        _rng = rng ?? new Random();
+    }
+
+    public List<OutputVideoPlan> GeneratePlans(
+        List<VideoSegment> scoredPool,
+        int outputCount,
+        double minOutputDuration,
+        double maxOutputDuration,
+        int minSegments,
+        int maxSegments,
+        ScoringWeights weights,
+        double maxOverlapBetweenOutputs = 0.35,
+        int maxSegmentReuse = 3)
+    {
+        var plans = new List<OutputVideoPlan>();
+        var usageTracker = new SegmentUsageTracker();
+        var similarityCalc = new OutputSimilarityCalculator();
+
+        var available = scoredPool
+            .Where(s => !s.IsRejected && s.Score > 0)
+            .OrderByDescending(s => s.Score)
+            .ToList();
+
+        for (int i = 0; i < outputCount; i++)
+        {
+            var plan = BuildSingleOutput(
+                available, weights, usageTracker,
+                minOutputDuration, maxOutputDuration,
+                minSegments, maxSegments, maxSegmentReuse);
+
+            if (plan == null || plan.Segments.Count == 0) break;
+
+            // 检查与已有计划的相似度
+            bool tooSimilar = plans.Any(p =>
+                similarityCalc.ComputeSimilarity(p, plan) > maxOverlapBetweenOutputs);
+
+            if (tooSimilar)
+            {
+                // 尝试重新选择一次
+                plan = BuildSingleOutput(
+                    available, weights, usageTracker,
+                    minOutputDuration, maxOutputDuration,
+                    minSegments, maxSegments, maxSegmentReuse);
+
+                if (plan == null) break;
+                tooSimilar = plans.Any(p =>
+                    similarityCalc.ComputeSimilarity(p, plan) > maxOverlapBetweenOutputs);
+                if (tooSimilar) break;
+            }
+
+            plan.OutputIndex = i;
+            plan.OutputFileName = $"output_{i + 1:D3}.mp4";
+            plans.Add(plan);
+
+            foreach (var seg in plan.Segments)
+                usageTracker.RecordUsage(seg.SegmentId);
+        }
+
+        return plans;
+    }
+
+    public int EstimateMaxOutputCount(List<VideoSegment> pool, double targetDuration, double reuseFactor = 1.3)
+    {
+        double totalValid = pool.Where(s => !s.IsRejected).Sum(s => s.DurationSeconds);
+        if (targetDuration <= 0) return 0;
+        return (int)Math.Floor(totalValid * reuseFactor / targetDuration);
+    }
+
+    private OutputVideoPlan? BuildSingleOutput(
+        List<VideoSegment> pool,
+        ScoringWeights weights,
+        SegmentUsageTracker usageTracker,
+        double minDuration, double maxDuration,
+        int minSegments, int maxSegments,
+        int maxReuse)
+    {
+        var selected = new List<VideoSegment>();
+        double currentDuration = 0;
+        double targetDuration = minDuration + _rng.NextDouble() * (maxDuration - minDuration);
+        int? lastSourceIndex = null;
+        int consecutiveSame = 0;
+
+        var candidates = pool
+            .Where(s => !s.IsRejected && !usageTracker.IsOverused(s.SegmentId, maxReuse))
+            .ToList();
+
+        while (currentDuration < targetDuration && selected.Count < maxSegments)
+        {
+            var best = candidates
+                .Where(c => !selected.Contains(c))
+                .Where(c => !(lastSourceIndex == c.SourceIndex && consecutiveSame >= 2))
+                .Where(c => currentDuration + c.DurationSeconds <= targetDuration * 1.3)
+                .Select(c => (seg: c, score: ComputeDynamicScore(c, selected, usageTracker, weights)))
+                .OrderByDescending(x => x.score)
+                .FirstOrDefault();
+
+            if (best.seg == null) break;
+
+            selected.Add(best.seg);
+            currentDuration += best.seg.DurationSeconds;
+
+            if (best.seg.SourceIndex == lastSourceIndex)
+                consecutiveSame++;
+            else
+                consecutiveSame = 1;
+            lastSourceIndex = best.seg.SourceIndex;
+        }
+
+        if (selected.Count < minSegments) return null;
+
+        return new OutputVideoPlan
+        {
+            Segments = selected,
+            TotalDurationSeconds = selected.Sum(s => s.DurationSeconds)
+        };
+    }
+
+    private double ComputeDynamicScore(
+        VideoSegment candidate,
+        List<VideoSegment> selected,
+        SegmentUsageTracker usageTracker,
+        ScoringWeights weights)
+    {
+        double baseScore = candidate.Score;
+        double freshness = usageTracker.GetFreshness(candidate.SegmentId, 3);
+        double diversityBonus = ComputeDiversityBonus(candidate, selected);
+
+        return baseScore * 0.6 + freshness * 0.2 + diversityBonus * 0.2;
+    }
+
+    private double ComputeDiversityBonus(VideoSegment candidate, List<VideoSegment> selected)
+    {
+        if (selected.Count == 0) return 1.0;
+
+        double score = 1.0;
+        int sameSourceCount = selected.Count(s => s.SourceIndex == candidate.SourceIndex);
+        score -= sameSourceCount * 0.15;
+
+        if (candidate.Features?.RepresentativeHash != 0)
+        {
+            foreach (var s in selected.TakeLast(3))
+            {
+                if (s.Features?.RepresentativeHash != 0)
+                {
+                    int dist = SegmentDeduplicator.HammingDistance(
+                        s.Features!.RepresentativeHash, candidate.Features!.RepresentativeHash);
+                    if (dist < 8) score -= 0.2;
+                }
+            }
+        }
+
+        return Math.Max(0, score);
+    }
+}
