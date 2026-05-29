@@ -9,22 +9,21 @@
     <Border Style="{StaticResource PanelBorder}">
         <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="36" />
+                <RowDefinition Height="*" MinHeight="280" />
+                <RowDefinition Height="52" />
                 <RowDefinition Height="160" />
             </Grid.RowDefinitions>
 
-            <!-- 预览标题 -->
-            <Grid Margin="8,6,8,0">
+            <!-- ===== 行 1: 标题栏 ===== -->
+            <Grid Margin="10,6,10,0">
                 <TextBlock Text="预览区" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding PreviewHintText}" Foreground="{StaticResource TextMuted}"
                            FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </Grid>
 
-            <!-- 视频画面 -->
-            <Border Grid.Row="1" Background="#000000" CornerRadius="4" Margin="8,4"
-                    MinHeight="280">
+            <!-- ===== 行 2: 视频画面 ===== -->
+            <Border Grid.Row="1" Background="#000000" CornerRadius="4" Margin="8,2,8,0">
                 <Grid Background="#000000">
                     <Rectangle Fill="Black" />
                     <vlc:VideoView x:Name="PlayerView" Background="Black" />
@@ -43,58 +42,80 @@
                 </Grid>
             </Border>
 
-            <!-- 播放控制 -->
-            <StackPanel Grid.Row="2" Margin="8,4,8,0">
-                <Grid Margin="0,0,0,4">
-                    <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
-                               FontSize="11" HorizontalAlignment="Left" />
-                    <TextBlock Text="{Binding DurationDisplay}" Foreground="{StaticResource TextSecondary}"
-                               FontSize="11" HorizontalAlignment="Right" />
-                </Grid>
-                <Slider Minimum="0" Maximum="{Binding DurationSeconds}"
-                        Value="{Binding PositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                        IsMoveToPointEnabled="True" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
-                    <Button Content="{Binding PlayPauseButtonText}" Style="{StaticResource PrimaryButton}"
-                            Padding="12,4" Margin="0,0,8,0" MinWidth="84"
-                            Command="{Binding PlayPauseCommand}" />
-                    <TextBlock Text="音量" Foreground="{StaticResource TextSecondary}" FontSize="11"
-                               VerticalAlignment="Center" Margin="0,0,6,0" />
-                    <Slider Width="96" Minimum="0" Maximum="100"
-                            Value="{Binding Volume}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                    <TextBlock Text="{Binding PreviewVolumeText}" Foreground="{StaticResource TextSecondary}"
-                               FontSize="11" VerticalAlignment="Center" Margin="0,0,8,0" MinWidth="42" />
-                    <Border Background="{StaticResource WarningBrush}" CornerRadius="10" Padding="8,2"
-                            Margin="0,0,8,0" VerticalAlignment="Center"
-                            Visibility="{Binding IsMuted, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="已静音" Foreground="#111827" FontSize="10" FontWeight="SemiBold" />
-                    </Border>
-                    <Button Content="{Binding MuteButtonText}" Style="{StaticResource ButtonSecondary}" Padding="8,4"
-                            Command="{Binding ToggleMuteCommand}" />
-                </StackPanel>
-            </StackPanel>
+            <!-- ===== 行 3: 播放控制条 ===== -->
+            <Border Grid.Row="2" Background="{StaticResource CardBrush}" Padding="10,4" Margin="8,2,8,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-            <!-- ===== 简易时间轴 ===== -->
+                    <!-- 进度条 -->
+                    <Slider Minimum="0" Maximum="{Binding DurationSeconds}"
+                            Value="{Binding PositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            IsMoveToPointEnabled="True" Height="8" Margin="0,0,0,2" />
+
+                    <!-- 控制按钮行 -->
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11" VerticalAlignment="Center" Width="42" TextAlignment="Center" />
+                        <Button Content="{Binding PlayPauseButtonText}" Style="{StaticResource PrimaryButton}"
+                                Padding="10,3" Margin="6,0" FontSize="11"
+                                Command="{Binding PlayPauseCommand}" />
+                        <TextBlock Text="{Binding DurationDisplay}" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11" VerticalAlignment="Center" Width="42" TextAlignment="Center" />
+                        <TextBlock Text="音量" Foreground="{StaticResource TextMuted}" FontSize="10"
+                                   VerticalAlignment="Center" Margin="12,0,4,0" />
+                        <Slider Width="72" Minimum="0" Maximum="100"
+                                Value="{Binding Volume}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding PreviewVolumeText}" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="10" VerticalAlignment="Center" Width="38" />
+                        <Button Content="{Binding MuteButtonText}" Style="{StaticResource ButtonSecondary}"
+                                Padding="6,3" FontSize="10" Margin="4,0,0,0"
+                                Command="{Binding ToggleMuteCommand}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ===== 行 4: 简易时间轴 ===== -->
             <Border Grid.Row="3" Background="{StaticResource CardBrush}"
-                    CornerRadius="6" Padding="10,6" Margin="8,4,8,6">
+                    CornerRadius="4" Padding="8,4" Margin="8,2,8,6">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
+                        <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
                     <TextBlock Text="简易时间轴" Foreground="{StaticResource TextSecondary}"
-                               FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                               FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2" />
 
-                    <Border Grid.Row="1" Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="8,6">
+                    <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
+                            CornerRadius="3" Margin="0,1,0,1">
                         <Grid>
-                            <!-- 空状态 -->
-                            <TextBlock Text="{Binding TimelineEmptyHint}"
-                                       Foreground="{StaticResource TextMuted}" FontSize="11"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                            <!-- 空状态骨架 -->
+                            <Grid Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <!-- 时间刻度 -->
+                                <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1"
+                                        Padding="4,2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="00:00" Foreground="{StaticResource TextMuted}" FontSize="9" Margin="0,0,16,0" />
+                                        <TextBlock Text="00:05" Foreground="{StaticResource TextMuted}" FontSize="9" Margin="0,0,16,0" />
+                                        <TextBlock Text="00:10" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                    </StackPanel>
+                                </Border>
+                                <!-- 视频轨 -->
+                                <Border Grid.Row="1" Padding="4,2">
+                                    <TextBlock Text="视频轨：暂无片段" Foreground="{StaticResource TextMuted}" FontSize="10"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                            </Grid>
 
-                            <!-- 片段轨道 -->
+                            <!-- 有片段时 -->
                             <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                           VerticalScrollBarVisibility="Disabled"
                                           Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}}">
@@ -108,15 +129,15 @@
                                         <DataTemplate>
                                             <Border Width="{Binding Width}" MinWidth="40"
                                                     Background="{Binding FillHex}"
-                                                    CornerRadius="4" Padding="6,6,6,4" Margin="0,0,4,0">
+                                                    CornerRadius="3" Padding="5,4" Margin="0,0,3,0">
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Index, StringFormat=片段{0}}"
                                                                Foreground="White" FontSize="9" FontWeight="SemiBold" />
                                                     <TextBlock Text="{Binding DurationText}" Foreground="White"
-                                                               FontSize="11" FontWeight="Bold" Margin="0,2,0,0" />
+                                                               FontSize="10" FontWeight="Bold" Margin="0,1,0,0" />
                                                     <TextBlock Text="{Binding Title}" Foreground="#DBEAFE"
-                                                               FontSize="9" Margin="0,2,0,0"
-                                                               TextTrimming="CharacterEllipsis" MaxWidth="96" />
+                                                               FontSize="8" Margin="0,1,0,0"
+                                                               TextTrimming="CharacterEllipsis" MaxWidth="80" />
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -124,6 +145,14 @@
                                 </ItemsControl>
                             </ScrollViewer>
                         </Grid>
+                    </Border>
+
+                    <!-- 音频轨 -->
+                    <Border Grid.Row="2" Background="{StaticResource PanelBrush}"
+                            CornerRadius="3" Padding="4,2">
+                        <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                   Foreground="{StaticResource TextMuted}" FontSize="10"
+                                   VerticalAlignment="Center" />
                     </Border>
                 </Grid>
             </Border>

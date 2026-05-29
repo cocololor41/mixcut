@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+﻿using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -152,6 +152,30 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private double _totalProgress;
 
+    // ==================== 任务区 Tab 切换 ====================
+    [ObservableProperty]
+    private string _activeTaskTab = "queue";
+
+    public bool IsQueueTabVisible => ActiveTaskTab == "queue";
+    public bool IsResultsTabVisible => ActiveTaskTab == "results";
+    public bool IsLogsTabVisible => ActiveTaskTab == "logs";
+    public bool IsErrorsTabVisible => ActiveTaskTab == "errors";
+    public bool IsFfmpegTabVisible => ActiveTaskTab == "ffmpeg";
+    public bool IsDiagnosticsTabVisible => ActiveTaskTab == "diagnostics";
+    public bool HasOutputResults => OutputResults.Count > 0;
+
+    [RelayCommand]
+    private void SwitchTaskTab(string tab)
+    {
+        ActiveTaskTab = tab;
+        OnPropertyChanged(nameof(IsQueueTabVisible));
+        OnPropertyChanged(nameof(IsResultsTabVisible));
+        OnPropertyChanged(nameof(IsLogsTabVisible));
+        OnPropertyChanged(nameof(IsErrorsTabVisible));
+        OnPropertyChanged(nameof(IsFfmpegTabVisible));
+        OnPropertyChanged(nameof(IsDiagnosticsTabVisible));
+    }
+
     // 组片评估信息
     [ObservableProperty]
     private int _availableSegments;
@@ -200,31 +224,46 @@ public partial class MainViewModel : ObservableObject
     private int _outputCount = 10;
 
     /// <summary>从 SQLite 加载上一次使用的路径</summary>
+    // 持久化加载中标记 — 防止加载时触发再次写入
+    private bool _loadingPersistedPaths;
+
     private void LoadPersistedPaths()
     {
+        _loadingPersistedPaths = true;
         var videoDir = _userSettings.Get("LastVideoDir");
         if (!string.IsNullOrWhiteSpace(videoDir) && Directory.Exists(videoDir))
+        {
             _lastVideoDir = videoDir;
+            Log($"加载持久化视频目录: {videoDir}");
+        }
 
         var audioDir = _userSettings.Get("LastAudioDir");
         if (!string.IsNullOrWhiteSpace(audioDir) && Directory.Exists(audioDir))
+        {
             _lastAudioDir = audioDir;
+            Log($"加载持久化音频目录: {audioDir}");
+        }
 
         var outputDir = _userSettings.Get("OutputDirectory");
         if (!string.IsNullOrWhiteSpace(outputDir) && Directory.Exists(outputDir))
+        {
             OutputDirectory = outputDir;
+            Log($"加载持久化输出目录: {outputDir}");
+        }
+        _loadingPersistedPaths = false;
     }
 
     /// <summary>持久化保存路径</summary>
     private void SavePath(string key, string path)
     {
-        try { _userSettings.Set(key, path); } catch { }
+        _userSettings.Set(key, path);
+        Log($"路径已持久化: {key}={path}");
     }
 
     /// <summary>输出目录变更时持久化</summary>
     partial void OnOutputDirectoryChanged(string value)
     {
-        if (!string.IsNullOrWhiteSpace(value))
+        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
             SavePath("OutputDirectory", value);
     }
 
@@ -831,7 +870,7 @@ public partial class MainViewModel : ObservableObject
 
     // ==================== 素材导入命令 ====================
 
-    /// <summary>添加视频文件</summary>
+    /// <summary>导入视频文件</summary>
     [RelayCommand]
     private void AddVideoFiles()
     {
@@ -850,22 +889,21 @@ public partial class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>添加视频文件夹（选择文件夹中任意文件以定位目录）</summary>
+    /// <summary>导入视频文件夹</summary>
     [RelayCommand]
     private void AddVideoFolder()
     {
-        var dlg = new OpenFileDialog
+        var dlg = new OpenFolderDialog
         {
-            Title = "选择文件夹中任意视频文件以定位目录",
-            Filter = "视频文件|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v",
-            CheckFileExists = false,
-            FileName = "[选择文件夹]"
+            Title = "选择视频文件夹",
+            Multiselect = false,
+            InitialDirectory = _lastVideoDir
         };
-        if (dlg.ShowDialog() == true)
+        if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.FolderName))
         {
-            var dir = Path.GetDirectoryName(dlg.FileName);
-            if (string.IsNullOrEmpty(dir)) return;
-            var files = Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+            _lastVideoDir = dlg.FolderName;
+            SavePath("LastVideoDir", dlg.FolderName);
+            var files = Directory.EnumerateFiles(dlg.FolderName, "*.*", SearchOption.TopDirectoryOnly)
                 .Where(f => VideoExtensions.Contains(Path.GetExtension(f)))
                 .Distinct();
             ImportFiles(files);
@@ -1063,7 +1101,7 @@ public partial class MainViewModel : ObservableObject
         }
 
         if (Tasks.Count == 0)
-            return "添加素材并生成任务后，这里会显示当前执行状态。";
+            return "导入素材并生成任务后，这里会显示当前执行状态。";
 
         if (CompletedTaskCount + FailedTaskCount == TotalTaskCount && TotalTaskCount > 0)
             return FailedTaskCount > 0
@@ -1767,7 +1805,7 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private ObservableCollection<OutputVideoInfo> _outputResults = new();
 
-    /// <summary>添加输出结果到底部表格</summary>
+    /// <summary>导入输出结果到底部表格</summary>
     public void AddOutputResult(string filePath, string status)
     {
         var fi = new FileInfo(filePath);
@@ -1777,6 +1815,7 @@ public partial class MainViewModel : ObservableObject
             FileSize = fi.Exists ? fi.Length : 0,
             Status = status
         });
+        OnPropertyChanged(nameof(HasOutputResults));
     }
 
     // ==================== 音频素材 ====================
@@ -1816,18 +1855,17 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void AddAudioFolder()
     {
-        var dlg = new OpenFileDialog
+        var dlg = new OpenFolderDialog
         {
-            Title = "选择文件夹中任意音频文件以定位目录",
-            Filter = "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg",
-            CheckFileExists = false,
-            FileName = "[选择文件夹]"
+            Title = "选择音频文件夹",
+            Multiselect = false,
+            InitialDirectory = _lastAudioDir
         };
-        if (dlg.ShowDialog() == true)
+        if (dlg.ShowDialog() == true && !string.IsNullOrEmpty(dlg.FolderName))
         {
-            var dir = Path.GetDirectoryName(dlg.FileName);
-            if (string.IsNullOrEmpty(dir)) return;
-            var files = Directory.EnumerateFiles(dir, "*.*", SearchOption.TopDirectoryOnly)
+            _lastAudioDir = dlg.FolderName;
+            SavePath("LastAudioDir", dlg.FolderName);
+            var files = Directory.EnumerateFiles(dlg.FolderName, "*.*", SearchOption.TopDirectoryOnly)
                 .Where(f => AudioExtensions.Contains(Path.GetExtension(f)))
                 .Distinct();
             ImportAudioFiles(files);
@@ -2322,13 +2360,13 @@ public partial class MainViewModel : ObservableObject
         ImportFiles(valid);
     }
 
-    /// <summary>统一导入入口 — 添加后异步解析视频信息</summary>
+    /// <summary>统一导入入口 — 导入后异步解析视频信息</summary>
     private async void ImportFiles(IEnumerable<string> paths)
     {
         var newItems = new List<MediaInfo>();
         foreach (var path in paths)
         {
-            // 避免重复添加
+            // 避免重复导入
             if (VideoMaterials.Any(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase)))
                 continue;
 

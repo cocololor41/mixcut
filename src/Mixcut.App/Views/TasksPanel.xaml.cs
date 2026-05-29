@@ -1,4 +1,4 @@
-using System.Windows;
+﻿using System.Windows;
 using System.Windows.Controls;
 using Mixcut.App.ViewModels;
 
@@ -20,8 +20,7 @@ public partial class TasksPanel : UserControl
             {
                 if (args.PropertyName == nameof(MainViewModel.HasTasks))
                 {
-                    TaskEmptyCard.Visibility = vm.HasTasks ? Visibility.Collapsed : Visibility.Visible;
-                    TaskGrid.Visibility = vm.HasTasks ? Visibility.Visible : Visibility.Collapsed;
+                    // 任务队列 DataGrid 通过 Visibility 绑定自动切换，无需代码后门
                 }
             };
         }
