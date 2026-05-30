@@ -1,0 +1,791 @@
+using System.Collections.ObjectModel;
+using System.Globalization;
+using System.IO;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Mixcut.Core.Enums;
+using Mixcut.Core.Models;
+using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Scoring;
+
+namespace Mixcut.App.ViewModels;
+
+public partial class MainViewModel
+{
+    private string BuildCurrentTaskTitle()
+    {
+        var activeTask = Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status));
+        if (activeTask != null)
+            return $"当前任务：{Path.GetFileName(activeTask.OutputPath)}";
+
+        if (Tasks.Count == 0)
+            return "当前任务：暂无";
+
+        if (CompletedTaskCount + FailedTaskCount == TotalTaskCount && TotalTaskCount > 0)
+            return FailedTaskCount > 0 ? "当前任务：队列已结束，存在失败项" : "当前任务：全部任务已完成";
+
+        return "当前任务：等待开始";
+    }
+
+    private string BuildCurrentTaskDetail()
+    {
+        var activeTask = Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status));
+        if (activeTask != null)
+        {
+            var statusText = activeTask.Status == Core.Enums.TaskStatus.GeneratingPreview ? "正在生成预览" : "正在渲染";
+            return $"{statusText} · {activeTask.ProgressPercent:F0}% · 已完成 {CompletedTaskCount}/{TotalTaskCount}";
+        }
+
+        if (Tasks.Count == 0)
+            return "导入素材并生成任务后，这里会显示当前执行状态。";
+
+        if (CompletedTaskCount + FailedTaskCount == TotalTaskCount && TotalTaskCount > 0)
+            return FailedTaskCount > 0
+                ? $"成功 {CompletedTaskCount} 个，失败 {FailedTaskCount} 个。"
+                : $"共 {CompletedTaskCount} 个任务，全部执行完成。";
+
+        return $"共 {TotalTaskCount} 个任务，等待开始执行。";
+    }
+
+    private string BuildTaskTimelineHint()
+    {
+        if (Tasks.Count == 0)
+            return "生成任务后将显示片段顺序和音频轨道";
+
+        var segmentCount = Tasks.FirstOrDefault()?.MixPlan?.Segments.Count ?? 0;
+        return $"已生成 {TotalTaskCount} 个任务，首个任务包含 {segmentCount} 个片段。";
+    }
+
+    private string BuildTaskTimelineHeader()
+    {
+        var task = GetTimelineSourceTask();
+        if (task?.MixPlan == null)
+            return "生成任务后，这里会显示视频片段和音轨布局";
+
+        var outputName = Path.GetFileName(task.OutputPath);
+        return $"{outputName} · {task.MixPlan.Segments.Count} 段 · {FormatPlaybackTime(task.MixPlan.TotalDuration)}";
+    }
+
+    private string BuildTaskTimelineAudioSummary()
+    {
+        var task = GetTimelineSourceTask();
+        var settings = task?.AudioSettings;
+        if (settings == null)
+            return "音频轨：沿用当前参数设置";
+
+        return settings.Mode switch
+        {
+            Core.Enums.AudioMode.RemoveOriginal => "音频轨：已去除原音频",
+            Core.Enums.AudioMode.ReplaceWithNewAudio when !string.IsNullOrWhiteSpace(settings.NewAudioPath)
+                => $"音频轨：替换为 {Path.GetFileName(settings.NewAudioPath)}",
+            Core.Enums.AudioMode.ReplaceWithNewAudio => "音频轨：替换为新音频",
+            _ => $"音频轨：保留原片段音频 · 音量 {settings.VolumePercent:F0}%"
+        };
+    }
+
+    private MixTask? GetTimelineSourceTask()
+    {
+        return Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status)) ?? Tasks.FirstOrDefault();
+    }
+
+    private void RefreshTimelinePresentation()
+    {
+        TimelineSegments.Clear();
+
+        var task = GetTimelineSourceTask();
+        var segments = task?.MixPlan?.Segments;
+        if (segments == null || segments.Count == 0)
+        {
+            OnPropertyChanged(nameof(TaskTimelineHint));
+            OnPropertyChanged(nameof(TaskTimelineHeader));
+            OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+            OnPropertyChanged(nameof(HasTimelineSegments));
+            return;
+        }
+
+        var totalDuration = Math.Max(segments.Sum(s => s.Duration), 0.001);
+        var elapsed = 0.0;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var segment = segments[i];
+            var width = Math.Max(56, segment.Duration / totalDuration * 440);
+            TimelineSegments.Add(new TimelineSegmentItem
+            {
+                Index = i + 1,
+                Title = Path.GetFileName(segment.MediaPath),
+                DurationText = FormatPlaybackTime(segment.Duration),
+                RangeText = $"{FormatPlaybackTime(elapsed)} - {FormatPlaybackTime(elapsed + segment.Duration)}",
+                Width = width,
+                FillHex = GetTimelineFillHex(i)
+            });
+            elapsed += segment.Duration;
+        }
+
+        OnPropertyChanged(nameof(TaskTimelineHint));
+        OnPropertyChanged(nameof(TaskTimelineHeader));
+        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+        OnPropertyChanged(nameof(HasTimelineSegments));
+    }
+
+    private static string GetTimelineFillHex(int index) => (index % 6) switch
+    {
+        0 => "#3B82F6",
+        1 => "#14B8A6",
+        2 => "#F59E0B",
+        3 => "#8B5CF6",
+        4 => "#EF4444",
+        _ => "#22C55E"
+    };
+
+    /// <summary>
+    /// VLC 事件线程不要同步阻塞 UI 线程，否则切换素材时 Stop/事件回调容易互相等待卡死。
+    /// </summary>
+    private int GetMaxSegmentReuse(ReuseLevel level) => level switch
+    {
+        ReuseLevel.None => 1,
+        ReuseLevel.Medium => 2,
+        ReuseLevel.Heavy => 3,
+        _ => 1
+    };
+
+    private static bool IsActiveTaskStatus(Core.Enums.TaskStatus status) =>
+        status is Core.Enums.TaskStatus.RenderingVideo or Core.Enums.TaskStatus.GeneratingPreview;
+
+    private static double GetDisplayProgress(MixTask task) => task.Status switch
+    {
+        Core.Enums.TaskStatus.Succeeded => 100,
+        Core.Enums.TaskStatus.Failed => 100,
+        Core.Enums.TaskStatus.Cancelled => 100,
+        Core.Enums.TaskStatus.Pending => 0,
+        _ => Math.Clamp(task.ProgressPercent, 0, 99)
+    };
+
+    private void RefreshTaskDashboard()
+    {
+        HasTasks = Tasks.Count > 0;
+        TotalTaskCount = Tasks.Count;
+        CompletedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Succeeded);
+        FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
+        RunningTaskCount = Tasks.Count(t => IsActiveTaskStatus(t.Status));
+        TotalProgress = Tasks.Count > 0 ? Tasks.Average(GetDisplayProgress) : 0;
+
+        OnPropertyChanged(nameof(CurrentTaskTitle));
+        OnPropertyChanged(nameof(CurrentTaskDetail));
+        OnPropertyChanged(nameof(TaskTimelineHint));
+        RefreshTimelinePresentation();
+    }
+
+    private void UpdateTaskProgressFromRenderLog(MixTask task, string line, double totalDurationSeconds)
+    {
+        if (!TryParseRenderProgressPercent(line, totalDurationSeconds, out var progressPercent))
+            return;
+
+        App.Current.Dispatcher.Invoke(() =>
+        {
+            task.ProgressPercent = Math.Clamp(progressPercent, 0, 99);
+            RefreshTaskDashboard();
+        });
+    }
+
+    private static bool TryParseRenderProgressPercent(string line, double totalDurationSeconds, out double progressPercent)
+    {
+        progressPercent = 0;
+        if (totalDurationSeconds <= 0)
+            return false;
+
+        var markerIndex = line.IndexOf("time=", StringComparison.OrdinalIgnoreCase);
+        if (markerIndex < 0)
+            return false;
+
+        var tokenStart = markerIndex + 5;
+        var tokenEnd = tokenStart;
+        while (tokenEnd < line.Length && !char.IsWhiteSpace(line[tokenEnd]))
+            tokenEnd++;
+
+        var timeToken = line[tokenStart..tokenEnd].Trim();
+        if (string.IsNullOrWhiteSpace(timeToken))
+            return false;
+
+        if (!TryParseFfmpegTime(timeToken, out var renderSeconds))
+            return false;
+
+        progressPercent = renderSeconds / totalDurationSeconds * 100;
+        return true;
+    }
+
+    private static bool TryParseFfmpegTime(string timeToken, out double seconds)
+    {
+        seconds = 0;
+        if (timeToken.Contains(':'))
+        {
+            if (TimeSpan.TryParse(timeToken, CultureInfo.InvariantCulture, out var parsed))
+            {
+                seconds = parsed.TotalSeconds;
+                return true;
+            }
+
+            return false;
+        }
+
+        return double.TryParse(timeToken, NumberStyles.Float, CultureInfo.InvariantCulture, out seconds);
+    }
+
+    // ==================== 输出结果 ====================
+
+    [ObservableProperty]
+    private ObservableCollection<OutputVideoInfo> _outputResults = new();
+
+    /// <summary>导入输出结果到底部表格</summary>
+    public void AddOutputResult(string filePath, string status)
+    {
+        var fi = new FileInfo(filePath);
+        OutputResults.Add(new OutputVideoInfo
+        {
+            FileName = fi.Name,
+            FileSize = fi.Exists ? fi.Length : 0,
+            Status = status
+        });
+        OnPropertyChanged(nameof(HasOutputResults));
+    }
+
+    // ==================== 任务队列命令 ====================
+
+    /// <summary>
+    /// 分析素材 — 将已导入视频构建为候选片段池，计算推荐/理论最大生成数量。
+    /// 结果回写组片 Tab 的素材分析区域和数量评估区域。
+    /// </summary>
+    [RelayCommand]
+    private async Task AnalyzeMaterials()
+    {
+        if (VideoMaterials.Count == 0) return;
+
+        CapacityStatusText = "分析中...";
+
+        var sources = VideoMaterials.Select(m => new SourceVideoInfo
+        {
+            FilePath = m.Path,
+            FileName = m.FileName,
+            DurationSeconds = m.Duration,
+            Width = m.Width,
+            Height = m.Height,
+            FrameRate = m.Fps,
+            HasAudio = m.HasAudio
+        }).ToList();
+
+        var options = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(options);
+
+        await Task.Run(async () =>
+        {
+            // 1. 视频预分析（带缓存）
+            _analysisResults.Clear();
+            for (int i = 0; i < sources.Count; i++)
+            {
+                var src = sources[i];
+                var cacheKey = _cacheService.ComputeCacheKey(src.FilePath);
+                var cached = await _cacheService.TryGetAsync(cacheKey);
+                if (cached != null)
+                {
+                    _analysisResults.Add(cached);
+                    continue;
+                }
+
+                try
+                {
+                    var result = await _analysisService.AnalyzeVideoAsync(src.FilePath);
+                    _analysisResults.Add(result);
+                    await _cacheService.SaveAsync(cacheKey, result);
+                }
+                catch
+                {
+                    _analysisResults.Add(new VideoAnalysisResult { VideoPath = src.FilePath });
+                }
+
+                App.Current.Dispatcher.Invoke(() =>
+                    CapacityStatusText = $"分析中... ({i + 1}/{sources.Count})");
+            }
+
+            // 2. 基于场景检测构建候选片段
+            var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
+                sources, _analysisResults,
+                resolved.MinSegmentDurationSeconds,
+                resolved.MaxSegmentDurationSeconds);
+
+            // 3. 计算片段特征 + 评分
+            _featureBuilder.ComputeFeatures(candidates, _analysisResults);
+            var weights = new ScoringWeights
+            {
+                QualityWeight = resolved.QualityWeight,
+                MotionWeight = resolved.MotionWeight,
+                RhythmWeight = resolved.RhythmWeight,
+                DiversityWeight = resolved.DiversityWeight,
+                StyleMatchWeight = resolved.StyleMatchWeight,
+                PreferredMotionLevel = resolved.PreferredMotionLevel,
+                MotionTolerance = resolved.MotionTolerance,
+                MinSegmentDuration = resolved.MinSegmentDurationSeconds,
+                MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
+                IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
+            };
+            _scorer.ScoreAll(candidates, weights);
+
+            // 4. 去重
+            _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
+
+            // 5. 容量评估
+            var capacity = _capacityCalc.Calculate(candidates, options);
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                AvailableSegments = capacity.AvailableSegmentCount;
+                TotalSourceDuration = capacity.TotalSourceDurationSeconds;
+                AverageSegmentDuration = capacity.AverageSegmentDurationSeconds;
+                RecommendedCount = capacity.RecommendedMaxCount;
+                TheoreticalMaxCount = capacity.TheoreticalMaxCount;
+                CapacityStatusText = $"分析完成 — 有效片段 {_scoredCandidatePool.Count}，"
+                    + $"平均分 {_scoredCandidatePool.Average(s => s.Score):F2}";
+            });
+        });
+    }
+
+    /// <summary>
+    /// 生成任务列表 — 根据候选池和组片参数生成固定 MixTask 队列。
+    /// 任务计划一旦生成不再变动，执行阶段按计划拼接。
+    /// </summary>
+    [RelayCommand]
+    private async Task GenerateTaskList()
+    {
+        if (VideoMaterials.Count == 0) return;
+
+        Tasks.Clear();
+
+        var userOptions = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(userOptions);
+        var count = Math.Max(1, userOptions.RequestedOutputCount);
+
+        await Task.Run(() =>
+        {
+            var generationTimestamp = DateTime.Now;
+
+            // 如果已有评分候选池，使用新的 OutputPlanner
+            List<OutputVideoPlan> plans;
+            if (_scoredCandidatePool.Count > 0)
+            {
+                var weights = new ScoringWeights
+                {
+                    QualityWeight = resolved.QualityWeight,
+                    MotionWeight = resolved.MotionWeight,
+                    RhythmWeight = resolved.RhythmWeight,
+                    DiversityWeight = resolved.DiversityWeight,
+                    StyleMatchWeight = resolved.StyleMatchWeight,
+                    PreferredMotionLevel = resolved.PreferredMotionLevel,
+                    MotionTolerance = resolved.MotionTolerance,
+                    MinSegmentDuration = resolved.MinSegmentDurationSeconds,
+                    MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
+                    IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
+                };
+
+                plans = _outputPlanner.GeneratePlans(
+                    _scoredCandidatePool, count,
+                    resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+                    resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
+                    resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
+                    resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
+                    weights,
+                    resolved.MaxOverlapRatioBetweenOutputs,
+                    GetMaxSegmentReuse(userOptions.ReuseLevel),
+                    resolved.AllowSameSourceAcrossOutputs,
+                    resolved.DisallowAdjacentSameSource,
+                    resolved.MaxAdjacentSameSourceCount,
+                    resolved.SourceUsageStrategy,
+                    resolved.PreferSourceOrder);
+            }
+            else
+            {
+                // 兜底: 未分析时使用旧逻辑
+                var sources = VideoMaterials.Select(m => new SourceVideoInfo
+                {
+                    FilePath = m.Path, FileName = m.FileName,
+                    DurationSeconds = m.Duration, Width = m.Width,
+                    Height = m.Height, FrameRate = m.Fps, HasAudio = m.HasAudio
+                }).ToList();
+
+                var options = userOptions;
+                var candidates = _segmentBuilder.BuildCandidatePool(sources, options);
+                plans = _planner.GeneratePlans(candidates, options, resolved);
+            }
+
+            var primaryGeneratedCount = plans.Count;
+            plans = EnsureRequestedPlanCount(plans, count, userOptions, resolved);
+            var finalPlans = plans.Take(count).ToList();
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                if (finalPlans.Count == 0)
+                {
+                    CapacityStatusText = "任务生成失败：当前参数下无法组合出有效任务，请放宽时长/片段约束后重试。";
+                    RefreshTaskDashboard();
+                    return;
+                }
+
+                if (primaryGeneratedCount < count)
+                {
+                    CapacityStatusText = $"请求 {count} 个任务，原始规划仅 {primaryGeneratedCount} 个，已自动放宽约束补齐。";
+                }
+
+                for (var index = 0; index < finalPlans.Count; index++)
+                {
+                    var plan = finalPlans[index];
+                    var outputFileName = BuildOutputFileName(index + 1, generationTimestamp, count);
+                    Tasks.Add(new MixTask
+                    {
+                        TaskId = Guid.NewGuid().ToString("N")[..12],
+                        MixPlan = new MixPlan
+                        {
+                            Segments = plan.Segments.Select(s => new ClipSegment
+                            {
+                                MediaId = s.SourceFilePath,
+                                MediaPath = s.SourceFilePath,
+                                SourceStartSeconds = s.StartSeconds,
+                                SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
+                                Order = s.SourceIndex,
+                                RenderSeed = s.RenderSeed != 0
+                                    ? s.RenderSeed
+                                    : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
+                                HasAudio = s.HasAudio
+                            }).ToList()
+                        },
+                        AudioSettings = BuildAudioSettings(),
+                        OutputPath = Path.GetFullPath(Path.Combine(
+                            ResolveOutputDirectory(),
+                            outputFileName)),
+                        Status = Core.Enums.TaskStatus.Pending
+                    });
+                }
+
+                RefreshTaskDashboard();
+            });
+        });
+    }
+
+    private List<OutputVideoPlan> EnsureRequestedPlanCount(
+        List<OutputVideoPlan> initialPlans,
+        int requestedCount,
+        AutoMixOptions userOptions,
+        ResolvedMixcutOptions resolved)
+    {
+        var plans = initialPlans
+            .Where(p => p.Segments.Count > 0)
+            .Select(CloneOutputPlan)
+            .ToList();
+
+        if (plans.Count >= requestedCount)
+            return plans;
+
+        var missing = requestedCount - plans.Count;
+        var topUpOptions = BuildTopUpMixOptions(userOptions, missing);
+
+        List<VideoSegment> fallbackPool;
+        if (_scoredCandidatePool.Count > 0)
+        {
+            fallbackPool = _scoredCandidatePool.Select(CloneVideoSegment).ToList();
+        }
+        else
+        {
+            var sources = VideoMaterials.Select(m => new SourceVideoInfo
+            {
+                FilePath = m.Path,
+                FileName = m.FileName,
+                DurationSeconds = m.Duration,
+                Width = m.Width,
+                Height = m.Height,
+                FrameRate = m.Fps,
+                HasAudio = m.HasAudio
+            }).ToList();
+
+            fallbackPool = _segmentBuilder.BuildCandidatePool(sources, topUpOptions);
+        }
+
+        if (fallbackPool.Count > 0)
+        {
+            var topUpPlans = _planner.GeneratePlans(fallbackPool, topUpOptions, resolved);
+            foreach (var topUp in topUpPlans)
+            {
+                if (topUp.Segments.Count == 0)
+                    continue;
+
+                plans.Add(CloneOutputPlan(topUp));
+                if (plans.Count >= requestedCount)
+                    break;
+            }
+        }
+
+        if (plans.Count == 0)
+            return plans;
+
+        // 最后兜底：仍不足时循环复用已有计划，保证“请求数量 = 任务数量”。
+        var seedPlans = plans.Select(CloneOutputPlan).ToList();
+        var cursor = 0;
+        while (plans.Count < requestedCount)
+        {
+            var template = seedPlans[cursor % seedPlans.Count];
+            plans.Add(CloneOutputPlan(template));
+            cursor++;
+        }
+
+        return plans;
+    }
+
+    private static AutoMixOptions BuildTopUpMixOptions(AutoMixOptions source, int requestedCount)
+    {
+        return new AutoMixOptions
+        {
+            RequestedOutputCount = Math.Max(1, requestedCount),
+            MinOutputDurationSeconds = source.MinOutputDurationSeconds,
+            MaxOutputDurationSeconds = source.MaxOutputDurationSeconds,
+            MinSegmentDurationSeconds = source.MinSegmentDurationSeconds,
+            MaxSegmentDurationSeconds = source.MaxSegmentDurationSeconds,
+            MinSegmentsPerOutput = source.MinSegmentsPerOutput,
+            MaxSegmentsPerOutput = source.MaxSegmentsPerOutput,
+            SourceUsageStrategy = source.SourceUsageStrategy,
+            AllowSameSourceAcrossOutputs = true,
+            AllowSameSegmentReuse = true,
+            PreventSameSourceAdjacent = false,
+            ReuseLevel = ReuseLevel.Heavy,
+            RandomizeSegmentOrder = true
+        };
+    }
+
+    private static OutputVideoPlan CloneOutputPlan(OutputVideoPlan source)
+    {
+        return new OutputVideoPlan
+        {
+            OutputIndex = source.OutputIndex,
+            OutputFileName = source.OutputFileName,
+            TotalDurationSeconds = source.TotalDurationSeconds,
+            AudioFilePath = source.AudioFilePath,
+            Segments = source.Segments.Select(CloneVideoSegment).ToList(),
+            CompressionOptions = source.CompressionOptions
+        };
+    }
+
+    private static VideoSegment CloneVideoSegment(VideoSegment segment)
+    {
+        return new VideoSegment
+        {
+            SegmentId = segment.SegmentId,
+            SourceFilePath = segment.SourceFilePath,
+            SourceFileName = segment.SourceFileName,
+            SourceIndex = segment.SourceIndex,
+            StartSeconds = segment.StartSeconds,
+            DurationSeconds = segment.DurationSeconds,
+            RenderSeed = segment.RenderSeed,
+            UsedCount = segment.UsedCount,
+            RandomWeight = segment.RandomWeight,
+            HasAudio = segment.HasAudio,
+            Features = segment.Features,
+            Score = segment.Score,
+            IsRejected = segment.IsRejected,
+            RejectReason = segment.RejectReason
+        };
+    }
+
+    /// <summary>
+    /// 开始批量生成 — 按任务队列逐个调用 FFmpeg 渲染。
+    /// 支持暂停（CancelToken）、异常捕获、输出结果记录。
+    /// </summary>
+    [RelayCommand]
+    private async Task StartBatchRender()
+    {
+        if (Tasks.Count == 0) return;
+
+        _renderCts = new CancellationTokenSource();
+        var ct = _renderCts.Token;
+        var audioSettings = BuildAudioSettings();
+        var compressionSettings = BuildCompressionSettings();
+        var advancedOptions = BuildAdvancedRenderOptions();
+        OutputResults.Clear();
+
+        foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+        {
+            if (ct.IsCancellationRequested) break;
+
+            task.Status = Core.Enums.TaskStatus.RenderingVideo;
+            task.ProgressPercent = 0;
+            RefreshTaskDashboard();
+
+            var plan = new OutputVideoPlan
+            {
+                OutputIndex = Tasks.IndexOf(task),
+                OutputFileName = Path.GetFileName(task.OutputPath),
+                Segments = task.MixPlan?.Segments.Select(s => new VideoSegment
+                {
+                    SourceFilePath = s.MediaPath,
+                    SourceFileName = Path.GetFileName(s.MediaPath),
+                    SourceIndex = s.Order,
+                    StartSeconds = s.SourceStartSeconds,
+                    DurationSeconds = s.Duration,
+                    RenderSeed = s.RenderSeed,
+                    HasAudio = s.HasAudio
+                }).ToList() ?? new(),
+                TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
+            };
+
+            if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
+            {
+                task.Status = Core.Enums.TaskStatus.Pending;
+                task.ProgressPercent = 0;
+                RefreshTaskDashboard();
+                break;
+            }
+
+            try
+            {
+                var progress = new Progress<string>(line =>
+                {
+                    if (line.Contains("time="))
+                        UpdateTaskProgressFromRenderLog(task, line, plan.TotalDurationSeconds);
+                });
+
+                // 记录渲染参数用于排查
+                Log($"开始渲染 {Path.GetFileName(task.OutputPath)}: {plan.Segments.Count}个片段 总{plan.TotalDurationSeconds:F1}s");
+                for (int si = 0; si < plan.Segments.Count; si++)
+                {
+                    var seg = plan.Segments[si];
+                    Log($"  片段{si}: -ss {seg.StartSeconds:F2} -to {seg.StartSeconds + seg.DurationSeconds:F2} {Path.GetFileName(seg.SourceFilePath)} (时长{seg.DurationSeconds:F2}s)");
+                }
+
+                Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
+                var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
+                var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
+                    compression: compressionSettings,
+                    audioSettings: audioSettings,
+                    resolvedOptions: resolvedOpts,
+                    advancedOptions: advancedOptions);
+
+                task.Status = result.Success
+                    ? Core.Enums.TaskStatus.Succeeded
+                    : Core.Enums.TaskStatus.Failed;
+                task.ProgressPercent = result.Success
+                    ? 100
+                    : Math.Clamp(task.ProgressPercent, 0, 99);
+
+                if (!result.Success)
+                {
+                    // 取最后 2000 字符，确保捕获到具体错误信息
+                    var logTail = result.FfmpegLog.Length > 2000
+                        ? result.FfmpegLog[^2000..]
+                        : result.FfmpegLog;
+                    task.ErrorMessage = logTail;
+                    Log($"Render FAILED: {task.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
+                }
+
+                // 记录输出结果
+                App.Current.Dispatcher.Invoke(() =>
+                    AddOutputResult(task.OutputPath, result.Success ? "成功" : "失败"));
+                RefreshTaskDashboard();
+            }
+            catch (OperationCanceledException)
+            {
+                task.Status = Core.Enums.TaskStatus.Cancelled;
+                task.ProgressPercent = Math.Clamp(task.ProgressPercent, 0, 99);
+                RefreshTaskDashboard();
+                break;
+            }
+            catch (Exception ex)
+            {
+                task.Status = Core.Enums.TaskStatus.Failed;
+                task.ErrorMessage = ex.Message;
+                task.ProgressPercent = Math.Clamp(task.ProgressPercent, 0, 99);
+                RefreshTaskDashboard();
+            }
+        }
+
+        RefreshTaskDashboard();
+    }
+
+    /// <summary>生成低清预览 — 选中任务的 ultrafast 480p 预览</summary>
+    [RelayCommand]
+    private async Task GeneratePreview()
+    {
+        var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending);
+        if (task?.MixPlan == null) return;
+
+        var previewPath = Path.Combine(
+            Path.GetDirectoryName(task.OutputPath) ?? "output",
+            Path.GetFileNameWithoutExtension(task.OutputPath) + "_preview.mp4");
+
+        var plan = new OutputVideoPlan
+        {
+            OutputFileName = Path.GetFileName(previewPath),
+            Segments = task.MixPlan.Segments.Select(s => new VideoSegment
+            {
+                SourceFilePath = s.MediaPath,
+                StartSeconds = s.SourceStartSeconds,
+                DurationSeconds = s.Duration,
+                RenderSeed = s.RenderSeed
+            }).ToList(),
+            TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration)
+        };
+
+        var previewAdvancedOptions = BuildAdvancedRenderOptions();
+        if (!EnsureAdvancedRenderOptionsReady(plan.Segments, previewAdvancedOptions))
+            return;
+
+        // 低清预览压缩参数
+        var previewComp = new VideoCompressionOptions
+        {
+            Enabled = true, Preset = "ultrafast", Crf = 32,
+            AudioBitrateKbps = 96, Faststart = true
+        };
+
+        task.Status = Core.Enums.TaskStatus.GeneratingPreview;
+        task.ProgressPercent = 0;
+        RefreshTaskDashboard();
+        Directory.CreateDirectory(Path.GetDirectoryName(previewPath)!);
+
+        var result = await _renderer.RenderAsync(plan, previewPath,
+            compression: previewComp,
+            audioSettings: BuildAudioSettings(),
+            resolvedOptions: BuildResolvedOptions(BuildUserMixOptions()),
+            advancedOptions: previewAdvancedOptions);
+
+        task.PreviewPath = result.Success ? previewPath : null;
+        task.Status = result.Success ? Core.Enums.TaskStatus.Pending : Core.Enums.TaskStatus.Failed;
+        task.ProgressPercent = result.Success ? 0 : task.ProgressPercent;
+        RefreshTaskDashboard();
+
+        // 预览生成后自动播放
+        if (result.Success)
+        {
+            PlayMedia(previewPath);
+            PreviewTitle = $"预览 — {plan.OutputFileName}";
+        }
+    }
+
+    /// <summary>暂停队列 — 发送取消令牌，不终止当前正在跑的 FFmpeg 进程</summary>
+    [RelayCommand]
+    private void PauseQueue()
+    {
+        _renderCts?.Cancel();
+    }
+
+    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为取消</summary>
+    [RelayCommand]
+    private void CancelAll()
+    {
+        _renderCts?.Cancel();
+        foreach (var t in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+            t.Status = Core.Enums.TaskStatus.Cancelled;
+        RefreshTaskDashboard();
+    }
+}
+
+public sealed class TimelineSegmentItem
+{
+    public int Index { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string DurationText { get; set; } = string.Empty;
+    public string RangeText { get; set; } = string.Empty;
+    public double Width { get; set; }
+    public string FillHex { get; set; } = "#3B82F6";
+}

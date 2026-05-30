@@ -50,7 +50,7 @@ public class OutputPlanner
                 disallowAdjacentSameSource, maxAdjacentSameSourceCount,
                 usageStrategy, preferSourceOrder);
 
-            if (plan == null || plan.Segments.Count == 0) break;
+            if (plan == null || plan.Segments.Count == 0) continue;
 
             // 检查与已有计划的相似度
             bool tooSimilar = plans.Any(p =>
@@ -66,10 +66,10 @@ public class OutputPlanner
                     disallowAdjacentSameSource, maxAdjacentSameSourceCount,
                     usageStrategy, preferSourceOrder);
 
-                if (plan == null) break;
+                if (plan == null) continue;
                 tooSimilar = plans.Any(p =>
                     similarityCalc.ComputeSimilarity(p, plan) > maxOverlapBetweenOutputs);
-                if (tooSimilar) break;
+                if (tooSimilar) continue;
             }
 
             plan.OutputIndex = i;

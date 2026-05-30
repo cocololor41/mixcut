@@ -313,102 +313,6 @@
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <!-- ===== Tab 2: 混剪设置 ===== -->
-            <TabItem Header="混剪" Background="{StaticResource PanelBrush}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
-                    <StackPanel Margin="8,4,8,8">
-
-                <Border Style="{StaticResource CardStyle}">
-                    <StackPanel>
-                        <TextBlock Text="混剪快捷设置" Style="{StaticResource SectionTitle}" />
-                        <TextBlock Text="这里和&quot;组片&quot;页共用同一套真实参数，适合快速调整。"
-                                   Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,0,0,8" />
-
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="生成数量" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center" />
-                            <TextBox Grid.Column="1" Text="{Binding OutputCount, UpdateSourceTrigger=PropertyChanged}" Margin="6,0,0,0" />
-                        </Grid>
-
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="目标时长(秒)" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center" />
-                            <Grid Grid.Column="1" Margin="6,0,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding MinOutputDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="2" Text="{Binding MaxOutputDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                            </Grid>
-                        </Grid>
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="片段时长(秒)" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center" />
-                            <Grid Grid.Column="1" Margin="6,0,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding MinSegmentDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="2" Text="{Binding MaxSegmentDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                            </Grid>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="每条片段数" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center" />
-                            <Grid Grid.Column="1" Margin="6,0,0,0">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="20" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding MinSegmentsPerOutput, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="2" Text="{Binding MaxSegmentsPerOutput, UpdateSourceTrigger=PropertyChanged}" />
-                            </Grid>
-                        </Grid>
-
-                        <Grid Margin="0,0,0,6">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="100" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="使用策略" Foreground="{StaticResource TextSecondary}" FontSize="12" VerticalAlignment="Center" />
-                            <ComboBox Grid.Column="1" SelectedIndex="{Binding SourceUsageStrategyIndex}" Margin="6,0,0,0">
-                                <ComboBoxItem Content="尽量均匀使用所有素材" />
-                                <ComboBoxItem Content="完全随机" />
-                                <ComboBoxItem Content="优先使用长视频" />
-                                <ComboBoxItem Content="按文件顺序轮询" />
-                            </ComboBox>
-                        </Grid>
-
-                        <CheckBox Content="随机排序片段" IsChecked="{Binding RandomizeSegmentOrder}" Margin="0,2" />
-                        <CheckBox Content="允许同一原视频出现在不同输出中" IsChecked="{Binding AllowSameSourceAcrossOutputs}" Margin="0,2" />
-                        <CheckBox Content="允许同一片段重复使用" IsChecked="{Binding AllowSameSegmentReuse}" Margin="0,2" />
-                        <CheckBox Content="同一输出内禁止连续同源视频" IsChecked="{Binding PreventSameSourceAdjacent}" Margin="0,2" />
-                    </StackPanel>
-                </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </TabItem>
             <!-- ===== Tab 3: 智能组片 ===== -->
             <TabItem Header="组片" Background="{StaticResource PanelBrush}">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Background="{StaticResource PanelBrush}">
@@ -461,7 +365,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox Text="{Binding MinOutputDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="2" Text="{Binding MaxOutputDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </Grid>
@@ -479,7 +383,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox Text="{Binding MinSegmentDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="2" Text="{Binding MaxSegmentDurationSeconds, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </Grid>
@@ -498,7 +402,7 @@
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBox Text="{Binding MinSegmentsPerOutput, UpdateSourceTrigger=PropertyChanged}" />
-                                <TextBlock Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="-" Foreground="{StaticResource TextSecondary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="2" Text="{Binding MaxSegmentsPerOutput, UpdateSourceTrigger=PropertyChanged}" />
                             </Grid>
                         </Grid>
@@ -519,6 +423,7 @@
                         </Grid>
 
                         <!-- 重复策略 -->
+                        <CheckBox Content="随机排序片段" IsChecked="{Binding RandomizeSegmentOrder}" Margin="0,2" />
                         <CheckBox Content="允许同一原视频出现在不同输出中" IsChecked="{Binding AllowSameSourceAcrossOutputs}" Margin="0,2" />
                         <CheckBox Content="允许同一片段重复使用" IsChecked="{Binding AllowSameSegmentReuse}" Margin="0,2" />
                         <CheckBox Content="同一输出内禁止连续同源视频" IsChecked="{Binding PreventSameSourceAdjacent}" Margin="0,2" />
