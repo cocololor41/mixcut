@@ -1,6 +1,9 @@
 namespace Mixcut.Core.Services.Scoring;
 
-/// <summary>片段使用追踪器 — 跨输出记录片段使用情况</summary>
+/// <summary>
+/// 跨输出片段使用追踪器 — 防止同一片段在多个输出中被过度使用。
+/// Freshness 值随使用次数线性下降，用于 OutputPlanner 的动态评分。
+/// </summary>
 public class SegmentUsageTracker
 {
     private readonly Dictionary<string, int> _usageCounts = new();
@@ -21,8 +24,4 @@ public class SegmentUsageTracker
 
     public double GetFreshness(string segmentId, int maxUsage)
     {
-        int used = GetUsageCount(segmentId);
-        if (maxUsage <= 0) return 1.0;
-        return Math.Max(0, 1.0 - (double)used / maxUsage);
-    }
-}
+        int used = GetUs

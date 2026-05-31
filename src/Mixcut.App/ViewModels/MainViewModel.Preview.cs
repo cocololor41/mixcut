@@ -27,21 +27,35 @@ public partial class MainViewModel
         PreviewTitle = $"音频试听 — {audio.Title}";
     }
 
-    /// <summary>播放/暂停切换</summary>
+    /// <summary>播放/暂停切换。播放完毕后再按从头重播。</summary>
     [RelayCommand]
     private void PlayPause()
     {
-        if (_mediaPlayer?.IsPlaying == true)
+        if (_mediaPlayer == null) return;
+
+        if (_mediaPlayer.IsPlaying)
+        {
             _mediaPlayer.Pause();
-        else
-            _mediaPlayer?.Play();
+            return;
+        }
+
+        // 播放完毕后 Play() 无效，需要重新加载同一文件从头播放
+        if (_hasReachedEnd && _currentMediaPath != null)
+        {
+            _hasReachedEnd = false;
+            PlayMedia(_currentMediaPath);
+            return;
+        }
+
+        _mediaPlayer.Play();
     }
 
-    /// <summary>停止播放</summary>
+    /// <summary>停止播放 — 清除当前媒体记录，下次点击播放入口不会自动重播</summary>
     [RelayCommand]
     private void Stop()
     {
         _mediaPlayer?.Stop();
+        _currentMediaPath = null;
         IsPlaying = false;
         HasPreviewMedia = false;
         ShowVideoSurface = false;
@@ -58,16 +72,8 @@ public partial class MainViewModel
     partial void OnPositionSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionDisplay));
-
-        if (_syncingPositionFromPlayer || _mediaPlayer?.Media == null || _mediaPlayer.Length <= 0)
-            return;
-
-        // 在 Dispatcher 异步执行 Seek，避免同步重入导致死锁
-        App.Current.Dispatcher.BeginInvoke(new Action(() =>
-        {
-            if (_mediaPlayer?.Media != null && !_syncingPositionFromPlayer)
-                Seek(value);
-        }), System.Windows.Threading.DispatcherPriority.Background);
+        // VLC 播放过程中自行更新进度条，拖拽时 _isUserSeeking 阻止 TimeChanged 回写。
+        // 点击轨道跳转由 Slider 的 PreviewMouseLeftButtonDown 单独处理。
     }
 
     partial void OnDurationSecondsChanged(double value)
@@ -112,21 +118,32 @@ public partial class MainViewModel
 
     private static void PostToUi(Action action)
     {
-        App.Current.Dispatcher.BeginInvoke(action);
+        var app = App.Current;
+        if (app == null) return;
+        app.Dispatcher.BeginInvoke(action);
     }
 
-    /// <summary>拖动进度条</summary>
+    /// <summary>用户开始拖拽进度条时由 View 调用，禁止 VLC TimeChanged 回写 PositionSeconds</summary>
+    public void BeginUserSeek()
+    {
+        _isUserSeeking = true;
+    }
+
+    /// <summary>用户结束拖拽进度条时由 View 调用，恢复 VLC 时间同步</summary>
+    public void EndUserSeek()
+    {
+        _isUserSeeking = false;
+    }
+
+    /// <summary>Seek 到指定秒数。拖拽时阈值全关，保证每帧拖拽都生效。</summary>
     public void Seek(double value)
     {
         if (_mediaPlayer == null || _mediaPlayer.Length <= 0) return;
         try
         {
             var ms = (long)Math.Clamp(value * 1000.0, 0, _mediaPlayer.Length);
-            if (Math.Abs(_mediaPlayer.Time - ms) > 250)
-            {
-                _syncingPositionFromPlayer = true;
-                _mediaPlayer.Time = ms;
-            }
+            _syncingPositionFromPlayer = true;
+            _mediaPlayer.Time = ms;
         }
         finally
         {
@@ -149,38 +166,11 @@ public partial class MainViewModel
         IsMuted = !IsMuted;
     }
 
-    /// <summary>统一播放入口</summary>
+    /// <summary>
+    /// 统一播放入口。LibVLC 要求先 Stop() 再 Play(newMedia)，
+    /// 否则内部状态冲突导致后续操作死锁或 AccessViolation。
+    /// Stop() 对本地文件 < 20ms，无感知。
+    /// </summary>
     private void PlayMedia(string path)
     {
-        if (_mediaPlayer == null || _libVlc == null)
-            return;
-
-        _syncingPositionFromPlayer = true;
-        try
-        {
-            _mediaPlayer.Stop();
-            HasPreviewMedia = true;
-            PositionSeconds = 0;
-            DurationSeconds = 0;
-            var media = new Media(_libVlc, path);
-            _mediaPlayer.Volume = Volume;
-            _mediaPlayer.Mute = IsMuted;
-            _mediaPlayer.Play(media);
-        }
-        finally
-        {
-            _syncingPositionFromPlayer = false;
-        }
-    }
-
-    private static string FormatPlaybackTime(double seconds)
-    {
-        if (seconds <= 0)
-            return "00:00";
-
-        var time = TimeSpan.FromSeconds(seconds);
-        return time.TotalHours >= 1
-            ? time.ToString(@"hh\:mm\:ss")
-            : time.ToString(@"mm\:ss");
-    }
-}
+        if (_mediaPlayer == nul

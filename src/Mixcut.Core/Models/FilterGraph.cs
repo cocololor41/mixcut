@@ -3,6 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace Mixcut.Core.Models;
 
+/// <summary>
+/// 视频滤镜链，通过 FilterNode 列表组合多个 FFmpeg 滤镜。
+/// BuildFilterString 输出可嵌入 filter_complex 的逗号分隔字符串。
+/// </summary>
 public class VideoFilterChain
 {
     [JsonPropertyName("filters")]
@@ -11,6 +15,7 @@ public class VideoFilterChain
     public string BuildFilterString() => FilterChainHelper.Build(Filters);
 }
 
+/// <summary>音频滤镜链，结构同视频滤镜链</summary>
 public class AudioFilterChain
 {
     [JsonPropertyName("filters")]
@@ -34,6 +39,10 @@ internal static class FilterChainHelper
     }
 }
 
+/// <summary>
+/// 复合滤镜图，同时持有视频链和音频链。
+/// 变速等复杂策略需要同时修改音视频，必须通过此结构保证同步。
+/// </summary>
 public class ComplexFilterGraph
 {
     [JsonPropertyName("video_chain")]
@@ -51,15 +60,4 @@ public class FilterNode
     [JsonPropertyName("args")]
     public Dictionary<string, string> Args { get; set; } = new();
 
-    /// <summary>位置参数（无键），按顺序排在命名参数之前。用于 atempo=X、setpts=PTS/X 等标准写法。</summary>
-    [JsonPropertyName("positional_args")]
-    public List<string> PositionalArgs { get; set; } = new();
-
-    public string ToFilterArg()
-    {
-        var parts = new List<string>(PositionalArgs);
-        parts.AddRange(Args.Select(kv => $"{kv.Key}={kv.Value}"));
-        var argStr = string.Join(":", parts);
-        return string.IsNullOrEmpty(argStr) ? Name : $"{Name}={argStr}";
-    }
-}
+    /// <summary>位置参数（无键），按顺序排在命名参数之前。用于 atempo=X、s

@@ -4,8 +4,9 @@ using Mixcut.Core.Models;
 namespace Mixcut.FFmpeg;
 
 /// <summary>
-/// 将压缩配置转换为 FFmpeg 编码参数。
-/// 分辨率和画面适配由 VideoRenderer 的主滤镜链处理，这里只负责编码相关参数。
+/// 压缩命令构建器 — 将 VideoCompressionOptions 映射为 FFmpeg 编码参数。
+/// 码率策略：优先目标大小约束 → 固定码率 → CRF 质量控制。
+/// 注意：分辨率和画面适配由 VideoRenderer 的滤镜链处理，这里仅负责编码层。
 /// </summary>
 public class CompressionCommandBuilder
 {
@@ -113,9 +114,4 @@ public class CompressionCommandBuilder
 
     private void ApplyAudioBitrate(List<string> args, VideoCompressionOptions opts)
     {
-        args.Add("-c:a");
-        args.Add("aac");
-        args.Add("-b:a");
-        args.Add($"{opts.AudioBitrateKbps}k");
-    }
-}
+        arg

@@ -8,15 +8,24 @@ namespace Mixcut.App;
 
 public partial class MainWindow : Window
 {
+    private readonly MainViewModel _viewModel;
+
     public MainWindow()
     {
         InitializeComponent();
         SetWindowIcon();
-        var vm = new MainViewModel();
-        DataContext = vm;
+        _viewModel = new MainViewModel();
+        DataContext = _viewModel;
 
         StateChanged += (_, _) => UpdateWindowControlGlyph();
         UpdateWindowControlGlyph();
+
+        Closing += OnMainWindowClosing;
+    }
+
+    private void OnMainWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        _viewModel.Dispose();
     }
 
     private void SetWindowIcon()
@@ -61,13 +70,4 @@ public partial class MainWindow : Window
 
     private void ToggleWindowState()
     {
-        WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
-    }
-
-    private void UpdateWindowControlGlyph()
-    {
-        TitleBarMaximizeGlyph.Text = WindowState == WindowState.Maximized ? "" : "";
-    }
-}
+        WindowState = WindowState == WindowStat

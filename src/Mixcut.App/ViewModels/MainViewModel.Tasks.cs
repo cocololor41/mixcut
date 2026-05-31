@@ -704,11 +704,20 @@ public partial class MainViewModel
     }
 
     /// <summary>生成低清预览 — 选中任务的 ultrafast 480p 预览</summary>
+    /// <remarks>
+    /// 不只找 Pending，也找 Cancelled/Failed 等仍有 MixPlan 的任务，
+    /// 避免取消全部后无法预览。
+    /// </remarks>
     [RelayCommand]
     private async Task GeneratePreview()
     {
-        var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending);
+        // 优先 Pending，兜底任意有 MixPlan 的任务
+        var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending && t.MixPlan != null)
+                ?? Tasks.FirstOrDefault(t => t.MixPlan != null);
         if (task?.MixPlan == null) return;
+
+        // 保存原始状态，预览生成后恢复（避免把 Cancelled/Failed 复活为 Pending）
+        var originalStatus = task.Status;
 
         var previewPath = Path.Combine(
             Path.GetDirectoryName(task.OutputPath) ?? "output",
@@ -750,13 +759,15 @@ public partial class MainViewModel
             advancedOptions: previewAdvancedOptions);
 
         task.PreviewPath = result.Success ? previewPath : null;
-        task.Status = result.Success ? Core.Enums.TaskStatus.Pending : Core.Enums.TaskStatus.Failed;
+        // 预览后恢复原有状态，不把 Cancelled/Failed 复活为 Pending
+        task.Status = result.Success ? originalStatus : Core.Enums.TaskStatus.Failed;
         task.ProgressPercent = result.Success ? 0 : task.ProgressPercent;
         RefreshTaskDashboard();
 
-        // 预览生成后自动播放
+        // 预览生成后自动播放 — 必须显式开启视频画面，否则有声音无画面
         if (result.Success)
         {
+            ShowVideoSurface = true;
             PlayMedia(previewPath);
             PreviewTitle = $"预览 — {plan.OutputFileName}";
         }
@@ -769,23 +780,4 @@ public partial class MainViewModel
         _renderCts?.Cancel();
     }
 
-    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为取消</summary>
-    [RelayCommand]
-    private void CancelAll()
-    {
-        _renderCts?.Cancel();
-        foreach (var t in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
-            t.Status = Core.Enums.TaskStatus.Cancelled;
-        RefreshTaskDashboard();
-    }
-}
-
-public sealed class TimelineSegmentItem
-{
-    public int Index { get; set; }
-    public string Title { get; set; } = string.Empty;
-    public string DurationText { get; set; } = string.Empty;
-    public string RangeText { get; set; } = string.Empty;
-    public double Width { get; set; }
-    public string FillHex { get; set; } = "#3B82F6";
-}
+    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为�

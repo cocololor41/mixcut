@@ -6,13 +6,11 @@ namespace Mixcut.App;
 
 public class BoolToVisibilityConverter : IValueConverter
 {
+    /// <summary>
+    /// true → Visible, false → Collapsed。
+    /// ConverterParameter="Invert" 时反转：true → Collapsed, false → Visible。
+    /// </summary>
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return value is true ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        return value is Visibility.Visible;
-    }
-}
+        var boolValue = value is true;
+        var invert = paramet

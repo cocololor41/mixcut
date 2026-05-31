@@ -2,7 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Mixcut.Core.Models;
 
-/// <summary>源视频信息</summary>
+/// <summary>
+/// 源视频的轻量信息，供片断构建和计划生成使用。
+/// 不包含像素级分析数据（分析结果见 VideoAnalysisResult）。
+/// </summary>
 public class SourceVideoInfo
 {
     [JsonPropertyName("file_path")]
@@ -24,9 +27,4 @@ public class SourceVideoInfo
     public double FrameRate { get; set; }
 
     [JsonPropertyName("has_audio")]
-    public bool HasAudio { get; set; }
-
-    /// <summary>已被选用的次数</summary>
-    [JsonPropertyName("used_count")]
-    public int UsedCount { get; set; }
-}
+    public bool HasAudio { 

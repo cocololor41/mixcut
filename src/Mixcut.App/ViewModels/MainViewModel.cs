@@ -22,7 +22,7 @@ using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.App.ViewModels;
 
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, IDisposable
 {
     // ==================== FFmpeg 服务 ====================
 
@@ -56,6 +56,12 @@ public partial class MainViewModel : ObservableObject
     private readonly LibVLC? _libVlc;
     private readonly MediaPlayer? _mediaPlayer;
     private bool _syncingPositionFromPlayer;
+    /// <summary>用户正在拖拽进度条，此时禁止 VLC TimeChanged 回写 PositionSeconds</summary>
+    private bool _isUserSeeking;
+    /// <summary>当前正在播放的文件路径（EndReached 后仍在，用于重新播放）</summary>
+    private string? _currentMediaPath;
+    /// <summary>是否已播放到结尾，PlayPause 据此决定重新加载还是恢复播放</summary>
+    private bool _hasReachedEnd;
 
     [ObservableProperty]
     private bool _isPlaying;
@@ -86,6 +92,46 @@ public partial class MainViewModel : ObservableObject
 
     /// <summary>MediaPlayer 由 MainWindow 绑定到 VideoView</summary>
     public MediaPlayer? MediaPlayer => _mediaPlayer;
+
+    private bool _disposed;
+
+    /// <summary>
+    /// 释放所有原生资源。_disposed 标志最先立起，使 VLC 事件回调立即短路，
+    /// 避免在资源释放过程中回调再次尝试访问已半销毁的对象。
+    /// 释放顺序：断开 VideoView → Stop+Dispose MediaPlayer → Dispose LibVLC → Dispose DB。
+    /// 每一步独立 try/catch，确保一个失败不阻塞其余。
+    /// </summary>
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _renderCts?.Cancel();
+        try { _renderCts?.Dispose(); } catch { }
+        _renderCts = null;
+
+        // 1) 断开 VideoView ↔ MediaPlayer，停止 WPF 渲染线程访问
+        try
+        {
+            if (VideoView != null)
+                VideoView.MediaPlayer = null;
+        }
+        catch { }
+
+        // 2) MediaPlayer
+        if (_mediaPlayer != null)
+        {
+            try { _mediaPlayer.Stop(); } catch { }
+            try { _mediaPlayer.Dispose(); } catch { }
+        }
+
+        // 3) LibVLC 根实例（最后释放）
+        try { _libVlc?.Dispose(); } catch { }
+
+        try { _presetDb?.Dispose(); } catch { }
+
+        Log("MainViewModel 已释放所有资源");
+    }
 
     public string PositionDisplay => FormatPlaybackTime(PositionSeconds);
 
@@ -812,64 +858,4 @@ public partial class MainViewModel : ObservableObject
 
         // 默认选中"通用混剪"+"自然清晰"
         ContentTemplateIndex = 0;
-        StylePresetIndex = 0;
-        SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
-
-        Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
-
-        try
-        {
-            LibVLCSharp.Shared.Core.Initialize();
-            _libVlc = new LibVLC();
-            _mediaPlayer = new MediaPlayer(_libVlc);
-            _mediaPlayer.EnableHardwareDecoding = true;
-            _mediaPlayer.Volume = Volume;
-            Log("LibVLC 初始化成功");
-        }
-        catch (Exception ex)
-        {
-            Log($"LibVLC 初始化失败: {ex.Message}");
-        }
-
-        if (_mediaPlayer == null)
-            return;
-
-        _mediaPlayer.Playing += (_, _) =>
-        {
-            PostToUi(() => IsPlaying = true);
-        };
-        _mediaPlayer.Paused += (_, _) =>
-        {
-            PostToUi(() => IsPlaying = false);
-        };
-        _mediaPlayer.Stopped += (_, _) =>
-        {
-            PostToUi(() =>
-            {
-                IsPlaying = false;
-                PositionSeconds = 0;
-            });
-        };
-        _mediaPlayer.EndReached += (_, _) =>
-        {
-            PostToUi(() =>
-            {
-                IsPlaying = false;
-                PositionSeconds = 0;
-            });
-        };
-        _mediaPlayer.TimeChanged += (_, e) =>
-        {
-            PostToUi(() =>
-            {
-                _syncingPositionFromPlayer = true;
-                PositionSeconds = e.Time / 1000.0;
-                if (_mediaPlayer.Length > 0)
-                    DurationSeconds = _mediaPlayer.Length / 1000.0;
-                _syncingPositionFromPlayer = false;
-            });
-        };
-    }
-
-
-}
+        StylePresetInd

@@ -6,6 +6,10 @@ using Mixcut.Core.Models;
 
 namespace Mixcut.FFmpeg;
 
+/// <summary>
+/// ffprobe 客户端，解析视频元数据（时长、分辨率、编码等）。
+/// 输出为 JSON 格式，内部做两层容错：直接解析失败时尝试修复非法转义字符。
+/// </summary>
 public class FfprobeClient
 {
     private readonly FfmpegEnvironment _env;
@@ -217,11 +221,4 @@ public class FfprobeClient
             var log = Path.Combine(dir, $"probe_error_{Path.GetFileNameWithoutExtension(filePath)}.txt");
             File.WriteAllText(
                 log,
-                $"Error: {ex.Message}\nLine: {ex.LineNumber}\nByte: {ex.BytePositionInLine}\n\nRaw:\n{raw[..Math.Min(raw.Length, 5000)]}");
-        }
-        catch
-        {
-            // Ignore logging failures so probe errors do not cascade into UI failures.
-        }
-    }
-}
+                $"Error: {ex.Message}\nLine: {ex.LineNumber

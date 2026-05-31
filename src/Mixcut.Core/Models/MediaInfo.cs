@@ -2,6 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Mixcut.Core.Models;
 
+/// <summary>
+/// 媒体信息 — ffprobe 解析后的素材元数据。
+/// 导入时先创建空壳，异步解析后回填 Duration/Width/Height 等字段。
+/// </summary>
 public class MediaInfo
 {
     [JsonPropertyName("id")]
@@ -35,11 +39,4 @@ public class MediaInfo
     public long Bitrate { get; set; }
 
     [JsonPropertyName("has_audio")]
-    public bool HasAudio { get; set; }
-
-    [JsonPropertyName("file_size")]
-    public long FileSize { get; set; }
-
-    [JsonIgnore]
-    public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;
-}
+    public bool HasAudio { get; set; 

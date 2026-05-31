@@ -7,7 +7,7 @@
              mc:Ignorable="d"
              d:DesignHeight="600" d:DesignWidth="500">
     <Border Style="{StaticResource PanelBorder}">
-        <Grid>
+        <Grid x:Name="RootGrid">
             <Grid.RowDefinitions>
                 <RowDefinition Height="36" />
                 <RowDefinition Height="*" MinHeight="280" />
@@ -18,15 +18,26 @@
             <!-- ===== 行 1: 标题栏 ===== -->
             <Grid Margin="10,6,10,0">
                 <TextBlock Text="预览区" Style="{StaticResource SectionTitle}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding PreviewHintText}" Foreground="{StaticResource TextMuted}"
-                           FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                <!-- 显示模式切换按钮 -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="BtnFill"    Content="铺满"
+                            Style="{StaticResource GhostButton}" FontSize="10" Padding="6,2" Margin="0,0,2,0"
+                            Click="BtnFill_Click" ToolTip="视频铺满整个预览区" />
+                    <Button x:Name="BtnFit"     Content="自适应"
+                            Style="{StaticResource GhostButton}" FontSize="10" Padding="6,2" Margin="0,0,2,0"
+                            Click="BtnFit_Click" ToolTip="保持比例自适应显示" />
+                    <Button x:Name="BtnOriginal" Content="原比例"
+                            Style="{StaticResource GhostButton}" FontSize="10" Padding="6,2"
+                            Click="BtnOriginal_Click" ToolTip="按视频原始比例显示，压缩预览区" />
+                </StackPanel>
             </Grid>
 
             <!-- ===== 行 2: 视频画面 ===== -->
             <Border Grid.Row="1" Background="#000000" CornerRadius="4" Margin="8,2,8,0">
                 <Grid Background="#000000">
                     <Rectangle Fill="Black" />
-                    <vlc:VideoView x:Name="PlayerView" Background="Black" />
+                    <!-- 点击事件由 Win32 消息钩子在 code-behind 中处理（HwndHost 限制） -->
+                    <vlc:VideoView x:Name="PlayerView" Background="Black" Cursor="Hand" />
                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center"
                                 x:Name="PreviewEmptyGuide">
                         <Border Width="56" Height="56" Background="#111827"
@@ -46,26 +57,47 @@
             <Border Grid.Row="2" Background="{StaticResource CardBrush}" Padding="10,4" Margin="8,2,8,0">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
-                    <!-- 进度条 -->
-                    <Slider Minimum="0" Maximum="{Binding DurationSeconds}"
-                            Value="{Binding PositionSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                            IsMoveToPointEnabled="True" Height="8" Margin="0,0,0,2" />
+                    <!-- 进度条行：左时间 / 进度条 / 右时间 -->
+                    <Grid Grid.Row="0" Margin="0,0,0,2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="40" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="40" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
+                                   FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
+
+                        <!--
+                             进度条。点击轨道跳转由 PreviewMouseLeftButtonDown 处理，
+                             拖拽由 Thumb 事件处理。不用 UpdateSourceTrigger=PropertyChanged，
+                             避免 VLC TimeChanged 更新 Slider 后触发反向写回形成反馈环。
+                        -->
+                        <Slider x:Name="ProgressSlider" Grid.Column="1"
+                                Style="{StaticResource VideoProgressSlider}"
+                                Minimum="0" Maximum="{Binding DurationSeconds}"
+                                Value="{Binding PositionSeconds, Mode=TwoWay}"
+                                VerticalAlignment="Center" Margin="4,0"
+                                PreviewMouseLeftButtonDown="ProgressSlider_PreviewMouseLeftButtonDown"
+                                Thumb.DragStarted="ProgressThumb_DragStarted"
+                                Thumb.DragCompleted="ProgressThumb_DragCompleted" />
+
+                        <TextBlock Grid.Column="2" Text="{Binding DurationDisplay}"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    </Grid>
 
                     <!-- 控制按钮行 -->
                     <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="11" VerticalAlignment="Center" Width="42" TextAlignment="Center" />
                         <Button Content="{Binding PlayPauseButtonText}" Style="{StaticResource PrimaryButton}"
-                                Padding="10,3" Margin="6,0" FontSize="11"
+                                Padding="10,3" Margin="0,0,6,0" FontSize="11"
                                 Command="{Binding PlayPauseCommand}" />
-                        <TextBlock Text="{Binding DurationDisplay}" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="11" VerticalAlignment="Center" Width="42" TextAlignment="Center" />
                         <TextBlock Text="音量" Foreground="{StaticResource TextMuted}" FontSize="10"
-                                   VerticalAlignment="Center" Margin="12,0,4,0" />
+                                   VerticalAlignment="Center" Margin="6,0,4,0" />
                         <Slider Width="72" Minimum="0" Maximum="100"
                                 Value="{Binding Volume}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding PreviewVolumeText}" Foreground="{StaticResource TextSecondary}"
@@ -125,37 +157,4 @@
                                             <StackPanel Orientation="Horizontal" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Border Width="{Binding Width}" MinWidth="40"
-                                                    Background="{Binding FillHex}"
-                                                    CornerRadius="3" Padding="5,4" Margin="0,0,3,0">
-                                                <StackPanel>
-                                                    <TextBlock Text="{Binding Index, StringFormat=片段{0}}"
-                                                               Foreground="White" FontSize="9" FontWeight="SemiBold" />
-                                                    <TextBlock Text="{Binding DurationText}" Foreground="White"
-                                                               FontSize="10" FontWeight="Bold" Margin="0,1,0,0" />
-                                                    <TextBlock Text="{Binding Title}" Foreground="#DBEAFE"
-                                                               FontSize="8" Margin="0,1,0,0"
-                                                               TextTrimming="CharacterEllipsis" MaxWidth="80" />
-                                                </StackPanel>
-                                            </Border>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </Grid>
-                    </Border>
-
-                    <!-- 音频轨 -->
-                    <Border Grid.Row="2" Background="{StaticResource PanelBrush}"
-                            CornerRadius="3" Padding="4,2">
-                        <TextBlock Text="{Binding TaskTimelineAudioSummary}"
-                                   Foreground="{StaticResource TextMuted}" FontSize="10"
-                                   VerticalAlignment="Center" />
-                    </Border>
-                </Grid>
-            </Border>
-        </Grid>
-    </Border>
-</UserControl>
+                

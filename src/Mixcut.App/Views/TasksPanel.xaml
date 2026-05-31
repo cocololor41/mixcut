@@ -200,10 +200,19 @@
                                       RowBackground="Transparent" AlternatingRowBackground="#0F172A"
                                       Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="文件" Width="*"
-                                                        Binding="{Binding OutputPath, Converter={StaticResource FileNameConverter}}" />
-                                    <DataGridTextColumn Header="状态" Width="52" Binding="{Binding Status}" />
-                                    <DataGridTextColumn Header="进度" Width="42"
+                                    <DataGridTemplateColumn Header="文件" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding OutputPath, Converter={StaticResource FileNameConverter}}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding OutputPath}"
+                                                           VerticalAlignment="Center" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="状态" Width="48"
+                                                        Binding="{Binding Status}" />
+                                    <DataGridTextColumn Header="进度" Width="40"
                                                         Binding="{Binding ProgressPercent, StringFormat={}{0:F0}%}" />
                                 </DataGrid.Columns>
                             </DataGrid>
@@ -220,10 +229,19 @@
                                       BorderThickness="0" Background="Transparent"
                                       Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
-                                    <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
-                                    <DataGridTextColumn Header="大小" Width="60"
+                                    <DataGridTemplateColumn Header="文件名" Width="*">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding FileName}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding FileName}"
+                                                           VerticalAlignment="Center" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="大小" Width="52"
                                                         Binding="{Binding FileSize, Converter={StaticResource FileSizeConverter}}" />
-                                    <DataGridTextColumn Header="状态" Width="42" Binding="{Binding Status}" />
+                                    <DataGridTextColumn Header="状态" Width="40" Binding="{Binding Status}" />
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -234,27 +252,4 @@
                         </Grid>
 
                         <!-- 错误 -->
-                        <Grid Visibility="{Binding IsErrorsTabVisible}">
-                            <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}" />
-                        </Grid>
-
-                        <!-- FFmpeg -->
-                        <Grid Visibility="{Binding IsFfmpegTabVisible}">
-                            <TextBlock Text="暂无 FFmpeg 日志" Style="{StaticResource EmptyGuideStyle}" />
-                        </Grid>
-
-                        <!-- 诊断 -->
-                        <StackPanel Visibility="{Binding IsDiagnosticsTabVisible}"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,20,0,0">
-                            <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
-                                       FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
-                                       Margin="0,0,0,12" />
-                            <Button Content="导出诊断包" Width="120" Margin="0,0,0,8" />
-                            <Button Content="打开日志目录" Style="{StaticResource ButtonSecondary}" Width="120" />
-                        </StackPanel>
-                    </Grid>
-                </Grid>
-            </Border>
-        </Grid>
-    </Border>
-</UserControl>
+                     

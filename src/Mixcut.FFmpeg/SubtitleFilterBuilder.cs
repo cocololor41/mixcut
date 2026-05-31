@@ -4,7 +4,11 @@ using Mixcut.Core.Models;
 
 namespace Mixcut.FFmpeg;
 
-/// <summary>字幕处理 filter 生成器 — 裁切/放大裁切/遮罩覆盖</summary>
+/// <summary>
+/// 字幕处理滤镜生成器，支持四种模式：
+/// None=不处理, CropBottom=底部裁切, ZoomCrop=放大后裁切, MaskOverlay=遮罩覆盖。
+/// 裁切比例基于原视频高度百分比，避免硬编码像素。
+/// </summary>
 public static class SubtitleFilterBuilder
 {
     /// <summary>根据配置生成视频 filter 字符串，返回 null 表示不处理</summary>
@@ -51,9 +55,4 @@ public static class SubtitleFilterBuilder
     {
         var yStart = 1.0 - ratio;
         var opacity = Math.Clamp(options.MaskOpacity, 0.1, 1.0);
-        var color = string.IsNullOrWhiteSpace(options.MaskColor) ? "black" : options.MaskColor.Trim();
-
-        return FormattableString.Invariant(
-            $"drawbox=x=0:y=ih*{yStart:0.####}:w=iw:h=ih*{ratio:0.####}:color={color}@{opacity:0.####}:t=fill");
-    }
-}
+        var color = string.IsNullOrWhiteSpace(options.MaskColor) ? "black" : options.MaskColor.Trim()

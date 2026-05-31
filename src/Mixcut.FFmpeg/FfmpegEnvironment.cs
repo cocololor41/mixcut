@@ -10,15 +10,24 @@ public enum FfmpegSource
     SystemPath
 }
 
+/// <summary>
+/// FFmpeg 运行时环境检测。按优先级查找：内置路径 → 环境变量 MIXCUT_FFMPEG_PATH → 系统 PATH。
+/// 检测失败时返回 false，调用方应提示用户安装 FFmpeg。
+/// </summary>
 public class FfmpegEnvironment
 {
     public string? FfmpegPath { get; private set; }
     public string? FfprobePath { get; private set; }
+    /// <summary>FFmpeg 来源：未找到 / 内置 / 配置路径 / 系统路径</summary>
     public FfmpegSource Source { get; private set; }
 
     private static readonly string[] FfmpegExeNames = { "ffmpeg.exe", "ffmpeg" };
     private static readonly string[] FfprobeExeNames = { "ffprobe.exe", "ffprobe" };
 
+    /// <summary>
+    /// 三级检测：内置 ffmpeg/ 目录 → 环境变量 → 系统 PATH。
+    /// 任意一级同时找到 ffmpeg + ffprobe 即成功。
+    /// </summary>
     public bool Detect()
     {
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
@@ -90,25 +99,4 @@ public class FfmpegEnvironment
         {
             foreach (var exe in FfprobeExeNames)
             {
-                var fullPath = Path.Combine(dir, exe);
-                if (File.Exists(fullPath))
-                {
-                    FfprobePath = fullPath;
-                    break;
-                }
-            }
-            if (FfprobePath != null) break;
-        }
-
-        if (FfmpegPath != null && FfprobePath != null)
-        {
-            Source = FfmpegSource.SystemPath;
-            return true;
-        }
-
-        FfmpegPath = null;
-        FfprobePath = null;
-        Source = FfmpegSource.None;
-        return false;
-    }
-}
+                var fullPath = Path.Combi
