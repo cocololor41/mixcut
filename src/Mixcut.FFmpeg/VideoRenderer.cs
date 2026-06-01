@@ -62,16 +62,16 @@ public class VideoRenderer
         AdvancedRenderOptions? advancedOptions)
     {
         var args = new List<string>();
-        var segments = plan.Segments;
-        if (segments.Count == 0)
+        if (plan.Segments.Count == 0)
             return args;
 
+        var segments = ResolveRenderSegments(plan, advancedOptions);
         var compressionOptions = compression ?? new VideoCompressionOptions { Enabled = false };
         var (targetWidth, targetHeight) = ResolveOutputSize(compressionOptions);
         var targetFrameRate = compressionOptions.FrameRate > 0 ? compressionOptions.FrameRate : 30;
         var fitMode = compressionOptions.VideoFit;
         var mode = audioSettings?.Mode ?? AudioMode.KeepOriginal;
-        var videoDuration = plan.TotalDurationSeconds;
+        var videoDuration = segments.Sum(s => s.DurationSeconds);
 
         foreach (var seg in segments)
         {
@@ -211,10 +211,10 @@ public class VideoRenderer
 
         if (!videoBaseBuilt)
             AppendVideoBaseFilter(
-                sb,
-                concatVideoInputs,
-                segments,
-                useVideoTransitions ? plan.Transitions : Array.Empty<TransitionHint>());
+            sb,
+            concatVideoInputs,
+            segments,
+            useVideoTransitions ? plan.Transitions : Array.Empty<TransitionHint>());
 
         if (bgmInputIndex >= 0 && advancedOptions != null)
         {
@@ -258,6 +258,74 @@ public class VideoRenderer
         compressionBuilder.AppendCompressionArgs(args, compressionOptions, videoDuration, !string.IsNullOrWhiteSpace(finalAudioLabel));
 
         return args;
+    }
+
+    private static IReadOnlyList<VideoSegment> ResolveRenderSegments(OutputVideoPlan plan, AdvancedRenderOptions? advancedOptions)
+    {
+        if (advancedOptions?.EnableBeatSync != true || plan.RhythmPoints.Count == 0 || plan.Segments.Count < 2)
+            return plan.Segments;
+
+        var durations = ResolveBeatSyncedDurations(plan.Segments, plan.RhythmPoints);
+        if (durations.Count != plan.Segments.Count)
+            return plan.Segments;
+
+        var changed = false;
+        var adjusted = new List<VideoSegment>(plan.Segments.Count);
+        for (var i = 0; i < plan.Segments.Count; i++)
+        {
+            var source = plan.Segments[i];
+            var duration = durations[i];
+            changed |= Math.Abs(duration - source.DurationSeconds) > 0.001;
+            adjusted.Add(CloneSegmentWithDuration(source, duration));
+        }
+
+        return changed ? adjusted : plan.Segments;
+    }
+
+    private static List<double> ResolveBeatSyncedDurations(IReadOnlyList<VideoSegment> segments, IReadOnlyList<double> rhythmPoints)
+    {
+        var durations = new List<double>(segments.Count);
+        var previousCut = 0.0;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            double duration;
+            if (i < segments.Count - 1 && i < rhythmPoints.Count)
+            {
+                var cutPoint = rhythmPoints[i];
+                duration = cutPoint - previousCut;
+            }
+            else
+            {
+                duration = segments[i].DurationSeconds;
+            }
+
+            var adjustedDuration = Math.Clamp(duration, 0.2, Math.Max(0.2, segments[i].DurationSeconds + 0.35));
+            durations.Add(adjustedDuration);
+            previousCut += adjustedDuration;
+        }
+
+        return durations;
+    }
+
+    private static VideoSegment CloneSegmentWithDuration(VideoSegment source, double duration)
+    {
+        return new VideoSegment
+        {
+            SegmentId = source.SegmentId,
+            SourceFilePath = source.SourceFilePath,
+            SourceFileName = source.SourceFileName,
+            SourceIndex = source.SourceIndex,
+            StartSeconds = source.StartSeconds,
+            DurationSeconds = duration,
+            RenderSeed = source.RenderSeed,
+            UsedCount = source.UsedCount,
+            RandomWeight = source.RandomWeight,
+            HasAudio = source.HasAudio,
+            Features = source.Features,
+            Score = source.Score,
+            IsRejected = source.IsRejected,
+            RejectReason = source.RejectReason
+        };
     }
 
     private static void AppendVideoFilter(
@@ -712,8 +780,8 @@ public class VideoRenderer
         AudioSettings? audioSettings = null,
         AdvancedRenderOptions? advancedOptions = null)
     {
-        renderPlan.Plan.Transitions = renderPlan.Transitions;
-        return BuildRenderProcess(renderPlan.Plan, outputPath, compression, audioSettings, renderPlan.Options, advancedOptions);
+        var plan = BuildTemporaryRenderPlan(renderPlan);
+        return BuildRenderProcess(plan, outputPath, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 
     public Task<RenderResult> RenderAsync(
@@ -725,8 +793,27 @@ public class VideoRenderer
         AudioSettings? audioSettings = null,
         AdvancedRenderOptions? advancedOptions = null)
     {
-        renderPlan.Plan.Transitions = renderPlan.Transitions;
-        return RenderAsync(renderPlan.Plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options, advancedOptions);
+        var plan = BuildTemporaryRenderPlan(renderPlan);
+        return RenderAsync(plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options, advancedOptions);
+    }
+
+    private static OutputVideoPlan BuildTemporaryRenderPlan(RenderPlan renderPlan)
+    {
+        return new OutputVideoPlan
+        {
+            OutputIndex = renderPlan.Plan.OutputIndex,
+            OutputFileName = renderPlan.Plan.OutputFileName,
+            Segments = renderPlan.Plan.Segments.ToList(),
+            TotalDurationSeconds = renderPlan.Plan.TotalDurationSeconds,
+            AudioFilePath = renderPlan.Plan.AudioFilePath,
+            Transitions = renderPlan.Transitions.Count > 0
+                ? renderPlan.Transitions.ToList()
+                : renderPlan.Plan.Transitions.ToList(),
+            RhythmPoints = renderPlan.RhythmPoints.Count > 0
+                ? renderPlan.RhythmPoints.ToList()
+                : renderPlan.Plan.RhythmPoints.ToList(),
+            CompressionOptions = renderPlan.Plan.CompressionOptions
+        };
     }
 
     public async Task<RenderResult> RenderAsync(

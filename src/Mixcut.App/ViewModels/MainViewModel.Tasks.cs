@@ -8,7 +8,9 @@ using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Scoring;
+using Mixcut.Core.Services.Rhythm;
 using Mixcut.FFmpeg;
+using Mixcut.FFmpeg.Analysis;
 
 namespace Mixcut.App.ViewModels;
 
@@ -461,7 +463,8 @@ public partial class MainViewModel
                                 SegmentIndex = t.SegmentIndex,
                                 TransitionType = t.TransitionType,
                                 DurationSeconds = t.DurationSeconds
-                            }).ToList()
+                            }).ToList(),
+                            RhythmPoints = plan.RhythmPoints.ToList()
                         },
                         AudioSettings = BuildAudioSettings(),
                         OutputPath = Path.GetFullPath(Path.Combine(
@@ -663,12 +666,15 @@ public partial class MainViewModel
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
             };
             if (task.MixPlan != null)
+            {
                 plan.Transitions = task.MixPlan.Transitions.Select(t => new TransitionHint
                 {
                     SegmentIndex = t.SegmentIndex,
                     TransitionType = t.TransitionType,
                     DurationSeconds = t.DurationSeconds
                 }).ToList();
+                plan.RhythmPoints = task.MixPlan.RhythmPoints.ToList();
+            }
 
             if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
             {
@@ -695,6 +701,10 @@ public partial class MainViewModel
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
+                await ApplyBeatSyncAsync(plan, advancedOptions, ct);
+                if (task.MixPlan != null && plan.RhythmPoints.Count > 0)
+                    task.MixPlan.RhythmPoints = plan.RhythmPoints.ToList();
+
                 var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
                 var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
                     compression: compressionSettings,
@@ -799,6 +809,45 @@ public partial class MainViewModel
             MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 
+    private async Task ApplyBeatSyncAsync(OutputVideoPlan plan, AdvancedRenderOptions advancedOptions, CancellationToken ct)
+    {
+        if (!advancedOptions.EnableBeatSync ||
+            !advancedOptions.EnableBgmMix ||
+            string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath) ||
+            !File.Exists(advancedOptions.BgmAudioPath) ||
+            plan.Segments.Count < 2)
+            return;
+
+        if (plan.RhythmPoints.Count == 0)
+        {
+            var beats = await BeatDetector.DetectBeatsAsync(advancedOptions.BgmAudioPath, ct);
+            if (beats.Count == 0)
+            {
+                Log("BGM 卡点检测未返回有效 beat，自动使用原始切点。");
+                return;
+            }
+
+            plan.RhythmPoints = new AudioBeatPlanner().BuildAlignedRhythmPoints(beats, plan.Segments);
+        }
+
+        if (plan.RhythmPoints.Count == 0)
+            return;
+
+        plan.TotalDurationSeconds = EstimateBeatSyncedTotalDuration(plan.Segments, plan.RhythmPoints);
+        Log($"BGM 卡点启用：生成 {plan.RhythmPoints.Count} 个节奏切点，预计时长 {plan.TotalDurationSeconds:F2}s。");
+    }
+
+    private static double EstimateBeatSyncedTotalDuration(IReadOnlyList<VideoSegment> segments, IReadOnlyList<double> rhythmPoints)
+    {
+        if (segments.Count == 0)
+            return 0;
+        if (segments.Count == 1 || rhythmPoints.Count == 0)
+            return segments.Sum(s => s.DurationSeconds);
+
+        var lastCut = rhythmPoints.Take(segments.Count - 1).DefaultIfEmpty(0).Max();
+        return Math.Max(0.2, lastCut) + Math.Max(0.2, segments[^1].DurationSeconds);
+    }
+
     [RelayCommand]
     private async Task GeneratePreview()
     {
@@ -824,12 +873,20 @@ public partial class MainViewModel
                 DurationSeconds = s.Duration,
                 RenderSeed = s.RenderSeed
             }).ToList(),
-            TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration)
+            TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration),
+            Transitions = task.MixPlan.Transitions.Select(t => new TransitionHint
+            {
+                SegmentIndex = t.SegmentIndex,
+                TransitionType = t.TransitionType,
+                DurationSeconds = t.DurationSeconds
+            }).ToList(),
+            RhythmPoints = task.MixPlan.RhythmPoints.ToList()
         };
 
         var previewAdvancedOptions = BuildAdvancedRenderOptions();
         if (!EnsureAdvancedRenderOptionsReady(plan.Segments, previewAdvancedOptions))
             return;
+        await ApplyBeatSyncAsync(plan, previewAdvancedOptions, CancellationToken.None);
 
         // 低清预览压缩参数
         var previewComp = new VideoCompressionOptions

@@ -26,6 +26,9 @@ public class OutputVideoPlan
     [JsonPropertyName("transitions")]
     public List<TransitionHint> Transitions { get; set; } = new();
 
+    [JsonPropertyName("rhythm_points")]
+    public List<double> RhythmPoints { get; set; } = new();
+
     [JsonIgnore]
     public VideoCompressionOptions? CompressionOptions { get; set; }
 }

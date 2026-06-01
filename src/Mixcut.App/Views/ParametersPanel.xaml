@@ -687,6 +687,7 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -709,6 +710,11 @@
                                         <Slider Grid.Column="1" Minimum="0" Maximum="200" Value="{Binding BgmVolume}" Margin="8,0,8,0" VerticalAlignment="Center" IsEnabled="{Binding EnableBgmMix}" />
                                         <TextBlock Grid.Column="2" Text="{Binding BgmVolume, StringFormat={}{0:F0}%}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
+                                    <CheckBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                              Content="卡点混剪"
+                                              IsChecked="{Binding EnableBeatSync}"
+                                              IsEnabled="{Binding EnableBgmMix}"
+                                              Margin="0,6,0,0" />
                                 </Grid>
 
                                 <Grid Margin="0,8,0,0">

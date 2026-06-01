@@ -20,6 +20,9 @@ public class AdvancedRenderOptions
     [JsonPropertyName("bgm_volume_percent")]
     public double BgmVolumePercent { get; set; } = 35;
 
+    [JsonPropertyName("enable_beat_sync")]
+    public bool EnableBeatSync { get; set; }
+
     [JsonPropertyName("transition_probability")]
     public double TransitionProbability { get; set; } = 0.35;
 

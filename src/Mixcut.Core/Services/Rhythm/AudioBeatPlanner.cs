@@ -1,3 +1,5 @@
+using Mixcut.Core.Models;
+
 namespace Mixcut.Core.Services.Rhythm;
 
 /// <summary>
@@ -44,6 +46,38 @@ public class AudioBeatPlanner
         if (beatPoints.Count == 0) return targetTime;
         var nearest = beatPoints.MinBy(p => Math.Abs(p - targetTime));
         return Math.Abs(nearest - targetTime) <= maxOffset ? nearest : targetTime;
+    }
+
+    /// <summary>
+    /// 将计划切点吸附到最近的 BGM beat。返回的是输出时间轴上的切换时刻，不直接改写原始片段。
+    /// </summary>
+    public List<double> BuildAlignedRhythmPoints(
+        IReadOnlyList<double> beatPoints,
+        IReadOnlyList<VideoSegment> segments,
+        double maxOffset = 0.35)
+    {
+        if (beatPoints.Count == 0 || segments.Count < 2)
+            return new List<double>();
+
+        var orderedBeats = beatPoints
+            .Where(p => p > 0)
+            .OrderBy(p => p)
+            .ToList();
+        if (orderedBeats.Count == 0)
+            return new List<double>();
+
+        var points = new List<double>();
+        var elapsed = 0.0;
+        for (var i = 0; i < segments.Count - 1; i++)
+        {
+            elapsed += Math.Max(0.2, segments[i].DurationSeconds);
+            var aligned = FindNearestBeatPoint(elapsed, orderedBeats, maxOffset);
+            if (aligned <= 0 || (points.Count > 0 && aligned <= points[^1] + 0.2))
+                aligned = elapsed;
+            points.Add(aligned);
+        }
+
+        return points;
     }
 
     /// <summary>根据风格名称返回推荐节奏间隔</summary>

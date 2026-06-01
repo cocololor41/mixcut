@@ -1,6 +1,7 @@
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Scoring;
+using Microsoft.Extensions.Logging;
 
 namespace Mixcut.Core.Services.Scoring;
 
@@ -10,10 +11,14 @@ namespace Mixcut.Core.Services.Scoring;
 public class OutputPlanner
 {
     private readonly Random _rng;
+    private readonly ILogger<OutputPlanner>? _logger;
+    private readonly Action<string>? _debugLog;
 
-    public OutputPlanner(Random? rng = null)
+    public OutputPlanner(Random? rng = null, ILogger<OutputPlanner>? logger = null, Action<string>? debugLog = null)
     {
         _rng = rng ?? new Random();
+        _logger = logger;
+        _debugLog = debugLog;
     }
 
     public List<OutputVideoPlan> GeneratePlans(
@@ -298,8 +303,10 @@ public class OutputPlanner
         return a.SourceIndex == b.SourceIndex;
     }
 
-    private static void LogDedup(string reason, int before, int after)
+    private void LogDedup(string reason, int before, int after)
     {
-        System.Diagnostics.Debug.WriteLine($"[Dedup] 过滤 {Math.Max(0, before - after)}/{before} 候选 ({reason})");
+        var filtered = Math.Max(0, before - after);
+        _logger?.LogDebug("[Dedup] 过滤 {Filtered}/{Total} 候选 ({Reason})", filtered, before, reason);
+        _debugLog?.Invoke($"[Dedup] 过滤 {filtered}/{before} 候选 ({reason})");
     }
 }

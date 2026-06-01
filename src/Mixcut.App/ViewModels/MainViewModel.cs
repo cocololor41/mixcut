@@ -420,6 +420,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _enableBgmMix;
 
     [ObservableProperty]
+    private bool _enableBeatSync;
+
+    [ObservableProperty]
     private string _bgmAudioPath = string.Empty;
 
     [ObservableProperty]
@@ -878,7 +881,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _featureBuilder = new SegmentFeatureBuilder();
         _scorer = new SegmentScorer();
         _deduplicator = new SegmentDeduplicator();
-        _outputPlanner = new OutputPlanner();
+        _outputPlanner = new OutputPlanner(debugLog: Log);
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
