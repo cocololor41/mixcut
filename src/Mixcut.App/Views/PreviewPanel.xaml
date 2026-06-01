@@ -49,51 +49,47 @@
                 </Grid>
             </Border>
 
-            <Border Grid.Row="2" Background="{StaticResource CardBrush}" Padding="10,4" Margin="8,2,8,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
+            <Border Grid.Row="2" Background="{StaticResource CardBrush}" Padding="10,3" Margin="8,2,8,0">
+                <Grid VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="*" MinWidth="120" />
+                        <ColumnDefinition Width="42" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="86" />
+                        <ColumnDefinition Width="38" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                    <Grid Grid.Row="0" Margin="0,0,0,2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="40" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="40" />
-                        </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
+                               FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
 
-                        <TextBlock Text="{Binding PositionDisplay}" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    <Slider x:Name="ProgressSlider" Grid.Column="1"
+                            Style="{StaticResource VideoProgressSlider}"
+                            Minimum="0" Maximum="{Binding DurationSeconds}"
+                            Value="{Binding PositionSeconds, Mode=TwoWay}"
+                            VerticalAlignment="Center" Margin="4,0"
+                            PreviewMouseLeftButtonDown="ProgressSlider_PreviewMouseLeftButtonDown"
+                            Thumb.DragStarted="ProgressThumb_DragStarted"
+                            Thumb.DragCompleted="ProgressThumb_DragCompleted" />
 
-                        <Slider x:Name="ProgressSlider" Grid.Column="1"
-                                Style="{StaticResource VideoProgressSlider}"
-                                Minimum="0" Maximum="{Binding DurationSeconds}"
-                                Value="{Binding PositionSeconds, Mode=TwoWay}"
-                                VerticalAlignment="Center" Margin="4,0"
-                                PreviewMouseLeftButtonDown="ProgressSlider_PreviewMouseLeftButtonDown"
-                                Thumb.DragStarted="ProgressThumb_DragStarted"
-                                Thumb.DragCompleted="ProgressThumb_DragCompleted" />
+                    <TextBlock Grid.Column="2" Text="{Binding DurationDisplay}"
+                               Foreground="{StaticResource TextSecondary}"
+                               FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
 
-                        <TextBlock Grid.Column="2" Text="{Binding DurationDisplay}"
-                                   Foreground="{StaticResource TextSecondary}"
-                                   FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                    </Grid>
-
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center">
-                        <Button Content="{Binding PlayPauseButtonText}" Style="{StaticResource PrimaryButton}"
-                                Padding="10,3" Margin="0,0,6,0" FontSize="11"
-                                Command="{Binding PlayPauseCommand}" />
-                        <TextBlock Text="音量" Foreground="{StaticResource TextMuted}" FontSize="10"
-                                   VerticalAlignment="Center" Margin="6,0,4,0" />
-                        <Slider Width="72" Minimum="0" Maximum="100"
-                                Value="{Binding Volume}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding PreviewVolumeText}" Foreground="{StaticResource TextSecondary}"
-                                   FontSize="10" VerticalAlignment="Center" Width="38" />
-                        <Button Content="{Binding MuteButtonText}" Style="{StaticResource ButtonSecondary}"
-                                Padding="6,3" FontSize="10" Margin="4,0,0,0"
-                                Command="{Binding ToggleMuteCommand}" />
-                    </StackPanel>
+                    <Button Grid.Column="3" Content="{Binding PlayPauseButtonText}" Style="{StaticResource PrimaryButton}"
+                            Padding="9,2" Margin="8,0,8,0" FontSize="10"
+                            Command="{Binding PlayPauseCommand}" />
+                    <TextBlock Grid.Column="4" Text="音量" Foreground="{StaticResource TextMuted}" FontSize="10"
+                               VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider Grid.Column="5" Minimum="0" Maximum="100"
+                            Value="{Binding Volume}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="6" Text="{Binding PreviewVolumeText}" Foreground="{StaticResource TextSecondary}"
+                               FontSize="10" VerticalAlignment="Center" HorizontalAlignment="Center" />
+                    <Button Grid.Column="7" Content="{Binding MuteButtonText}" Style="{StaticResource ButtonSecondary}"
+                            Padding="6,2" FontSize="10"
+                            Command="{Binding ToggleMuteCommand}" />
                 </Grid>
             </Border>
 
