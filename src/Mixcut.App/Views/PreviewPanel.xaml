@@ -11,8 +11,8 @@
             <Grid.RowDefinitions>
                 <RowDefinition Height="36" />
                 <RowDefinition Height="*" MinHeight="280" />
-                <RowDefinition Height="52" />
-                <RowDefinition Height="176" />
+                <RowDefinition Height="46" />
+                <RowDefinition Height="200" />
             </Grid.RowDefinitions>
 
             <Grid Margin="10,6,10,0">
@@ -103,8 +103,8 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="18" />
-                        <RowDefinition Height="68" />
-                        <RowDefinition Height="42" />
+                        <RowDefinition Height="72" />
+                        <RowDefinition Height="62" />
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,4">
@@ -112,7 +112,7 @@
                                    FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding TaskTimelineHeader}" Foreground="{StaticResource TextMuted}"
                                    FontSize="10" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis" MaxWidth="300" />
+                                   TextTrimming="CharacterEllipsis" MaxWidth="560" />
                     </Grid>
 
                     <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
@@ -171,7 +171,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Width="{Binding Width}" MinWidth="72" Height="60"
+                                            <Button Width="{Binding Width}" MinWidth="72" Height="64"
                                                     Padding="0" Margin="0,0,4,0" BorderThickness="0"
                                                     Background="Transparent" Cursor="Hand"
                                                     Command="{Binding DataContext.PreviewTimelineSegmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

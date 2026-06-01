@@ -178,7 +178,10 @@ public partial class MainViewModel
     private string BuildTimelineTickText(int index)
     {
         var duration = GetTimelineDisplayDuration();
-        return FormatPlaybackTime(duration / 5.0 * Math.Clamp(index, 0, 5));
+        var seconds = duration / 5.0 * Math.Clamp(index, 0, 5);
+        return duration < 10
+            ? $"{seconds:0.0}s"
+            : FormatPlaybackTime(seconds);
     }
 
     private double GetTimelineDisplayDuration()
