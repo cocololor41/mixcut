@@ -76,6 +76,50 @@ public class FfmpegExecutor
         task.CancellationTokenSource?.Cancel();
     }
 
+    public async Task<List<string>> ExtractKeyFramesAsync(
+        string videoPath,
+        string outputDir,
+        double intervalSeconds,
+        CancellationToken ct)
+    {
+        if (_env.FfmpegPath == null || !File.Exists(videoPath))
+            return new List<string>();
+
+        Directory.CreateDirectory(outputDir);
+        var pattern = Path.Combine(outputDir, "frame_%04d.jpg");
+        var psi = new ProcessStartInfo
+        {
+            FileName = _env.FfmpegPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true
+        };
+        foreach (var arg in BuildExtractKeyFramesArgs(videoPath, pattern, intervalSeconds))
+            psi.ArgumentList.Add(arg);
+
+        using var process = Process.Start(psi);
+        if (process == null)
+            return new List<string>();
+
+        await process.WaitForExitAsync(ct);
+        return process.ExitCode == 0
+            ? Directory.EnumerateFiles(outputDir, "frame_*.jpg").OrderBy(p => p).ToList()
+            : new List<string>();
+    }
+
+    public static IReadOnlyList<string> BuildExtractKeyFramesArgs(string videoPath, string outputPattern, double intervalSeconds)
+    {
+        var fps = intervalSeconds <= 0 ? 1.0 : 1.0 / intervalSeconds;
+        return new[]
+        {
+            "-i", videoPath,
+            "-vf", $"fps={fps:0.###}",
+            "-q:v", "2",
+            outputPattern
+        };
+    }
+
     public async Task<List<GpuEncoder>> QueryEncodersAsync()
     {
         if (_env.FfmpegPath == null)

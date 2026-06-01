@@ -592,12 +592,12 @@ public partial class MainViewModel
             var sourceDir = Path.GetDirectoryName(sourcePath);
             var targetDir = !string.IsNullOrWhiteSpace(sourceDir) ? sourceDir : outputSubtitlesDir;
             var generator = new WhisperSubtitleGenerator(modelPath);
-            var aiService = new MixcutAiService(generator, targetDir);
+            var aiService = new MixcutAiService(generator, targetDir, _ffEnv);
             await aiService.AnalyzeAsync(sourcePath, ct);
             var generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, targetDir);
             if (!File.Exists(generated) && !string.Equals(targetDir, outputSubtitlesDir, StringComparison.OrdinalIgnoreCase))
             {
-                aiService = new MixcutAiService(generator, outputSubtitlesDir);
+                aiService = new MixcutAiService(generator, outputSubtitlesDir, _ffEnv);
                 await aiService.AnalyzeAsync(sourcePath, ct);
                 generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, outputSubtitlesDir);
             }
