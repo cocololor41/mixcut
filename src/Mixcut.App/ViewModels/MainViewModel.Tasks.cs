@@ -7,6 +7,7 @@ using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Scoring;
+using Mixcut.FFmpeg;
 
 namespace Mixcut.App.ViewModels;
 
@@ -149,7 +150,7 @@ public partial class MainViewModel
     };
 
     private static bool IsActiveTaskStatus(Core.Enums.TaskStatus status) =>
-        status is Core.Enums.TaskStatus.RenderingVideo or Core.Enums.TaskStatus.GeneratingPreview;
+        status is Core.Enums.TaskStatus.RenderingVideo or Core.Enums.TaskStatus.GeneratingPreview or Core.Enums.TaskStatus.Retrying;
 
     private static double GetDisplayProgress(MixTask task) => task.Status switch
     {
@@ -618,8 +619,12 @@ public partial class MainViewModel
         var advancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
 
-        foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+        while (true)
         {
+            var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending);
+            if (task == null)
+                break;
+
             if (ct.IsCancellationRequested) break;
 
             task.Status = Core.Enums.TaskStatus.RenderingVideo;
@@ -697,6 +702,18 @@ public partial class MainViewModel
                         : result.FfmpegLog;
                     task.ErrorMessage = logTail;
                     Log($"Render FAILED: {task.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
+                    if (IsRecoverableRenderFailure(result) && task.RetryCount < 3)
+                    {
+                        task.RetryCount++;
+                        task.Status = Core.Enums.TaskStatus.Retrying;
+                        task.ProgressPercent = Math.Clamp(task.ProgressPercent, 0, 99);
+                        RefreshTaskDashboard();
+                        await Task.Delay(TimeSpan.FromSeconds(2), ct);
+                        task.Status = Core.Enums.TaskStatus.Pending;
+                        task.ProgressPercent = 0;
+                        RefreshTaskDashboard();
+                        continue;
+                    }
                 }
 
                 // 记录输出结果
@@ -728,6 +745,17 @@ public partial class MainViewModel
     /// 不只找 Pending，也找 Cancelled/Failed 等仍有 MixPlan 的任务，
     /// 避免取消全部后无法预览。
     /// </remarks>
+    private static bool IsRecoverableRenderFailure(RenderResult result)
+    {
+        if (result.ExitCode == 0)
+            return false;
+
+        var log = result.FfmpegLog ?? string.Empty;
+        return !log.Contains("No such file", StringComparison.OrdinalIgnoreCase) &&
+               !log.Contains("Permission denied", StringComparison.OrdinalIgnoreCase) &&
+               !log.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase);
+    }
+
     [RelayCommand]
     private async Task GeneratePreview()
     {
