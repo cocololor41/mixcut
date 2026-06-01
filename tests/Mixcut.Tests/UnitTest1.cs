@@ -4,9 +4,14 @@ using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Dedup;
 using Mixcut.Core.Models.Scoring;
+using Mixcut.Core.Enums;
+using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Subtitles;
 using Mixcut.Core.Services.Scoring;
+using Mixcut.FFmpeg;
+using Mixcut.FFmpeg.Analysis;
 using Mixcut.Infrastructure.Persistence;
+using System.Reflection;
 
 namespace Mixcut.Tests;
 
@@ -146,6 +151,117 @@ public class SegmentDeduplicatorTests
         var result = deduplicator.Deduplicate(segments);
         Assert.Single(result);
         Assert.Equal(10, result[0].Score);
+    }
+
+    [Fact]
+    public void IsTooSimilar_TimeOverlapSameSource_ReturnsTrue()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "a.mp4", 1, 2, 5);
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+
+        // Act
+        var result = deduplicator.IsTooSimilar(candidate, selected);
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void IsTooSimilar_DifferentSource_IgnoresTimeOverlap()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "b.mp4", 2, 0, 5);
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+
+        // Act
+        var result = deduplicator.IsTooSimilar(candidate, selected);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsTooSimilar_HashDistanceBelowThreshold_ReturnsTrue()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "b.mp4", 2, 10, 5);
+        candidate.Features = new SegmentFeatures { RepresentativeHash = 0b_1111UL };
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+        selected[0].Features = new SegmentFeatures { RepresentativeHash = 0b_1110UL };
+
+        // Act
+        var result = deduplicator.IsTooSimilar(candidate, selected, hashDistanceThreshold: 2);
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void IsTooSimilar_CandidateHashZero_OnlyChecksTimeOverlap()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "b.mp4", 2, 10, 5);
+        candidate.Features = new SegmentFeatures { RepresentativeHash = 0 };
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+        selected[0].Features = new SegmentFeatures { RepresentativeHash = 0b_1110UL };
+
+        // Act
+        var result = deduplicator.IsTooSimilar(candidate, selected, hashDistanceThreshold: 64);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsTooSimilar_SelectedHashZero_CountsSkippedHash()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "b.mp4", 2, 10, 5);
+        candidate.Features = new SegmentFeatures { RepresentativeHash = 0b_1111UL };
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+        selected[0].Features = new SegmentFeatures { RepresentativeHash = 0 };
+
+        // Act
+        var result = deduplicator.IsTooSimilar(candidate, selected, hashDistanceThreshold: 64);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsTooSimilar_HashSkippedCountPositive_DoesNotThrow()
+    {
+        // Arrange
+        var deduplicator = new SegmentDeduplicator();
+        var candidate = MakeSegment("candidate", "b.mp4", 2, 10, 5);
+        candidate.Features = new SegmentFeatures { RepresentativeHash = 0b_1111UL };
+        var selected = new[] { MakeSegment("selected", "a.mp4", 1, 0, 5) };
+        selected[0].Features = new SegmentFeatures { RepresentativeHash = 0 };
+
+        // Act
+        var exception = Record.Exception(() => deduplicator.IsTooSimilar(candidate, selected));
+
+        // Assert
+        Assert.Null(exception);
+    }
+
+    private static VideoSegment MakeSegment(string id, string path, int srcIdx, double start, double dur, double score = 5)
+    {
+        return new VideoSegment
+        {
+            SegmentId = id,
+            SourceFilePath = path,
+            SourceIndex = srcIdx,
+            StartSeconds = start,
+            DurationSeconds = dur,
+            Score = score
+        };
     }
 }
 
@@ -388,6 +504,383 @@ public class MixTaskTests
         var task = new MixTask();
         Assert.Equal(Mixcut.Core.Enums.TaskStatus.Pending, task.Status);
     }
+
+    [Fact]
+    public void MixTask_DedupScore_RaisesPropertyChanged()
+    {
+        // Arrange
+        var task = new MixTask();
+        var raised = false;
+        task.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MixTask.DedupScore))
+                raised = true;
+        };
+
+        // Act
+        task.DedupScore = 0.5;
+
+        // Assert
+        Assert.True(raised);
+    }
+
+    [Fact]
+    public void MixTask_DedupRiskLevel_UpdatesDedupRiskText()
+    {
+        // Arrange
+        var task = new MixTask { DedupScore = 0.8 };
+        var raised = false;
+        task.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(MixTask.DedupRiskText))
+                raised = true;
+        };
+
+        // Act
+        task.DedupRiskLevel = DedupRiskLevel.High;
+
+        // Assert
+        Assert.True(raised);
+        Assert.Contains("高风险", task.DedupRiskText);
+    }
+
+    [Fact]
+    public void MixTask_DedupRiskText_HighRiskShowsRedLabel()
+    {
+        // Arrange
+        var task = new MixTask { DedupScore = 0.8, DedupRiskLevel = DedupRiskLevel.High };
+
+        // Act
+        var text = task.DedupRiskText;
+
+        // Assert
+        Assert.Contains("高风险", text);
+        Assert.Contains("🔴", text);
+    }
+
+    [Fact]
+    public void MixTask_DedupRiskText_LowRiskShowsGreenLabel()
+    {
+        // Arrange
+        var task = new MixTask { DedupScore = 0.1, DedupRiskLevel = DedupRiskLevel.Low };
+
+        // Act
+        var text = task.DedupRiskText;
+
+        // Assert
+        Assert.Contains("低风险", text);
+        Assert.Contains("🟢", text);
+    }
+}
+
+// ==================== AudioBeatPlanner ====================
+
+public class AudioBeatPlannerTests
+{
+    [Fact]
+    public void EstimateBpm_ReturnsExpectedBpmForKnownIntervals()
+    {
+        // Arrange
+        var beats = new List<double> { 0, 0.5, 1.0, 1.5 };
+
+        // Act
+        var bpm = AudioBeatPlanner.EstimateBpm(beats);
+
+        // Assert
+        Assert.Equal(120, bpm, precision: 6);
+    }
+
+    [Fact]
+    public void EstimateBpm_ReturnsZeroWhenBeatCountIsLessThanTwo()
+    {
+        // Arrange
+        var beats = new List<double> { 0 };
+
+        // Act
+        var bpm = AudioBeatPlanner.EstimateBpm(beats);
+
+        // Assert
+        Assert.Equal(0, bpm);
+    }
+
+    [Fact]
+    public void EstimateBpm_FiltersIntervalsBelowPointOneSeconds()
+    {
+        // Arrange
+        var beats = new List<double> { 0, 0.05, 0.55, 1.05 };
+
+        // Act
+        var bpm = AudioBeatPlanner.EstimateBpm(beats);
+
+        // Assert
+        Assert.Equal(120, bpm, precision: 6);
+    }
+
+    [Fact]
+    public void ClassifyBeatQuality_AubioWithAtLeastTwelveBeats_ReturnsHigh()
+    {
+        // Arrange
+        var beats = Enumerable.Range(0, 12).Select(i => i * 0.5).ToList();
+
+        // Act
+        var quality = AudioBeatPlanner.ClassifyBeatQuality(beats, highPrecisionDetector: true);
+
+        // Assert
+        Assert.Equal(BeatQuality.High, quality);
+    }
+
+    [Fact]
+    public void ClassifyBeatQuality_RmsWithFiveBeats_ReturnsLow()
+    {
+        // Arrange
+        var beats = Enumerable.Range(0, 5).Select(i => i * 0.5).ToList();
+
+        // Act
+        var quality = AudioBeatPlanner.ClassifyBeatQuality(beats, highPrecisionDetector: false);
+
+        // Assert
+        Assert.Equal(BeatQuality.Low, quality);
+    }
+}
+
+// ==================== CompressionCommandBuilder ====================
+
+public class CompressionCommandBuilderEstimateTests
+{
+    [Fact]
+    public void EstimateOutputSizeMb_CrfMode_IsInReasonableRange()
+    {
+        // Arrange
+        var options = new VideoCompressionOptions { Enabled = true, Crf = 22, AudioBitrateKbps = 128, VideoCodec = VideoCodec.H264 };
+
+        // Act
+        var size = CompressionCommandBuilder.EstimateOutputSizeMb(options, 60, 1080, 1920);
+
+        // Assert
+        Assert.InRange(size, 25, 35);
+    }
+
+    [Fact]
+    public void EstimateOutputSizeMb_H265IsAboutThirtyPercentLowerThanH264()
+    {
+        // Arrange
+        var h264 = new VideoCompressionOptions { Enabled = true, Crf = 22, AudioBitrateKbps = 128, VideoCodec = VideoCodec.H264 };
+        var h265 = new VideoCompressionOptions { Enabled = true, Crf = 22, AudioBitrateKbps = 128, VideoCodec = VideoCodec.H265 };
+
+        // Act
+        var h264Size = CompressionCommandBuilder.EstimateOutputSizeMb(h264, 60, 1080, 1920);
+        var h265Size = CompressionCommandBuilder.EstimateOutputSizeMb(h265, 60, 1080, 1920);
+
+        // Assert
+        Assert.InRange(h265Size / h264Size, 0.65, 0.75);
+    }
+
+    [Fact]
+    public void EstimateOutputSizeMb_TargetSizeMode_UsesRequestedSize()
+    {
+        // Arrange
+        var options = new VideoCompressionOptions
+        {
+            Enabled = true,
+            LimitTargetSize = true,
+            TargetSizeMb = 50,
+            AudioBitrateKbps = 128
+        };
+
+        // Act
+        var size = CompressionCommandBuilder.EstimateOutputSizeMb(options, 60, 1080, 1920);
+
+        // Assert
+        Assert.Equal(50, size, precision: 6);
+    }
+
+    [Fact]
+    public void EstimateOutputSizeMb_FixedBitrateMode_UsesConfiguredBitrates()
+    {
+        // Arrange
+        var options = new VideoCompressionOptions
+        {
+            Enabled = true,
+            VideoBitrateKbps = 2000,
+            AudioBitrateKbps = 128
+        };
+
+        // Act
+        var size = CompressionCommandBuilder.EstimateOutputSizeMb(options, 10, 1080, 1920);
+
+        // Assert
+        Assert.Equal((2000 + 128) * 10 / 8192.0, size, precision: 6);
+    }
+
+    [Fact]
+    public void EstimateOutputSizeMb_ZeroDuration_ReturnsZero()
+    {
+        // Arrange
+        var options = new VideoCompressionOptions { Enabled = true, Crf = 22 };
+
+        // Act
+        var size = CompressionCommandBuilder.EstimateOutputSizeMb(options, 0, 1080, 1920);
+
+        // Assert
+        Assert.Equal(0, size);
+    }
+}
+
+// ==================== VideoSegment CloneWithDuration ====================
+
+public class VideoSegmentCloneWithDurationTests
+{
+    [Fact]
+    public void CloneWithDuration_CopiesAllFields()
+    {
+        // Arrange
+        var features = new SegmentFeatures { RepresentativeHash = 123 };
+        var source = BuildCloneSource(features);
+
+        // Act
+        var clone = source.CloneWithDuration(9);
+
+        // Assert
+        Assert.Equal(source.SegmentId, clone.SegmentId);
+        Assert.Equal(source.SourceFilePath, clone.SourceFilePath);
+        Assert.Equal(source.SourceFileName, clone.SourceFileName);
+        Assert.Equal(source.SourceIndex, clone.SourceIndex);
+        Assert.Equal(source.StartSeconds, clone.StartSeconds);
+        Assert.Equal(source.RenderSeed, clone.RenderSeed);
+        Assert.Equal(source.UsedCount, clone.UsedCount);
+        Assert.Equal(source.RandomWeight, clone.RandomWeight);
+        Assert.Equal(source.HasAudio, clone.HasAudio);
+        Assert.Equal(source.Score, clone.Score);
+        Assert.Equal(source.IsRejected, clone.IsRejected);
+        Assert.Equal(source.RejectReason, clone.RejectReason);
+    }
+
+    [Fact]
+    public void CloneWithDuration_UsesNewDuration()
+    {
+        // Arrange
+        var source = BuildCloneSource(new SegmentFeatures());
+
+        // Act
+        var clone = source.CloneWithDuration(12.5);
+
+        // Assert
+        Assert.Equal(12.5, clone.DurationSeconds);
+    }
+
+    [Fact]
+    public void CloneWithDuration_PreservesFeaturesReference()
+    {
+        // Arrange
+        var features = new SegmentFeatures { RepresentativeHash = 123 };
+        var source = BuildCloneSource(features);
+
+        // Act
+        var clone = source.CloneWithDuration(9);
+
+        // Assert
+        Assert.Same(features, clone.Features);
+    }
+
+    private static VideoSegment BuildCloneSource(SegmentFeatures features)
+    {
+        return new VideoSegment
+        {
+            SegmentId = "seg",
+            SourceFilePath = "a.mp4",
+            SourceFileName = "a.mp4",
+            SourceIndex = 2,
+            StartSeconds = 3,
+            DurationSeconds = 4,
+            RenderSeed = 42,
+            UsedCount = 3,
+            RandomWeight = 1.5,
+            HasAudio = false,
+            Features = features,
+            Score = 7,
+            IsRejected = true,
+            RejectReason = "test"
+        };
+    }
+}
+
+// ==================== Model Defaults ====================
+
+public class NewModelTests
+{
+    [Fact]
+    public void BeatDetectionResult_Empty_HasEmptyBeatsAndZeroBpm()
+    {
+        // Arrange
+        var empty = BeatDetectionResult.Empty;
+
+        // Act
+        var beatCount = empty.Beats.Count;
+
+        // Assert
+        Assert.Equal(0, beatCount);
+        Assert.Equal(0, empty.Bpm);
+        Assert.Equal(BeatQuality.None, empty.Quality);
+    }
+
+    [Fact]
+    public void BeatQuality_HighValue_IsGreaterThanMedium()
+    {
+        // Arrange
+        var high = BeatQuality.High;
+        var medium = BeatQuality.Medium;
+
+        // Act
+        var result = high > medium;
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void BeatDetectionResult_RecordEquality_WorksForSameValues()
+    {
+        // Arrange
+        var beats = new List<double> { 0, 0.5, 1.0 };
+        var left = new BeatDetectionResult(beats, 120, BeatQuality.High);
+        var right = new BeatDetectionResult(beats, 120, BeatQuality.High);
+
+        // Act
+        var result = left == right;
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void OutputVideoPlan_TransitionsAndRhythmPoints_DefaultToEmptyLists()
+    {
+        // Arrange
+        var plan = new OutputVideoPlan();
+
+        // Act
+        var transitionCount = plan.Transitions.Count;
+        var rhythmCount = plan.RhythmPoints.Count;
+
+        // Assert
+        Assert.Equal(0, transitionCount);
+        Assert.Equal(0, rhythmCount);
+    }
+
+    [Fact]
+    public void MixPlan_BpmAndBeatQuality_DefaultValuesAreCorrect()
+    {
+        // Arrange
+        var plan = new MixPlan();
+
+        // Act
+        var bpm = plan.Bpm;
+        var quality = plan.BeatQuality;
+
+        // Assert
+        Assert.Equal(0, bpm);
+        Assert.Equal(BeatQuality.None, quality);
+    }
 }
 
 // ==================== ScoringWeights ====================
@@ -487,6 +980,206 @@ public class DedupScoreServiceTests
                     DurationSeconds = duration
                 }
             }
+        };
+    }
+}
+
+// ==================== OutputPlanner Core ====================
+
+public class OutputPlannerCoreTests
+{
+    [Fact]
+    public void IsSourceAllowed_Gap2_ReturnsFalseWhenSameSourceGapIsInsufficient()
+    {
+        // Arrange
+        var candidate = MakeSegment("c", "a.mp4", 1, 10, 2);
+        var selected = new List<VideoSegment>
+        {
+            MakeSegment("s1", "a.mp4", 1, 0, 2),
+            MakeSegment("s2", "b.mp4", 2, 3, 2)
+        };
+
+        // Act
+        var result = InvokeIsSourceAllowed(candidate, selected, maxSegments: 10, gap: 2);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsSourceAllowed_ReturnsFalseWhenSourceUsageExceedsLimit()
+    {
+        // Arrange
+        var candidate = MakeSegment("c", "a.mp4", 1, 10, 2);
+        var selected = new List<VideoSegment>
+        {
+            MakeSegment("s1", "a.mp4", 1, 0, 2),
+            MakeSegment("s2", "a.mp4", 1, 3, 2)
+        };
+
+        // Act
+        var result = InvokeIsSourceAllowed(candidate, selected, maxSegments: 5, gap: 1);
+
+        // Assert
+        Assert.False(result);
+    }
+
+    [Fact]
+    public void IsSameSource_ReturnsTrueForSameFilePath()
+    {
+        // Arrange
+        var a = MakeSegment("a", "C:/media/a.mp4", 1, 0, 2);
+        var b = MakeSegment("b", "c:/MEDIA/a.mp4", 9, 5, 2);
+
+        // Act
+        var result = InvokeIsSameSource(a, b);
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void IsSameSource_EmptyPath_FallsBackToSourceIndex()
+    {
+        // Arrange
+        var a = MakeSegment("a", string.Empty, 3, 0, 2);
+        var b = MakeSegment("b", string.Empty, 3, 5, 2);
+
+        // Act
+        var result = InvokeIsSameSource(a, b);
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void AddTransitions_ProbabilityOne_AddsTransitionBetweenEverySegment()
+    {
+        // Arrange
+        var plan = new OutputVideoPlan
+        {
+            Segments = new List<VideoSegment>
+            {
+                MakeSegment("a", "a.mp4", 1, 0, 2),
+                MakeSegment("b", "b.mp4", 2, 0, 2),
+                MakeSegment("c", "c.mp4", 3, 0, 2)
+            }
+        };
+        var options = new ResolvedMixcutOptions
+        {
+            TransitionProbability = 1,
+            TransitionDurationMin = 0.25,
+            TransitionDurationMax = 0.25
+        };
+
+        // Act
+        InvokeAddTransitions(new OutputPlanner(new Random(1)), plan, options);
+
+        // Assert
+        Assert.Equal(2, plan.Transitions.Count);
+    }
+
+    [Fact]
+    public void AddTransitions_ProbabilityZero_AddsNoTransitions()
+    {
+        // Arrange
+        var plan = new OutputVideoPlan
+        {
+            Segments = new List<VideoSegment>
+            {
+                MakeSegment("a", "a.mp4", 1, 0, 2),
+                MakeSegment("b", "b.mp4", 2, 0, 2)
+            }
+        };
+        var options = new ResolvedMixcutOptions { TransitionProbability = 0 };
+
+        // Act
+        InvokeAddTransitions(new OutputPlanner(new Random(1)), plan, options);
+
+        // Assert
+        Assert.Empty(plan.Transitions);
+    }
+
+    [Fact]
+    public void AddTransitions_SingleSegment_AddsNoTransitions()
+    {
+        // Arrange
+        var plan = new OutputVideoPlan
+        {
+            Segments = new List<VideoSegment> { MakeSegment("a", "a.mp4", 1, 0, 2) }
+        };
+        var options = new ResolvedMixcutOptions { TransitionProbability = 1 };
+
+        // Act
+        InvokeAddTransitions(new OutputPlanner(new Random(1)), plan, options);
+
+        // Assert
+        Assert.Empty(plan.Transitions);
+    }
+
+    [Fact]
+    public void BuildSingleOutput_ReturnsNullWhenCandidatesAreInsufficient()
+    {
+        // Arrange
+        var planner = new OutputPlanner(new Random(1));
+        var pool = new List<VideoSegment> { MakeSegment("a", "a.mp4", 1, 0, 2) };
+
+        // Act
+        var result = InvokeBuildSingleOutput(planner, pool, minSegments: 2);
+
+        // Assert
+        Assert.Null(result);
+    }
+
+    private static bool InvokeIsSourceAllowed(VideoSegment candidate, List<VideoSegment> selected, int maxSegments, int gap)
+    {
+        var method = typeof(OutputPlanner).GetMethod("IsSourceAllowed", BindingFlags.NonPublic | BindingFlags.Static)!;
+        return (bool)method.Invoke(null, new object[] { candidate, selected, maxSegments, gap })!;
+    }
+
+    private static bool InvokeIsSameSource(VideoSegment a, VideoSegment b)
+    {
+        var method = typeof(OutputPlanner).GetMethod("IsSameSource", BindingFlags.NonPublic | BindingFlags.Static)!;
+        return (bool)method.Invoke(null, new object[] { a, b })!;
+    }
+
+    private static void InvokeAddTransitions(OutputPlanner planner, OutputVideoPlan plan, ResolvedMixcutOptions options)
+    {
+        var method = typeof(OutputPlanner).GetMethod("AddTransitions", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        method.Invoke(planner, new object?[] { plan, options });
+    }
+
+    private static OutputVideoPlan? InvokeBuildSingleOutput(OutputPlanner planner, List<VideoSegment> pool, int minSegments)
+    {
+        var method = typeof(OutputPlanner).GetMethod("BuildSingleOutput", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        return (OutputVideoPlan?)method.Invoke(planner, new object?[]
+        {
+            pool,
+            new ScoringWeights(),
+            new SegmentUsageTracker(),
+            5.0,
+            5.0,
+            minSegments,
+            4,
+            3,
+            true,
+            1,
+            SourceUsageStrategy.Balanced,
+            false,
+            null
+        });
+    }
+
+    private static VideoSegment MakeSegment(string id, string path, int srcIdx, double start, double dur, double score = 5)
+    {
+        return new VideoSegment
+        {
+            SegmentId = id,
+            SourceFilePath = path,
+            SourceIndex = srcIdx,
+            StartSeconds = start,
+            DurationSeconds = dur,
+            Score = score
         };
     }
 }
