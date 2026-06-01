@@ -5,7 +5,9 @@ using System.Windows.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
+using Mixcut.AI;
 using Mixcut.Core.Enums;
+using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models;
 using Mixcut.FFmpeg;
 using Mixcut.Infrastructure.Persistence;
@@ -546,10 +548,19 @@ public partial class MainViewModel
             $"剔除原视频字幕: {removeSubtitle}";
     }
 
-    private bool EnsureAdvancedRenderOptionsReady(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
+    private async Task<bool> EnsureAdvancedRenderOptionsReadyAsync(
+        IReadOnlyList<VideoSegment> segments,
+        AdvancedRenderOptions advancedOptions,
+        CancellationToken ct = default)
     {
         if (!advancedOptions.EnableAutoSubtitles && !advancedOptions.EnableAiGeneratedSubtitles)
             return true;
+
+        if (advancedOptions.EnableAiGeneratedSubtitles &&
+            string.IsNullOrWhiteSpace(advancedOptions.GeneratedSubtitleFilePath) &&
+            string.IsNullOrWhiteSpace(advancedOptions.SubtitleFilePath) &&
+            IsWhisperModelReady)
+            await GenerateAiSubtitlesForSegmentsAsync(segments, advancedOptions, ct);
 
         if (HasAvailableSubtitleSource(segments, advancedOptions))
             return true;
@@ -560,6 +571,45 @@ public partial class MainViewModel
             MessageBoxButton.OK,
             MessageBoxImage.Information);
         return false;
+    }
+
+    private async Task GenerateAiSubtitlesForSegmentsAsync(
+        IReadOnlyList<VideoSegment> segments,
+        AdvancedRenderOptions advancedOptions,
+        CancellationToken ct)
+    {
+        var modelPath = WhisperSubtitleGenerator.GetDefaultModelPath();
+        if (!File.Exists(modelPath))
+            return;
+
+        var outputSubtitlesDir = Path.Combine(ResolveOutputDirectory(), "subtitles");
+        var generatedPaths = new List<string>();
+        foreach (var sourcePath in segments
+                     .Select(s => s.SourceFilePath)
+                     .Where(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var sourceDir = Path.GetDirectoryName(sourcePath);
+            var targetDir = !string.IsNullOrWhiteSpace(sourceDir) ? sourceDir : outputSubtitlesDir;
+            var generator = new WhisperSubtitleGenerator(modelPath);
+            var aiService = new MixcutAiService(generator, targetDir);
+            await aiService.AnalyzeAsync(sourcePath, ct);
+            var generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, targetDir);
+            if (!File.Exists(generated) && !string.Equals(targetDir, outputSubtitlesDir, StringComparison.OrdinalIgnoreCase))
+            {
+                aiService = new MixcutAiService(generator, outputSubtitlesDir);
+                await aiService.AnalyzeAsync(sourcePath, ct);
+                generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, outputSubtitlesDir);
+            }
+            if (File.Exists(generated))
+                generatedPaths.Add(generated);
+        }
+
+        if (generatedPaths.Count == 1)
+        {
+            advancedOptions.GeneratedSubtitleFilePath = generatedPaths[0];
+            GeneratedSubtitleFilePath = generatedPaths[0];
+        }
     }
 
     private static bool HasAvailableSubtitleSource(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
@@ -582,7 +632,8 @@ public partial class MainViewModel
             if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileName))
                 continue;
 
-            if (File.Exists(Path.Combine(directory, fileName + ".srt")) ||
+            if (File.Exists(Path.Combine(directory, fileName + ".ai.srt")) ||
+                File.Exists(Path.Combine(directory, fileName + ".srt")) ||
                 File.Exists(Path.Combine(directory, fileName + ".vtt")))
                 return true;
         }

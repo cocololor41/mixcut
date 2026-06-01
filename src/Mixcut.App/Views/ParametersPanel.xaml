@@ -769,6 +769,7 @@
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -801,7 +802,19 @@
                                         <Button Content="选择" Style="{StaticResource ButtonSecondary}" Padding="8,3" Margin="0,0,4,0" Command="{Binding SelectGeneratedSubtitleFileCommand}" />
                                         <Button Content="清除" Style="{StaticResource ButtonSecondary}" Padding="8,3" Command="{Binding ClearGeneratedSubtitleFileCommand}" />
                                     </StackPanel>
-                                    <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,6,0,0">
+                                        <TextBlock Text="{Binding WhisperModelStatusText}"
+                                                   Foreground="{StaticResource TextMuted}"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"
+                                                   TextWrapping="Wrap" />
+                                        <Button Content="下载模型"
+                                                Style="{StaticResource ButtonSecondary}"
+                                                Padding="8,2"
+                                                Margin="8,0,0,0"
+                                                Command="{Binding DownloadWhisperModelCommand}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
                                               Content="OCR识别字幕裁切区"
                                               IsChecked="{Binding EnableOcrSubtitleRegionDetection}"
                                               Margin="0,6,0,0" />

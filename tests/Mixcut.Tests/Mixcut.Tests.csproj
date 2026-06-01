@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\Mixcut.AI\Mixcut.AI.csproj" />
     <ProjectReference Include="..\..\src\Mixcut.Core\Mixcut.Core.csproj" />
     <ProjectReference Include="..\..\src\Mixcut.FFmpeg\Mixcut.FFmpeg.csproj" />
     <ProjectReference Include="..\..\src\Mixcut.Infrastructure\Mixcut.Infrastructure.csproj" />

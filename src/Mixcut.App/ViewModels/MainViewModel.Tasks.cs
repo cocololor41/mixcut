@@ -708,7 +708,7 @@ public partial class MainViewModel
                 plan.BeatQuality = task.MixPlan.BeatQuality;
             }
 
-            if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
+            if (!await EnsureAdvancedRenderOptionsReadyAsync(plan.Segments, advancedOptions, ct))
             {
                 task.Status = Core.Enums.TaskStatus.Pending;
                 task.ProgressPercent = 0;
@@ -1025,7 +1025,7 @@ public partial class MainViewModel
         };
 
         var previewAdvancedOptions = BuildAdvancedRenderOptions();
-        if (!EnsureAdvancedRenderOptionsReady(plan.Segments, previewAdvancedOptions))
+        if (!await EnsureAdvancedRenderOptionsReadyAsync(plan.Segments, previewAdvancedOptions))
             return;
         await ApplyBeatSyncAsync(plan, previewAdvancedOptions, CancellationToken.None);
 

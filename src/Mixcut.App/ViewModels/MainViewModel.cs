@@ -18,6 +18,7 @@ using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
+using Mixcut.AI;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 using Mixcut.Infrastructure.Logging;
@@ -448,6 +449,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _enableAiGeneratedSubtitles;
+
+    [ObservableProperty]
+    private bool _isWhisperModelReady;
+
+    [ObservableProperty]
+    private bool _isWhisperModelDownloading;
+
+    [ObservableProperty]
+    private string _whisperModelStatusText = "点击下载语音模型（~77MB）";
 
     [ObservableProperty]
     private string _subtitleFilePath = string.Empty;
@@ -1002,6 +1012,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
         Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
     }
 
+    [RelayCommand]
+    private async Task DownloadWhisperModel()
+    {
+        if (IsWhisperModelDownloading)
+            return;
+
+        IsWhisperModelDownloading = true;
+        WhisperModelStatusText = "正在下载语音模型...";
+        try
+        {
+            await WhisperSubtitleGenerator.EnsureModelAsync(WhisperSubtitleGenerator.GetDefaultModelsDirectory(), CancellationToken.None);
+            IsWhisperModelReady = true;
+            WhisperModelStatusText = "AI 语音转写可用";
+        }
+        catch (Exception ex)
+        {
+            IsWhisperModelReady = false;
+            WhisperModelStatusText = "语音模型下载失败，点击重试";
+            Log($"Whisper 模型下载失败: {ex.Message}");
+        }
+        finally
+        {
+            IsWhisperModelDownloading = false;
+        }
+    }
+
+    private async Task CheckWhisperModelAsync()
+    {
+        await Task.Yield();
+        var ready = File.Exists(WhisperSubtitleGenerator.GetDefaultModelPath());
+        PostToUi(() =>
+        {
+            IsWhisperModelReady = ready;
+            WhisperModelStatusText = ready ? "AI 语音转写可用" : "点击下载语音模型（~77MB）";
+        });
+    }
+
     /// <summary>支持的视频扩展名</summary>
     private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -1058,6 +1105,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
 
         Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
+        _ = CheckWhisperModelAsync();
 
         try
         {

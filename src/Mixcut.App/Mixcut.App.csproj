@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\Mixcut.AI\Mixcut.AI.csproj" />
     <ProjectReference Include="..\Mixcut.Core\Mixcut.Core.csproj" />
     <ProjectReference Include="..\Mixcut.FFmpeg\Mixcut.FFmpeg.csproj" />
     <ProjectReference Include="..\Mixcut.Infrastructure\Mixcut.Infrastructure.csproj" />

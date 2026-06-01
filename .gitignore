@@ -34,6 +34,7 @@ deploy/
 
 ## 外部依赖（可从网上下载）
 tools/ffmpeg/
+tools/whisper/
 
 ## 本地测试项目（不入仓库）
 test-pipeline/

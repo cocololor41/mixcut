@@ -498,7 +498,7 @@ public class VideoRenderer
         if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(fileNameWithoutExtension))
             return null;
 
-        foreach (var extension in new[] { ".srt", ".vtt" })
+        foreach (var extension in new[] { ".ai.srt", ".srt", ".vtt" })
         {
             var candidate = Path.Combine(directory, fileNameWithoutExtension + extension);
             if (File.Exists(candidate))
