@@ -34,13 +34,16 @@ public partial class PreviewPanel : UserControl
         if (msg != WM_LBUTTONDOWN || _vm == null)
             return IntPtr.Zero;
 
-        // lParam 是相对于 UserControl 窗口的客户端坐标
+        // lParam 是顶层 HWND 的客户端坐标；命中区域也必须转换到同一坐标系。
         var x = lParam.ToInt32() & 0xFFFF;
         var y = (lParam.ToInt32() >> 16) & 0xFFFF;
         var clickPt = new Point(x, y);
 
-        // PlayerView 在 UserControl 内的偏移
-        var origin = PlayerView.TranslatePoint(new Point(0, 0), this);
+        var root = _hwndSource?.RootVisual as UIElement;
+        if (root == null || PlayerView.ActualWidth <= 0 || PlayerView.ActualHeight <= 0)
+            return IntPtr.Zero;
+
+        var origin = PlayerView.TranslatePoint(new Point(0, 0), root);
         var rect = new Rect(origin, new Size(PlayerView.ActualWidth, PlayerView.ActualHeight));
 
         if (rect.Contains(clickPt))
