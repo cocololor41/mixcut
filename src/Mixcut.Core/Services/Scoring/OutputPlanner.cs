@@ -244,14 +244,14 @@ public class OutputPlanner
         else
             score -= sameSourceCount * sameSourcePenalty;
 
-        if (candidate.Features?.RepresentativeHash != 0)
+        if (candidate.Features is { RepresentativeHash: not 0 } candidateFeatures)
         {
             foreach (var s in selected.TakeLast(3))
             {
-                if (s.Features?.RepresentativeHash != 0)
+                if (s.Features is { RepresentativeHash: not 0 } selectedFeatures)
                 {
                     int dist = SegmentDeduplicator.HammingDistance(
-                        s.Features!.RepresentativeHash, candidate.Features!.RepresentativeHash);
+                        selectedFeatures.RepresentativeHash, candidateFeatures.RepresentativeHash);
                     if (dist < 8) score -= visualPenalty;
                 }
             }

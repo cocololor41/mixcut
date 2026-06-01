@@ -9,6 +9,7 @@ using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Scoring;
+using Mixcut.Core.Services;
 using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.FFmpeg;
@@ -398,21 +399,19 @@ public partial class MainViewModel
                     IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
                 };
 
-                plans = _outputPlanner.GeneratePlans(
-                    _scoredCandidatePool, count,
-                    resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
-                    resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
+                var engine = new MixRuleEngine(Log);
+                var result = engine.GeneratePlans(
+                    _scoredCandidatePool,
+                    resolved,
+                    count,
                     resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
                     resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
+                    resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+                    resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
                     weights,
-                    resolved.MaxOverlapRatioBetweenOutputs,
-                    GetMaxSegmentReuse(userOptions.ReuseLevel),
-                    resolved.AllowSameSourceAcrossOutputs,
-                    resolved.DisallowAdjacentSameSource,
-                    resolved.MaxAdjacentSameSourceCount,
-                    resolved.SourceUsageStrategy,
-                    resolved.PreferSourceOrder,
-                    resolved);
+                    GetMaxSegmentReuse(userOptions.ReuseLevel));
+                plans = result.Plans;
+                Log($"MixRuleEngine: 去重 {result.PreDedupCount}→{result.PostDedupCount}，转场 {result.TotalTransitions}，耗时 {result.Elapsed.TotalMilliseconds:F0}ms");
             }
             else
             {
