@@ -405,19 +405,28 @@ public class VideoRenderer
             return;
         }
 
+        var normalizedLabels = new List<string>(videoLabels.Count);
+        for (var i = 0; i < videoLabels.Count; i++)
+        {
+            var normalized = $"[vxf{i}]";
+            // xfade 要求两路输入 timebase 完全一致；concat 的输出常为 AVTB，这里统一后再串链。
+            sb.AppendLine($"{videoLabels[i]}settb=AVTB,setpts=PTS-STARTPTS{normalized};");
+            normalizedLabels.Add(normalized);
+        }
+
         var transitionMap = transitions
-            .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < videoLabels.Count - 1)
+            .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < normalizedLabels.Count - 1)
             .GroupBy(t => t.SegmentIndex)
             .ToDictionary(g => g.Key, g => g.First());
 
-        var current = videoLabels[0];
+        var current = normalizedLabels[0];
         var elapsed = segments[0].DurationSeconds;
-        for (var i = 1; i < videoLabels.Count; i++)
+        for (var i = 1; i < normalizedLabels.Count; i++)
         {
             if (!transitionMap.TryGetValue(i - 1, out var hint))
             {
-                var concatLabel = i == videoLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
-                sb.AppendLine($"{current}{videoLabels[i]}concat=n=2:v=1:a=0{concatLabel};");
+                var concatLabel = i == normalizedLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
+                sb.AppendLine($"{current}{normalizedLabels[i]}concat=n=2:v=1:a=0{concatLabel};");
                 current = concatLabel;
                 elapsed += segments[i].DurationSeconds;
                 continue;
@@ -429,9 +438,9 @@ public class VideoRenderer
             // xfade 的 offset 基于当前已输出时长，减去转场重叠时长后开始过渡。
             var offset = Math.Max(0, elapsed - duration);
             var transition = hint.TransitionType == "dissolve" ? "dissolve" : "fade";
-            var output = i == videoLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
+            var output = i == normalizedLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
             sb.AppendLine(FormattableString.Invariant(
-                $"{current}{videoLabels[i]}xfade=transition={transition}:duration={duration:0.###}:offset={offset:0.###}{output};"));
+                $"{current}{normalizedLabels[i]}xfade=transition={transition}:duration={duration:0.###}:offset={offset:0.###}{output};"));
             current = output;
             elapsed += segments[i].DurationSeconds - duration;
         }

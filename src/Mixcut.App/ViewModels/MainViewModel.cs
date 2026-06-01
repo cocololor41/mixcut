@@ -267,7 +267,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         MessageBox.Show(BuildAboutText(), "关于");
 
     public string BuildAboutText() =>
-        $"Mixcut Market Edition 1.0\n.NET {Environment.Version}\n{_ffEnv.FfmpegPath ?? "FFmpeg 未检测到"}";
+        $"Mixcut Market Edition 1.0\n.NET {Environment.Version}\nFFmpeg: {_ffEnv.FfmpegPath ?? "未检测到"}";
 
     // 组片评估信息
     [ObservableProperty]
