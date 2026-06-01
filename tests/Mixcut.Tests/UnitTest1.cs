@@ -658,6 +658,47 @@ public class ExportProfileTests
         // Assert
         Assert.EndsWith(@"mix_1080p_h265.mp4", outputPath);
     }
+
+    [Fact]
+    public void BuiltInPresets_ContainsThreePlatformPresetsWithCorrectNames()
+    {
+        // Arrange
+        var expectedNames = new[] { "抖音", "B站", "小红书" };
+
+        // Act
+        var presets = ExportProfile.BuiltInPresets;
+
+        // Assert
+        Assert.Equal(3, presets.Count);
+        Assert.Equal(expectedNames, presets.Select(p => p.Name));
+        Assert.All(presets, p => Assert.True(p.Enabled));
+    }
+
+    [Fact]
+    public void BuildOutputPath_DouyinProfile_AppendsDouyinSuffix()
+    {
+        // Arrange
+        var profile = ExportProfile.BuiltInPresets.Single(p => p.FileSuffix == "_douyin");
+
+        // Act
+        var outputPath = ExportProfile.BuildOutputPath(@"C:\out\mix.mp4", profile, appendSuffix: true);
+
+        // Assert
+        Assert.EndsWith(@"mix_douyin.mp4", outputPath);
+    }
+
+    [Fact]
+    public void BuildOutputPath_RedbookProfile_AppendsRedbookSuffix()
+    {
+        // Arrange
+        var profile = ExportProfile.BuiltInPresets.Single(p => p.FileSuffix == "_redbook");
+
+        // Act
+        var outputPath = ExportProfile.BuildOutputPath(@"C:\out\mix.mp4", profile, appendSuffix: true);
+
+        // Assert
+        Assert.EndsWith(@"mix_redbook.mp4", outputPath);
+    }
 }
 
 // ==================== AudioBeatPlanner ====================

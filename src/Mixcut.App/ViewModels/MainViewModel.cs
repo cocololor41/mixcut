@@ -885,15 +885,39 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void InitializeExportProfiles()
     {
-        ExportProfiles = new ObservableCollection<ExportProfile>
-        {
-            new() { Name = "1080p H.264", FileSuffix = "_1080p", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H264, Crf = 22, FrameRate = 30 },
-            new() { Name = "720p H.264", FileSuffix = "_720p", OutputWidth = 720, OutputHeight = 1280, VideoCodec = VideoCodec.H264, Crf = 23, FrameRate = 30 },
-            new() { Name = "1080p H.265", FileSuffix = "_1080p_h265", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H265, Crf = 24, FrameRate = 30 }
-        };
+        ExportProfiles = new ObservableCollection<ExportProfile>(ExportProfile.BuiltInPresets);
 
         foreach (var profile in ExportProfiles)
             profile.PropertyChanged += OnExportProfileChanged;
+    }
+
+    [RelayCommand]
+    private void ApplyPlatformPreset(string key)
+    {
+        var profile = key switch
+        {
+            "douyin" => ExportProfile.BuiltInPresets.FirstOrDefault(p => p.FileSuffix == "_douyin"),
+            "bilibili" => ExportProfile.BuiltInPresets.FirstOrDefault(p => p.FileSuffix == "_bilibili"),
+            "redbook" => ExportProfile.BuiltInPresets.FirstOrDefault(p => p.FileSuffix == "_redbook"),
+            _ => null
+        };
+        if (profile == null)
+            return;
+
+        foreach (var existing in ExportProfiles)
+            existing.PropertyChanged -= OnExportProfileChanged;
+
+        ExportProfiles = new ObservableCollection<ExportProfile> { profile };
+        profile.PropertyChanged += OnExportProfileChanged;
+
+        // 平台预设只保留一个规格，同时同步常规输出参数，避免 UI 展示与实际平台方向不一致。
+        CompressionVideoCodecIndex = profile.VideoCodec == VideoCodec.H265 ? 1 : 0;
+        CompressionCrf = profile.Crf;
+        CompressionFrameRate = profile.FrameRate;
+        CompressionOutputResolutionIndex = profile.OutputWidth == 720 && profile.OutputHeight == 1280
+            ? 2
+            : 1;
+        RefreshCompressionPresentation();
     }
 
     private void OnExportProfileChanged(object? sender, PropertyChangedEventArgs e)

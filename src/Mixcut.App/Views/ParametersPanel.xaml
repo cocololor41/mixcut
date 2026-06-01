@@ -247,6 +247,16 @@
                             <StackPanel>
                                 <TextBlock Text="多规格导出" Foreground="{StaticResource TextSecondary}"
                                            FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <Button Content="抖音" Style="{StaticResource ButtonSecondary}" Padding="8,2"
+                                            Command="{Binding ApplyPlatformPresetCommand}" CommandParameter="douyin" />
+                                    <Button Content="B站" Style="{StaticResource ButtonSecondary}" Padding="8,2"
+                                            Margin="4,0,0,0"
+                                            Command="{Binding ApplyPlatformPresetCommand}" CommandParameter="bilibili" />
+                                    <Button Content="小红书" Style="{StaticResource ButtonSecondary}" Padding="8,2"
+                                            Margin="4,0,0,0"
+                                            Command="{Binding ApplyPlatformPresetCommand}" CommandParameter="redbook" />
+                                </StackPanel>
                                 <ItemsControl ItemsSource="{Binding ExportProfiles}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
