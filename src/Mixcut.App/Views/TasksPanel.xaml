@@ -211,12 +211,53 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
-                                    <DataGridTextColumn Header="状态" Width="48"
-                                                        Binding="{Binding Status}" />
-                                    <DataGridTextColumn Header="风险" Width="80"
-                                                        Binding="{Binding DedupRiskText}" />
-                                    <DataGridTextColumn Header="进度" Width="40"
-                                                        Binding="{Binding ProgressPercent, StringFormat={}{0:F0}%}" />
+                                    <DataGridTemplateColumn Header="状态" Width="66">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding StatusBrushHex}"
+                                                             Margin="0,0,5,0" />
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="11"
+                                                               Foreground="{StaticResource TextSecondary}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="去重" Width="96">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                                            ToolTip="{Binding DedupRiskTooltip}">
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding DedupRiskBrushHex}"
+                                                             Margin="0,0,5,0" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding DedupRiskLabel}" FontSize="11"
+                                                                   Foreground="{StaticResource TextSecondary}" />
+                                                        <TextBlock Text="{Binding DedupScoreText}" FontSize="10"
+                                                                   Foreground="{StaticResource TextMuted}" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="进度" Width="70">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid VerticalAlignment="Center">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="30" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <ProgressBar Minimum="0" Maximum="100"
+                                                                 Value="{Binding ProgressPercent}"
+                                                                 Height="5" VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ProgressText}"
+                                                               FontSize="10" Foreground="{StaticResource TextMuted}"
+                                                               HorizontalAlignment="Right" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>

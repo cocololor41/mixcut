@@ -8,6 +8,7 @@ using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Audit;
+using Mixcut.Core.Models.Dedup;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Rhythm;
@@ -229,15 +230,24 @@ public partial class MainViewModel
             : $"未找到 FFmpeg 日志: {logPath}";
     }
 
-    private void UpdateTaskProgressFromRenderLog(MixTask task, string line, double totalDurationSeconds)
+    private IProgress<string> CreateProfileProgress(
+        MixTask task,
+        double totalDurationSeconds,
+        int profileIndex,
+        int profileCount)
     {
-        if (!TryParseRenderProgressPercent(line, totalDurationSeconds, out var progressPercent))
-            return;
-
-        App.Current.Dispatcher.Invoke(() =>
+        return new Progress<string>(line =>
         {
-            task.ProgressPercent = Math.Clamp(progressPercent, 0, 99);
-            RefreshTaskDashboard();
+            if (!TryParseRenderProgressPercent(line, totalDurationSeconds, out var profileProgress))
+                return;
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                // 多规格导出时，总进度 = 已完成规格 + 当前规格内部进度。
+                var totalProgress = ((profileIndex * 100.0) + profileProgress) / Math.Max(1, profileCount);
+                task.ProgressPercent = Math.Clamp(totalProgress, 0, 99);
+                RefreshTaskDashboard();
+            });
         });
     }
 
@@ -765,12 +775,6 @@ public partial class MainViewModel
 
             try
             {
-                var progress = new Progress<string>(line =>
-                {
-                    if (line.Contains("time="))
-                        UpdateTaskProgressFromRenderLog(task, line, plan.TotalDurationSeconds);
-                });
-
                 // 记录渲染参数用于排查
                 Log($"开始渲染 {Path.GetFileName(task.OutputPath)}: {plan.Segments.Count}个片段 总{plan.TotalDurationSeconds:F1}s");
                 for (int si = 0; si < plan.Segments.Count; si++)
@@ -798,14 +802,19 @@ public partial class MainViewModel
 
                 RenderResult? failedResult = null;
                 VideoCompressionOptions? failedCompression = null;
-                var successfulResults = new List<RenderResult>();
-                foreach (var profile in renderProfiles)
+                var successfulResults = new List<(OutputVideoPlan Plan, RenderResult Result)>();
+                var profileCount = Math.Max(1, renderProfiles.Count);
+                for (var profileIndex = 0; profileIndex < renderProfiles.Count; profileIndex++)
                 {
+                    var profile = renderProfiles[profileIndex];
                     ct.ThrowIfCancellationRequested();
                     var outputPath = ExportProfile.BuildOutputPath(task.OutputPath, profile, useExportProfiles);
                     var renderPlan = CloneOutputPlan(plan);
                     renderPlan.OutputFileName = Path.GetFileName(outputPath);
                     var profileCompression = BuildCompressionForExportProfile(compressionSettings, profile, useExportProfiles);
+                    var profileName = profile?.Name ?? "默认规格";
+                    Log($"开始导出规格 {profileIndex + 1}/{profileCount}: {profileName} -> {Path.GetFileName(outputPath)}");
+                    var progress = CreateProfileProgress(task, plan.TotalDurationSeconds, profileIndex, profileCount);
 
                     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
                     var result = await _renderer.RenderAsync(renderPlan, outputPath, ct, progress,
@@ -817,7 +826,9 @@ public partial class MainViewModel
 
                     if (result.Success)
                     {
-                        successfulResults.Add(result);
+                        successfulResults.Add((renderPlan, result));
+                        task.ProgressPercent = Math.Min(99, (profileIndex + 1) * 100.0 / profileCount);
+                        Log($"完成导出规格 {profileIndex + 1}/{profileCount}: {Path.GetFileName(outputPath)}");
                         continue;
                     }
 
@@ -868,8 +879,9 @@ public partial class MainViewModel
 
                 if (failedResult == null)
                 {
-                    foreach (var result in successfulResults)
-                        ApplyDedupAudit(task, plan, result);
+                    var dedupHistory = GetDedupAuditHistory();
+                    foreach (var (renderPlan, result) in successfulResults)
+                        ApplyDedupAudit(task, renderPlan, result, dedupHistory);
                 }
                 else
                 {
@@ -1003,14 +1015,23 @@ public partial class MainViewModel
         return $"检测到 {beatCount} 拍 ({bpmText})｜精度：{qualityText}";
     }
 
-    private void ApplyDedupAudit(MixTask task, OutputVideoPlan plan, RenderResult result)
+    private List<OutputAuditRecord> GetDedupAuditHistory()
     {
-        var dedupService = new DedupScoreService();
-        var history = OutputResults
+        return OutputResults
             .Select(r => r.AuditRecord)
             .Where(r => r != null)
             .Cast<OutputAuditRecord>()
             .ToList();
+    }
+
+    private void ApplyDedupAudit(
+        MixTask task,
+        OutputVideoPlan plan,
+        RenderResult result,
+        IReadOnlyList<OutputAuditRecord>? historyOverride = null)
+    {
+        var dedupService = new DedupScoreService();
+        var history = historyOverride ?? GetDedupAuditHistory();
         var score = dedupService.Score(plan, history);
         var auditRecord = dedupService.BuildAuditRecord(plan, result.OutputPath, history);
         auditRecord.ScoreBreakdown = score;
@@ -1019,9 +1040,42 @@ public partial class MainViewModel
 
         task.DedupScore = score.DedupScore;
         task.DedupRiskLevel = score.RiskLevel;
+        LogDedupAudit(result.OutputPath, history.Count, score);
         App.Current.Dispatcher.Invoke(() =>
             AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel));
     }
+
+    private static void LogDedupAudit(string outputPath, int historyCount, DedupScoreBreakdown score)
+    {
+        var reason = GetDominantDedupReason(score);
+        Log($"[去重审计] {Path.GetFileName(outputPath)} | 历史输出={historyCount} | 总分={score.DedupScore:P0} | 风险={FormatDedupRisk(score.RiskLevel)} | " +
+            $"视觉={score.VisualSimilarity:P0} 音频={score.AudioSimilarity:P0} 结构={score.StructureSimilarity:P0} 元数据={score.MetadataSimilarity:P0} | 主因={reason}");
+        if (historyCount == 0)
+            Log($"[去重审计] {Path.GetFileName(outputPath)} 是当前批次第一条可对比输出，因此去重分数应接近 0%。");
+    }
+
+    private static string GetDominantDedupReason(DedupScoreBreakdown score)
+    {
+        var factors = new[]
+        {
+            ("视觉素材复用", score.VisualSimilarity, 0.45),
+            ("相同音频/BGM", score.AudioSimilarity, 0.20),
+            ("片段结构接近", score.StructureSimilarity, 0.25),
+            ("来源素材集合接近", score.MetadataSimilarity, 0.10)
+        };
+
+        var strongest = factors
+            .OrderByDescending(f => f.Item2 * f.Item3)
+            .First();
+        return $"{strongest.Item1} {strongest.Item2:P0}";
+    }
+
+    private static string FormatDedupRisk(DedupRiskLevel riskLevel) => riskLevel switch
+    {
+        DedupRiskLevel.High => "高风险",
+        DedupRiskLevel.Medium => "中风险",
+        _ => "低风险"
+    };
 
     private static string? ResolvePlanAudioFilePath(AudioSettings audioSettings, AdvancedRenderOptions advancedOptions)
     {

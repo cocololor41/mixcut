@@ -15,6 +15,7 @@ public class MixTask : INotifyPropertyChanged
     private string? _errorMessage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
     [JsonPropertyName("task_id")]
     public string TaskId { get; set; } = Guid.NewGuid().ToString("N")[..12];
 
@@ -43,21 +44,39 @@ public class MixTask : INotifyPropertyChanged
     public TaskStatus Status
     {
         get => _status;
-        set { if (_status != value) { _status = value; OnPropertyChanged(); } }
+        set
+        {
+            if (_status == value) return;
+            _status = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(StatusText));
+            OnPropertyChanged(nameof(StatusBrushHex));
+        }
     }
 
     [JsonPropertyName("progress_percent")]
     public double ProgressPercent
     {
         get => _progressPercent;
-        set { if (Math.Abs(_progressPercent - value) > 0.01) { _progressPercent = value; OnPropertyChanged(); } }
+        set
+        {
+            if (Math.Abs(_progressPercent - value) <= 0.01) return;
+            _progressPercent = Math.Clamp(value, 0, 100);
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(ProgressText));
+        }
     }
 
     [JsonPropertyName("error_message")]
     public string? ErrorMessage
     {
         get => _errorMessage;
-        set { if (_errorMessage != value) { _errorMessage = value; OnPropertyChanged(); } }
+        set
+        {
+            if (_errorMessage == value) return;
+            _errorMessage = value;
+            OnPropertyChanged();
+        }
     }
 
     [JsonPropertyName("dedup_score")]
@@ -67,9 +86,11 @@ public class MixTask : INotifyPropertyChanged
         set
         {
             if (Math.Abs(_dedupScore - value) <= 0.0001) return;
-            _dedupScore = value;
+            _dedupScore = Math.Clamp(value, 0, 1);
             OnPropertyChanged();
             OnPropertyChanged(nameof(DedupRiskText));
+            OnPropertyChanged(nameof(DedupScoreText));
+            OnPropertyChanged(nameof(DedupRiskTooltip));
         }
     }
 
@@ -83,19 +104,70 @@ public class MixTask : INotifyPropertyChanged
             _dedupRiskLevel = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(DedupRiskText));
+            OnPropertyChanged(nameof(DedupRiskLabel));
+            OnPropertyChanged(nameof(DedupRiskBrushHex));
+            OnPropertyChanged(nameof(DedupRiskTooltip));
         }
     }
 
     [JsonIgnore]
-    public string DedupRiskText => DedupRiskLevel switch
+    public string StatusText => Status switch
     {
-        DedupRiskLevel.High => $"高风险 🔴 {DedupScore:P0}",
-        DedupRiskLevel.Medium => $"中风险 🟡 {DedupScore:P0}",
-        _ => $"低风险 🟢 {DedupScore:P0}"
+        TaskStatus.Pending => "等待",
+        TaskStatus.Probing => "探测",
+        TaskStatus.BuildingMixPlan => "组片",
+        TaskStatus.BuildingCommand => "命令",
+        TaskStatus.Queued => "排队",
+        TaskStatus.RenderingVideo => "渲染",
+        TaskStatus.ApplyingAudio => "音频",
+        TaskStatus.GeneratingPreview => "预览",
+        TaskStatus.Validating => "校验",
+        TaskStatus.Succeeded => "成功",
+        TaskStatus.Failed => "失败",
+        TaskStatus.Cancelled => "取消",
+        TaskStatus.Retrying => "重试",
+        TaskStatus.Skipped => "跳过",
+        _ => Status.ToString()
     };
 
-    private void OnPropertyChanged([CallerMemberName] string? name = null)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+    [JsonIgnore]
+    public string StatusBrushHex => Status switch
+    {
+        TaskStatus.Succeeded => "#22C55E",
+        TaskStatus.Failed => "#EF4444",
+        TaskStatus.Cancelled or TaskStatus.Skipped => "#94A3B8",
+        TaskStatus.Retrying => "#F59E0B",
+        TaskStatus.RenderingVideo or TaskStatus.GeneratingPreview or TaskStatus.ApplyingAudio => "#3B82F6",
+        _ => "#64748B"
+    };
+
+    [JsonIgnore]
+    public string ProgressText => $"{ProgressPercent:F0}%";
+
+    [JsonIgnore]
+    public string DedupRiskLabel => DedupRiskLevel switch
+    {
+        DedupRiskLevel.High => "高风险",
+        DedupRiskLevel.Medium => "中风险",
+        _ => "低风险"
+    };
+
+    [JsonIgnore]
+    public string DedupScoreText => $"{DedupScore:P0}";
+
+    [JsonIgnore]
+    public string DedupRiskBrushHex => DedupRiskLevel switch
+    {
+        DedupRiskLevel.High => "#EF4444",
+        DedupRiskLevel.Medium => "#F59E0B",
+        _ => "#22C55E"
+    };
+
+    [JsonIgnore]
+    public string DedupRiskText => $"{DedupRiskLabel} {DedupScoreText}";
+
+    [JsonIgnore]
+    public string DedupRiskTooltip => $"成片去重评分 {DedupScoreText}；评分越高，说明当前输出与历史输出越相似。";
 
     [JsonPropertyName("retry_count")]
     public int RetryCount { get; set; }
@@ -117,4 +189,7 @@ public class MixTask : INotifyPropertyChanged
 
     [JsonIgnore]
     public CancellationTokenSource? CancellationTokenSource { get; set; }
+
+    private void OnPropertyChanged([CallerMemberName] string? name = null)
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }

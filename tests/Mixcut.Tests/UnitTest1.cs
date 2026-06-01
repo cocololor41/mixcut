@@ -548,6 +548,7 @@ public class MixTaskTests
         // Assert
         Assert.True(raised);
         Assert.Contains("高风险", task.DedupRiskText);
+        Assert.Equal("#EF4444", task.DedupRiskBrushHex);
     }
 
     [Fact]
@@ -561,7 +562,7 @@ public class MixTaskTests
 
         // Assert
         Assert.Contains("高风险", text);
-        Assert.Contains("🔴", text);
+        Assert.Contains("80%", text);
     }
 
     [Fact]
@@ -575,7 +576,8 @@ public class MixTaskTests
 
         // Assert
         Assert.Contains("低风险", text);
-        Assert.Contains("🟢", text);
+        Assert.Contains("10%", text);
+        Assert.Equal("#22C55E", task.DedupRiskBrushHex);
     }
 }
 
