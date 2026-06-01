@@ -23,6 +23,9 @@ public class OutputVideoPlan
     [JsonPropertyName("audio_file_path")]
     public string? AudioFilePath { get; set; }
 
+    [JsonPropertyName("transitions")]
+    public List<TransitionHint> Transitions { get; set; } = new();
+
     [JsonIgnore]
     public VideoCompressionOptions? CompressionOptions { get; set; }
 }

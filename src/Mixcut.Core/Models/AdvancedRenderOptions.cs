@@ -20,6 +20,12 @@ public class AdvancedRenderOptions
     [JsonPropertyName("bgm_volume_percent")]
     public double BgmVolumePercent { get; set; } = 35;
 
+    [JsonPropertyName("transition_probability")]
+    public double TransitionProbability { get; set; } = 0.35;
+
+    [JsonPropertyName("transition_duration_max")]
+    public double TransitionDurationMax { get; set; } = 0.70;
+
     [JsonPropertyName("enable_auto_subtitles")]
     public bool EnableAutoSubtitles { get; set; }
 

@@ -357,6 +357,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _randomizeSegmentOrder = true;
 
     [ObservableProperty]
+    private double _transitionProbability = 0.35;
+
+    [ObservableProperty]
+    private double _transitionDurationMax = 0.70;
+
+    [ObservableProperty]
     private int _maxConcurrentTasks = 1;
 
     [ObservableProperty]
@@ -578,6 +584,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnStylePresetIndexChanged(int oldValue, int newValue)
     {
         RefreshPresetCombination();
+        ApplyPresetToParameters(GetSelectedStylePreset());
+    }
+
+    private void ApplyPresetToParameters(MixcutStylePreset? preset)
+    {
+        if (preset == null)
+            return;
+
+        TransitionProbability = Math.Clamp(preset.TransitionProbability, 0, 1);
+        TransitionDurationMax = Math.Clamp(preset.TransitionDurationMax, 0.2, 1.5);
     }
 
     /// <summary>构建合并后的运行配置</summary>
@@ -586,6 +602,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var ct = GetSelectedContentTemplate();
         var sp = GetSelectedStylePreset();
         var resolved = MixcutPresetResolver.Resolve(ct, sp, baseOptions, IntensityToMultiplier(IntensityLevel));
+        resolved.TransitionProbability = Math.Clamp(TransitionProbability, 0, 1);
+        resolved.TransitionDurationMax = Math.Clamp(TransitionDurationMax, resolved.TransitionDurationMin, 1.5);
 
         // 记录当前使用的关键参数到日志，方便验证
         Log($"预设解析: 内容模板={ct?.Name ?? "默认"} 风格={sp?.Name ?? "默认"} 强度={IntensityLevel}");
@@ -871,6 +889,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // 默认选中"通用混剪"+"自然清晰"
         ContentTemplateIndex = 0;
         StylePresetIndex = 0;
+        ApplyPresetToParameters(GetSelectedStylePreset());
         SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
 
         Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");

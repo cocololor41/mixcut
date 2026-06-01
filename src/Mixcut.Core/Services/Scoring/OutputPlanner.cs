@@ -30,7 +30,8 @@ public class OutputPlanner
         bool disallowAdjacentSameSource = true,
         int maxAdjacentSameSourceCount = 1,
         SourceUsageStrategy usageStrategy = SourceUsageStrategy.Balanced,
-        bool preferSourceOrder = false)
+        bool preferSourceOrder = false,
+        ResolvedMixcutOptions? resolvedOptions = null)
     {
         var plans = new List<OutputVideoPlan>();
         var usageTracker = new SegmentUsageTracker();
@@ -48,7 +49,7 @@ public class OutputPlanner
                 minOutputDuration, maxOutputDuration,
                 minSegments, maxSegments, maxSegmentReuse,
                 disallowAdjacentSameSource, maxAdjacentSameSourceCount,
-                usageStrategy, preferSourceOrder);
+                usageStrategy, preferSourceOrder, resolvedOptions);
 
             if (plan == null || plan.Segments.Count == 0) continue;
 
@@ -64,7 +65,7 @@ public class OutputPlanner
                     minOutputDuration, maxOutputDuration,
                     minSegments, maxSegments, maxSegmentReuse,
                     disallowAdjacentSameSource, maxAdjacentSameSourceCount,
-                    usageStrategy, preferSourceOrder);
+                    usageStrategy, preferSourceOrder, resolvedOptions);
 
                 if (plan == null) continue;
                 tooSimilar = plans.Any(p =>
@@ -106,7 +107,8 @@ public class OutputPlanner
         bool disallowAdjacentSameSource,
         int maxAdjacentSameSourceCount,
         SourceUsageStrategy usageStrategy,
-        bool preferSourceOrder)
+        bool preferSourceOrder,
+        ResolvedMixcutOptions? resolvedOptions)
     {
         var selected = new List<VideoSegment>();
         double currentDuration = 0;
@@ -166,11 +168,35 @@ public class OutputPlanner
 
         if (selected.Count < minSegments) return null;
 
-        return new OutputVideoPlan
+        var plan = new OutputVideoPlan
         {
             Segments = selected,
             TotalDurationSeconds = selected.Sum(s => s.DurationSeconds)
         };
+        AddTransitions(plan, resolvedOptions);
+        return plan;
+    }
+
+    private void AddTransitions(OutputVideoPlan plan, ResolvedMixcutOptions? options)
+    {
+        var probability = Math.Clamp(options?.TransitionProbability ?? 0, 0, 1);
+        if (probability <= 0 || plan.Segments.Count < 2)
+            return;
+
+        var minDuration = Math.Clamp(options?.TransitionDurationMin ?? 0.25, 0.05, 2);
+        var maxDuration = Math.Clamp(options?.TransitionDurationMax ?? 0.70, minDuration, 2);
+        for (var i = 0; i < plan.Segments.Count - 1; i++)
+        {
+            if (_rng.NextDouble() >= probability)
+                continue;
+
+            plan.Transitions.Add(new TransitionHint
+            {
+                SegmentIndex = i,
+                TransitionType = _rng.Next(2) == 0 ? "fade" : "dissolve",
+                DurationSeconds = minDuration + _rng.NextDouble() * (maxDuration - minDuration)
+            });
+        }
     }
 
     private double ComputeDynamicScore(

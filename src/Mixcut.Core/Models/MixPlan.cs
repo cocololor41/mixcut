@@ -14,6 +14,9 @@ public class MixPlan
     [JsonPropertyName("segments")]
     public List<ClipSegment> Segments { get; set; } = new();
 
+    [JsonPropertyName("transitions")]
+    public List<TransitionHint> Transitions { get; set; } = new();
+
     /// <summary>片段总时长，供进度估算和日志使用</summary>
     [JsonPropertyName("total_duration")]
     public double TotalDuration => Segments.Sum(s => s.Duration);

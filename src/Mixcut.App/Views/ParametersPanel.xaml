@@ -645,6 +645,30 @@
                         <CheckBox Content="轻微变速（由风格预设控制）" IsChecked="True" IsEnabled="False" Margin="0,2" />
                         <CheckBox Content="模糊背景（由风格预设控制）" IsChecked="True" IsEnabled="False" Margin="0,2" />
 
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock Text="转场效果" Style="{StaticResource SectionTitle}" />
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="44" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="转场概率" Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+                                <Slider Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding TransitionProbability}" Margin="8,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding TransitionProbability, StringFormat={}{0:P0}}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="44" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="转场最长时长" Foreground="{StaticResource TextSecondary}" FontSize="11" VerticalAlignment="Center" />
+                                <Slider Grid.Column="1" Minimum="0.2" Maximum="1.5" Value="{Binding TransitionDurationMax}" Margin="8,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="2" Text="{Binding TransitionDurationMax, StringFormat={}{0:F1}s}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </StackPanel>
+
                         <!-- 高级策略折叠区 -->
                         <Expander Header="高级策略" Margin="0,8,0,0" IsExpanded="False" Foreground="{StaticResource TextMuted}">
                             <StackPanel Margin="0,4,0,0">

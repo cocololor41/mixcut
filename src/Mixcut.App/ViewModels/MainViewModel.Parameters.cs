@@ -189,6 +189,8 @@ public partial class MainViewModel
             EnableBgmMix = EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath),
             BgmAudioPath = string.IsNullOrWhiteSpace(BgmAudioPath) ? null : BgmAudioPath,
             BgmVolumePercent = Math.Clamp(BgmVolume, 0, 200),
+            TransitionProbability = Math.Clamp(TransitionProbability, 0, 1),
+            TransitionDurationMax = Math.Clamp(TransitionDurationMax, 0.2, 1.5),
             EnableAutoSubtitles = EnableAutoSubtitles,
             EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
             SubtitleFilePath = string.IsNullOrWhiteSpace(SubtitleFilePath) ? null : SubtitleFilePath,

@@ -108,6 +108,8 @@ public class VideoRenderer
         var concatVideoInputs = new List<string>();
         var strategyBuilder = new StrategyFilterBuilder();
         var segmentFilters = new List<(string video, string audio)>();
+        var useVideoTransitions = (advancedOptions?.TransitionProbability ?? 1) > 0 && HasVideoTransitions(plan);
+        var videoBaseBuilt = false;
 
         for (var i = 0; i < segments.Count; i++)
             segmentFilters.Add(strategyBuilder.BuildSegmentFilters(resolvedOptions, segments[i].RenderSeed));
@@ -133,6 +135,7 @@ public class VideoRenderer
         if (mode == AudioMode.KeepOriginal)
         {
             var concatInputs = new List<string>();
+            var audioInputs = new List<string>();
             for (var i = 0; i < segments.Count; i++)
             {
                 var vName = $"[v{i}]";
@@ -157,6 +160,7 @@ public class VideoRenderer
 
                 concatInputs.Add(vName);
                 concatInputs.Add(aName);
+                audioInputs.Add(aName);
             }
 
             var needsPostProcess =
@@ -165,7 +169,13 @@ public class VideoRenderer
 
             if (needsPostProcess)
             {
-                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_raw];");
+                if (useVideoTransitions)
+                    sb.AppendLine($"{string.Join("", audioInputs)}concat=n={segments.Count}:v=0:a=1[outa_raw];");
+                else
+                {
+                    sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_raw];");
+                    videoBaseBuilt = true;
+                }
                 var postFilters = new List<string>();
                 if (audioSettings!.EnableFadeIn && audioSettings.FadeInSeconds > 0)
                     postFilters.Add($"afade=t=in:st=0:d={audioSettings.FadeInSeconds:F2}");
@@ -180,27 +190,31 @@ public class VideoRenderer
             }
             else
             {
-                sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_base];");
+                if (useVideoTransitions)
+                    sb.AppendLine($"{string.Join("", audioInputs)}concat=n={segments.Count}:v=0:a=1[outa_base];");
+                else
+                {
+                    sb.AppendLine($"{string.Join("", concatInputs)}concat=n={segments.Count}:v=1:a=1[outv_base][outa_base];");
+                    videoBaseBuilt = true;
+                }
                 finalAudioLabel = "[outa_base]";
             }
         }
-        else if (mode == AudioMode.RemoveOriginal)
-        {
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
-        }
         else if (audioInputIndex >= 0 && audioSettings != null)
         {
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
             var audioFilter = BuildAudioFilter(audioSettings, videoDuration);
             sb.AppendLine(string.IsNullOrWhiteSpace(audioFilter)
                 ? $"[{audioInputIndex}:a]anull[outa_base];"
                 : $"[{audioInputIndex}:a]{audioFilter}[outa_base];");
             finalAudioLabel = "[outa_base]";
         }
-        else
-        {
-            sb.AppendLine($"{string.Join("", concatVideoInputs)}concat=n={segments.Count}:v=1:a=0[outv_base];");
-        }
+
+        if (!videoBaseBuilt)
+            AppendVideoBaseFilter(
+                sb,
+                concatVideoInputs,
+                segments,
+                useVideoTransitions ? plan.Transitions : Array.Empty<TransitionHint>());
 
         if (bgmInputIndex >= 0 && advancedOptions != null)
         {
@@ -316,6 +330,64 @@ public class VideoRenderer
                     $"pad={targetWidth}:{targetHeight}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,fps={targetFrameRate}{outputLabel};");
                 break;
         }
+    }
+
+    private static void AppendVideoBaseFilter(
+        StringBuilder sb,
+        IReadOnlyList<string> videoLabels,
+        IReadOnlyList<VideoSegment> segments,
+        IReadOnlyList<TransitionHint> transitions)
+    {
+        if (!HasVideoTransitions(segments, transitions))
+        {
+            sb.AppendLine($"{string.Join("", videoLabels)}concat=n={videoLabels.Count}:v=1:a=0[outv_base];");
+            return;
+        }
+
+        var transitionMap = transitions
+            .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < videoLabels.Count - 1)
+            .GroupBy(t => t.SegmentIndex)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var current = videoLabels[0];
+        var elapsed = segments[0].DurationSeconds;
+        for (var i = 1; i < videoLabels.Count; i++)
+        {
+            if (!transitionMap.TryGetValue(i - 1, out var hint))
+            {
+                var concatLabel = i == videoLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
+                sb.AppendLine($"{current}{videoLabels[i]}concat=n=2:v=1:a=0{concatLabel};");
+                current = concatLabel;
+                elapsed += segments[i].DurationSeconds;
+                continue;
+            }
+
+            var duration = Math.Min(
+                Math.Clamp(hint.DurationSeconds, 0.05, 2.0),
+                Math.Min(segments[i - 1].DurationSeconds, segments[i].DurationSeconds) / 2.0);
+            var offset = Math.Max(0, elapsed - duration);
+            var transition = hint.TransitionType == "dissolve" ? "dissolve" : "fade";
+            var output = i == videoLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
+            sb.AppendLine(FormattableString.Invariant(
+                $"{current}{videoLabels[i]}xfade=transition={transition}:duration={duration:0.###}:offset={offset:0.###}{output};"));
+            current = output;
+            elapsed += segments[i].DurationSeconds - duration;
+        }
+    }
+
+    private static bool HasVideoTransitions(OutputVideoPlan plan)
+    {
+        return HasVideoTransitions(plan.Segments, plan.Transitions);
+    }
+
+    private static bool HasVideoTransitions(IReadOnlyList<VideoSegment> segments, IReadOnlyList<TransitionHint> transitions)
+    {
+        return segments.Count > 1 &&
+               transitions.Any(t =>
+                   t.DurationSeconds > 0 &&
+                   t.SegmentIndex >= 0 &&
+                   t.SegmentIndex < segments.Count - 1 &&
+                   (t.TransitionType == "fade" || t.TransitionType == "dissolve"));
     }
 
     private static string BuildFinalVideoLabel(
@@ -640,6 +712,7 @@ public class VideoRenderer
         AudioSettings? audioSettings = null,
         AdvancedRenderOptions? advancedOptions = null)
     {
+        renderPlan.Plan.Transitions = renderPlan.Transitions;
         return BuildRenderProcess(renderPlan.Plan, outputPath, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 
@@ -652,6 +725,7 @@ public class VideoRenderer
         AudioSettings? audioSettings = null,
         AdvancedRenderOptions? advancedOptions = null)
     {
+        renderPlan.Plan.Transitions = renderPlan.Transitions;
         return RenderAsync(renderPlan.Plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 

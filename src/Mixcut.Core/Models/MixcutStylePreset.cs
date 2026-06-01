@@ -39,6 +39,9 @@ public sealed class MixcutStylePreset
     public double SpeedProbability { get; set; } = 0.40;
     public double HFlipProbability { get; set; }
     public double BlurBorderProbability { get; set; } = 0.80;
+    public double TransitionProbability { get; set; } = 0.35;
+    public double TransitionDurationMin { get; set; } = 0.25;
+    public double TransitionDurationMax { get; set; } = 0.70;
 
     // ---- 滤镜组合数量 ----
     public int MinFilterCount { get; set; } = 2;

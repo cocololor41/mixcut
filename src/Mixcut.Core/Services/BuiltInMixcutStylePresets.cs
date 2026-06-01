@@ -56,6 +56,7 @@ public static class BuiltInMixcutStylePresets
             SpeedProbability = 0.75,
             HFlipProbability = 0.08,
             BlurBorderProbability = 0.90,
+            TransitionProbability = 0.50,
             MinFilterCount = 3, MaxFilterCount = 5,
             SourceUsageStrategy = SourceUsageStrategy.Balanced,
             DisallowAdjacentSameSource = true,

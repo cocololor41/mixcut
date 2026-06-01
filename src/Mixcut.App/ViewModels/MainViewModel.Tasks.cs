@@ -397,7 +397,8 @@ public partial class MainViewModel
                     resolved.DisallowAdjacentSameSource,
                     resolved.MaxAdjacentSameSourceCount,
                     resolved.SourceUsageStrategy,
-                    resolved.PreferSourceOrder);
+                    resolved.PreferSourceOrder,
+                    resolved);
             }
             else
             {
@@ -452,6 +453,12 @@ public partial class MainViewModel
                                     ? s.RenderSeed
                                     : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
                                 HasAudio = s.HasAudio
+                            }).ToList(),
+                            Transitions = plan.Transitions.Select(t => new TransitionHint
+                            {
+                                SegmentIndex = t.SegmentIndex,
+                                TransitionType = t.TransitionType,
+                                DurationSeconds = t.DurationSeconds
                             }).ToList()
                         },
                         AudioSettings = BuildAudioSettings(),
@@ -564,6 +571,12 @@ public partial class MainViewModel
             TotalDurationSeconds = source.TotalDurationSeconds,
             AudioFilePath = source.AudioFilePath,
             Segments = source.Segments.Select(CloneVideoSegment).ToList(),
+            Transitions = source.Transitions.Select(t => new TransitionHint
+            {
+                SegmentIndex = t.SegmentIndex,
+                TransitionType = t.TransitionType,
+                DurationSeconds = t.DurationSeconds
+            }).ToList(),
             CompressionOptions = source.CompressionOptions
         };
     }
@@ -629,6 +642,13 @@ public partial class MainViewModel
                 }).ToList() ?? new(),
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
             };
+            if (task.MixPlan != null)
+                plan.Transitions = task.MixPlan.Transitions.Select(t => new TransitionHint
+                {
+                    SegmentIndex = t.SegmentIndex,
+                    TransitionType = t.TransitionType,
+                    DurationSeconds = t.DurationSeconds
+                }).ToList();
 
             if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
             {

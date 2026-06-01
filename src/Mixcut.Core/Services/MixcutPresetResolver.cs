@@ -120,6 +120,9 @@ public static class MixcutPresetResolver
         resolved.SpeedProbability = preset.SpeedProbability;
         resolved.HFlipProbability = preset.HFlipProbability;
         resolved.BlurBorderProbability = preset.BlurBorderProbability;
+        resolved.TransitionProbability = preset.TransitionProbability;
+        resolved.TransitionDurationMin = preset.TransitionDurationMin;
+        resolved.TransitionDurationMax = preset.TransitionDurationMax;
         resolved.MinFilterCount = preset.MinFilterCount;
         resolved.MaxFilterCount = preset.MaxFilterCount;
 
@@ -145,6 +148,7 @@ public static class MixcutPresetResolver
         resolved.SpeedProbability = Math.Clamp(preset.SpeedProbability * multiplier, 0, 1);
         resolved.HFlipProbability = Math.Clamp(preset.HFlipProbability * multiplier, 0, 1);
         resolved.BlurBorderProbability = Math.Clamp(preset.BlurBorderProbability * multiplier, 0, 1);
+        resolved.TransitionProbability = Math.Clamp(preset.TransitionProbability * multiplier, 0, 1);
 
         resolved.MinFilterCount = Math.Max(0, (int)(preset.MinFilterCount * multiplier));
         resolved.MaxFilterCount = Math.Max(resolved.MinFilterCount + 1, (int)(preset.MaxFilterCount * multiplier));

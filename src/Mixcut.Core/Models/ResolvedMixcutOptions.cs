@@ -44,6 +44,9 @@ public sealed class ResolvedMixcutOptions
     public double SpeedProbability { get; set; }
     public double HFlipProbability { get; set; }
     public double BlurBorderProbability { get; set; }
+    public double TransitionProbability { get; set; } = 0.35;
+    public double TransitionDurationMin { get; set; } = 0.25;
+    public double TransitionDurationMax { get; set; } = 0.70;
 
     // ---- 滤镜组合数量 ----
     public int MinFilterCount { get; set; }
