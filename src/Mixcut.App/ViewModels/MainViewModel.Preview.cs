@@ -1,5 +1,7 @@
 using System.IO;
 using System.Globalization;
+using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
 using Mixcut.Core.Models;
@@ -33,6 +35,8 @@ public partial class MainViewModel
     private void PlayPause()
     {
         if (_mediaPlayer == null) return;
+        if (ShouldIgnoreRapidPlayPause())
+            return;
 
         if (_mediaPlayer.IsPlaying)
         {
@@ -123,11 +127,72 @@ public partial class MainViewModel
         return "正在预览当前素材\n可拖动进度条查看细节";
     }
 
-    private static void PostToUi(Action action)
+    private Dispatcher ResolveUiDispatcher()
     {
-        var app = App.Current;
-        if (app == null) return;
-        app.Dispatcher.BeginInvoke(action);
+        return Application.Current?.Dispatcher
+            ?? VideoView?.Dispatcher
+            ?? Dispatcher.CurrentDispatcher;
+    }
+
+    private void PostToUi(Action action)
+    {
+        ResolveUiDispatcher().BeginInvoke(action, DispatcherPriority.Background);
+    }
+
+    private bool ShouldIgnoreRapidPlayPause()
+    {
+        var now = Environment.TickCount64;
+        var previous = Interlocked.Read(ref _lastPlayPauseCommandAtMs);
+        if (now - previous < PlayPauseDebounceMilliseconds)
+            return true;
+
+        Interlocked.Exchange(ref _lastPlayPauseCommandAtMs, now);
+        return false;
+    }
+
+    private void QueueProgressUpdateFromPlayer(long timeMs, long lengthMs)
+    {
+        Interlocked.Exchange(ref _latestPlayerTimeMs, timeMs);
+        Interlocked.Exchange(ref _latestPlayerLengthMs, lengthMs);
+
+        if (Interlocked.Exchange(ref _pendingProgressUiUpdate, 1) == 1)
+            return;
+
+        PostToUi(FlushProgressUpdateFromPlayer);
+    }
+
+    private void FlushProgressUpdateFromPlayer()
+    {
+        var latestTimeMs = Interlocked.Read(ref _latestPlayerTimeMs);
+        var latestLengthMs = Interlocked.Read(ref _latestPlayerLengthMs);
+
+        try
+        {
+            if (_disposed || _isUserSeeking)
+                return;
+
+            _syncingPositionFromPlayer = true;
+            PositionSeconds = latestTimeMs / 1000.0;
+            if (latestLengthMs > 0)
+                DurationSeconds = latestLengthMs / 1000.0;
+        }
+        finally
+        {
+            _syncingPositionFromPlayer = false;
+            Interlocked.Exchange(ref _pendingProgressUiUpdate, 0);
+
+            var shouldQueueFollowUp = !_disposed &&
+                                      !_isUserSeeking &&
+                                      (latestTimeMs != Interlocked.Read(ref _latestPlayerTimeMs) ||
+                                       latestLengthMs != Interlocked.Read(ref _latestPlayerLengthMs));
+
+            if (shouldQueueFollowUp)
+            {
+                QueueProgressUpdateFromPlayer(
+                    Interlocked.Read(ref _latestPlayerTimeMs),
+                    Interlocked.Read(ref _latestPlayerLengthMs));
+            }
+        }
     }
 
     /// <summary>用户开始拖拽进度条时由 View 调用，禁止 VLC TimeChanged 回写 PositionSeconds</summary>
@@ -194,9 +259,10 @@ public partial class MainViewModel
         if (_mediaPlayer == null || _libVlc == null || _disposed)
             return;
 
-        if (!App.Current.Dispatcher.CheckAccess())
+        var dispatcher = ResolveUiDispatcher();
+        if (!dispatcher.CheckAccess())
         {
-            App.Current.Dispatcher.Invoke(() => PlayMedia(path, startSeconds));
+            dispatcher.Invoke(() => PlayMedia(path, startSeconds));
             return;
         }
 
@@ -206,6 +272,9 @@ public partial class MainViewModel
             _mediaPlayer.Stop();
             _currentMediaPath = path;
             HasPreviewMedia = true;
+            _hasReachedEnd = false;
+            Interlocked.Exchange(ref _latestPlayerTimeMs, 0);
+            Interlocked.Exchange(ref _latestPlayerLengthMs, 0);
             PositionSeconds = 0;
             DurationSeconds = 0;
             RefreshTimelinePresentation();

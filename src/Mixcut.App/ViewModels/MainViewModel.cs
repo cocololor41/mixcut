@@ -64,12 +64,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly LibVLC? _libVlc;
     private readonly MediaPlayer? _mediaPlayer;
     private bool _syncingPositionFromPlayer;
+    private int _pendingProgressUiUpdate;
+    private long _latestPlayerTimeMs;
+    private long _latestPlayerLengthMs;
+    private long _lastPlayPauseCommandAtMs = -PlayPauseDebounceMilliseconds;
     /// <summary>用户正在拖拽进度条，此时禁止 VLC TimeChanged 回写 PositionSeconds</summary>
     private bool _isUserSeeking;
     /// <summary>当前正在播放的文件路径（EndReached 后仍在，用于重新播放）</summary>
     private string? _currentMediaPath;
     /// <summary>是否已播放到结尾，PlayPause 据此决定重新加载还是恢复播放</summary>
     private bool _hasReachedEnd;
+    private const long PlayPauseDebounceMilliseconds = 120;
 
     [ObservableProperty]
     private bool _isPlaying;
@@ -1220,15 +1225,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
         _mediaPlayer.TimeChanged += (_, e) =>
         {
-            PostToUi(() =>
-            {
-                if (_disposed || _isUserSeeking) return;
-                _syncingPositionFromPlayer = true;
-                PositionSeconds = e.Time / 1000.0;
-                if (_mediaPlayer.Length > 0)
-                    DurationSeconds = _mediaPlayer.Length / 1000.0;
-                _syncingPositionFromPlayer = false;
-            });
+            QueueProgressUpdateFromPlayer(e.Time, _mediaPlayer.Length);
         };
     }
 
