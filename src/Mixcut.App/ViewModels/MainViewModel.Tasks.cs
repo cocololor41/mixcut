@@ -76,6 +76,9 @@ public partial class MainViewModel
 
     private string BuildTaskTimelineAudioSummary()
     {
+        if (EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath))
+            return $"音频轨：BGM {Path.GetFileName(BgmAudioPath)}";
+
         var task = GetTimelineSourceTask();
         var settings = task?.AudioSettings;
         if (settings == null)
@@ -99,6 +102,7 @@ public partial class MainViewModel
     private void RefreshTimelinePresentation()
     {
         TimelineSegments.Clear();
+        TimelineWaveformBars.Clear();
 
         var task = GetTimelineSourceTask();
         var segments = task?.MixPlan?.Segments;
@@ -107,7 +111,10 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(TaskTimelineHint));
             OnPropertyChanged(nameof(TaskTimelineHeader));
             OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+            OnPropertyChanged(nameof(TaskTimelineWaveformPath));
+            OnPropertyChanged(nameof(HasTaskTimelineWaveform));
             OnPropertyChanged(nameof(HasTimelineSegments));
+            OnPropertyChanged(nameof(HasTimelineWaveformBars));
             return;
         }
 
@@ -117,22 +124,80 @@ public partial class MainViewModel
         {
             var segment = segments[i];
             var width = Math.Max(56, segment.Duration / totalDuration * 440);
+            var thumbnailPath = ResolveTimelineThumbnailPath(segment);
             TimelineSegments.Add(new TimelineSegmentItem
             {
                 Index = i + 1,
                 Title = Path.GetFileName(segment.MediaPath),
                 DurationText = FormatPlaybackTime(segment.Duration),
                 RangeText = $"{FormatPlaybackTime(elapsed)} - {FormatPlaybackTime(elapsed + segment.Duration)}",
+                SourceRangeText = $"{FormatPlaybackTime(segment.SourceStartSeconds)} - {FormatPlaybackTime(segment.SourceEndSeconds)}",
+                SourcePath = segment.MediaPath,
+                SourceStartSeconds = segment.SourceStartSeconds,
+                ThumbnailPath = thumbnailPath,
+                HasThumbnail = !string.IsNullOrWhiteSpace(thumbnailPath),
                 Width = width,
                 FillHex = GetTimelineFillHex(i)
             });
+            AddTimelineWaveformBars(i, segment, totalDuration);
             elapsed += segment.Duration;
         }
 
         OnPropertyChanged(nameof(TaskTimelineHint));
         OnPropertyChanged(nameof(TaskTimelineHeader));
         OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+        OnPropertyChanged(nameof(TaskTimelineWaveformPath));
+        OnPropertyChanged(nameof(HasTaskTimelineWaveform));
         OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(HasTimelineWaveformBars));
+    }
+
+    private string ResolveTimelineThumbnailPath(ClipSegment segment)
+    {
+        return VideoMaterials
+            .FirstOrDefault(m => string.Equals(m.Path, segment.MediaPath, StringComparison.OrdinalIgnoreCase))
+            ?.ThumbnailPath ?? string.Empty;
+    }
+
+    private string ResolveTimelineWaveformPath()
+    {
+        var audioPath = ResolveTimelineAudioPath();
+        if (string.IsNullOrWhiteSpace(audioPath))
+            return string.Empty;
+
+        return AudioMaterials
+            .FirstOrDefault(a => string.Equals(a.LocalPath, audioPath, StringComparison.OrdinalIgnoreCase))
+            ?.WaveformPath ?? string.Empty;
+    }
+
+    private string? ResolveTimelineAudioPath()
+    {
+        if (EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath))
+            return BgmAudioPath;
+
+        var settings = GetTimelineSourceTask()?.AudioSettings;
+        if (settings?.Mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(settings.NewAudioPath))
+            return settings.NewAudioPath;
+
+        return null;
+    }
+
+    private void AddTimelineWaveformBars(int segmentIndex, ClipSegment segment, double totalDuration)
+    {
+        var count = Math.Clamp((int)Math.Round(segment.Duration / Math.Max(0.001, totalDuration) * 72), 3, 18);
+        var seed = segment.RenderSeed != 0 ? segment.RenderSeed : HashCode.Combine(segment.MediaPath, segmentIndex);
+        var rng = new Random(seed);
+        for (var i = 0; i < count; i++)
+        {
+            var wave = 0.35 + rng.NextDouble() * 0.65;
+            TimelineWaveformBars.Add(new TimelineWaveformBarItem
+            {
+                Height = 8 + wave * 24,
+                Width = Math.Max(3, segment.Duration / Math.Max(0.001, totalDuration) * 10),
+                FillHex = GetTimelineFillHex(segmentIndex),
+                Opacity = 0.55 + wave * 0.35
+            });
+        }
     }
 
     private static string GetTimelineFillHex(int index) => (index % 6) switch
@@ -1197,6 +1262,19 @@ public sealed class TimelineSegmentItem
     public string Title { get; set; } = string.Empty;
     public string DurationText { get; set; } = string.Empty;
     public string RangeText { get; set; } = string.Empty;
+    public string SourceRangeText { get; set; } = string.Empty;
+    public string SourcePath { get; set; } = string.Empty;
+    public double SourceStartSeconds { get; set; }
+    public string ThumbnailPath { get; set; } = string.Empty;
+    public bool HasThumbnail { get; set; }
     public double Width { get; set; }
     public string FillHex { get; set; } = "#3B82F6";
+}
+
+public sealed class TimelineWaveformBarItem
+{
+    public double Height { get; set; }
+    public double Width { get; set; } = 4;
+    public double Opacity { get; set; } = 0.8;
+    public string FillHex { get; set; } = "#14B8A6";
 }

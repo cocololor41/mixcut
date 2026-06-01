@@ -1,4 +1,5 @@
 using System.IO;
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
 using Mixcut.Core.Models;
@@ -168,12 +169,23 @@ public partial class MainViewModel
         IsMuted = !IsMuted;
     }
 
+    [RelayCommand]
+    private void PreviewTimelineSegment(TimelineSegmentItem? segment)
+    {
+        if (segment == null || string.IsNullOrWhiteSpace(segment.SourcePath) || !File.Exists(segment.SourcePath))
+            return;
+
+        ShowVideoSurface = true;
+        PlayMedia(segment.SourcePath, segment.SourceStartSeconds);
+        PreviewTitle = $"片段预览 - {segment.Title}";
+    }
+
     /// <summary>
     /// 统一播放入口。LibVLC 要求先 Stop() 再 Play(newMedia)，
     /// 否则内部状态冲突导致后续操作死锁或 AccessViolation。
     /// Stop() 对本地文件 < 20ms，无感知。
     /// </summary>
-    private void PlayMedia(string path)
+    private void PlayMedia(string path, double startSeconds = 0)
     {
         if (_mediaPlayer == null || _libVlc == null || _disposed)
             return;
@@ -193,6 +205,8 @@ public partial class MainViewModel
             PositionSeconds = 0;
             DurationSeconds = 0;
             var media = new Media(_libVlc, path);
+            if (startSeconds > 0)
+                media.AddOption($":start-time={startSeconds.ToString(CultureInfo.InvariantCulture)}");
             if (_disposed) { media.Dispose(); return; }
             _mediaPlayer.Volume = Volume;
             _mediaPlayer.Mute = IsMuted;

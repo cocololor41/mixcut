@@ -104,6 +104,26 @@ public partial class MainViewModel
         RefreshCompressionPresentation();
     }
 
+    partial void OnEnableBgmMixChanged(bool value)
+    {
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnBgmAudioPathChanged(string value)
+    {
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnAudioModeIndexChanged(int value)
+    {
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnNewAudioPathChanged(string value)
+    {
+        RefreshTimelinePresentation();
+    }
+
     partial void OnSelectedGpuEncoderIndexChanged(int value)
     {
         RefreshCompressionPresentation();

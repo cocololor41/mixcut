@@ -205,6 +205,7 @@ public partial class MainViewModel
                 match!.WaveformPath = path;
                 AudioMaterials.RemoveAt(idx);
                 AudioMaterials.Insert(idx, match);
+                RefreshTimelinePresentation();
             });
         }
         catch (Exception ex)
@@ -320,6 +321,7 @@ public partial class MainViewModel
                 match!.ThumbnailPath = path;
                 VideoMaterials.RemoveAt(idx);
                 VideoMaterials.Insert(idx, match);
+                RefreshTimelinePresentation();
             });
         }
         catch (Exception ex)

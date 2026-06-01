@@ -167,7 +167,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string TaskTimelineAudioSummary => BuildTaskTimelineAudioSummary();
 
+    public string TaskTimelineWaveformPath => ResolveTimelineWaveformPath();
+
+    public bool HasTaskTimelineWaveform => !string.IsNullOrWhiteSpace(TaskTimelineWaveformPath);
+
     public bool HasTimelineSegments => TimelineSegments.Count > 0;
+
+    public bool HasTimelineWaveformBars => TimelineWaveformBars.Count > 0;
 
     public string TimelineEmptyHint => HasTimelineSegments
         ? string.Empty
@@ -235,6 +241,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     partial void OnSelectedTaskChanged(MixTask? value)
     {
         RefreshSelectedFfmpegLog();
+        RefreshTimelinePresentation();
     }
 
     [RelayCommand]
@@ -522,6 +529,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<TimelineSegmentItem> _timelineSegments = new();
+
+    [ObservableProperty]
+    private ObservableCollection<TimelineWaveformBarItem> _timelineWaveformBars = new();
 
     // ---- 新字幕处理系统 ----
 
