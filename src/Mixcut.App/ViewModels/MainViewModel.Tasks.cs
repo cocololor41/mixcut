@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mixcut.Core.Enums;
@@ -612,10 +613,24 @@ public partial class MainViewModel
     {
         if (Tasks.Count == 0) return;
 
+        var compressionSettings = BuildCompressionSettings();
+        var outputDir = ResolveOutputDirectory();
+        try
+        {
+            Directory.CreateDirectory(outputDir);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"无法创建输出目录：{ex.Message}", "输出目录错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
+        }
+
+        if (!ConfirmDiskSpaceForPendingTasks(outputDir, compressionSettings))
+            return;
+
         _renderCts = new CancellationTokenSource();
         var ct = _renderCts.Token;
         var audioSettings = BuildAudioSettings();
-        var compressionSettings = BuildCompressionSettings();
         var advancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
 
@@ -754,6 +769,34 @@ public partial class MainViewModel
         return !log.Contains("No such file", StringComparison.OrdinalIgnoreCase) &&
                !log.Contains("Permission denied", StringComparison.OrdinalIgnoreCase) &&
                !log.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private bool ConfirmDiskSpaceForPendingTasks(string outputDir, VideoCompressionOptions compressionSettings)
+    {
+        var pendingTasks = Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending).ToList();
+        if (pendingTasks.Count == 0)
+            return true;
+
+        var (width, height) = ResolveEstimatedOutputSize();
+        var estimatedMb = pendingTasks.Sum(t =>
+            CompressionCommandBuilder.EstimateOutputSizeMb(
+                compressionSettings,
+                Math.Max(1, t.MixPlan?.TotalDuration ?? MaxOutputDurationSeconds),
+                width,
+                height));
+        var root = Path.GetPathRoot(Path.GetFullPath(outputDir));
+        if (string.IsNullOrWhiteSpace(root))
+            return true;
+
+        var freeMb = new DriveInfo(root).AvailableFreeSpace / 1024.0 / 1024.0;
+        if (freeMb >= estimatedMb * 1.5)
+            return true;
+
+        return MessageBox.Show(
+            $"预估需要 {estimatedMb:F0} MB，磁盘剩余 {freeMb:F0} MB。仍要继续吗？",
+            "磁盘空间不足",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 
     [RelayCommand]
