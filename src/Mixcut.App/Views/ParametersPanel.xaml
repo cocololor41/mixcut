@@ -688,6 +688,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -715,6 +716,12 @@
                                               IsChecked="{Binding EnableBeatSync}"
                                               IsEnabled="{Binding EnableBgmMix}"
                                               Margin="0,6,0,0" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                                               Text="{Binding BeatQualityText}"
+                                               Foreground="{StaticResource TextMuted}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
                                 </Grid>
 
                                 <Grid Margin="0,8,0,0">

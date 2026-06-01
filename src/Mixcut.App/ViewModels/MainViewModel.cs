@@ -423,6 +423,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _enableBeatSync;
 
     [ObservableProperty]
+    private string _beatQualityText = "未检测";
+
+    [ObservableProperty]
     private string _bgmAudioPath = string.Empty;
 
     [ObservableProperty]

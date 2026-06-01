@@ -80,6 +80,34 @@ public class AudioBeatPlanner
         return points;
     }
 
+    public static double EstimateBpm(IReadOnlyList<double> beatPoints)
+    {
+        if (beatPoints.Count < 2)
+            return 0;
+
+        var intervals = beatPoints
+            .Zip(beatPoints.Skip(1), (a, b) => b - a)
+            .Where(interval => interval > 0.1)
+            .OrderBy(interval => interval)
+            .ToList();
+        if (intervals.Count == 0)
+            return 0;
+
+        var medianInterval = intervals[intervals.Count / 2];
+        return medianInterval > 0 ? 60.0 / medianInterval : 0;
+    }
+
+    public static BeatQuality ClassifyBeatQuality(IReadOnlyList<double> beatPoints, bool highPrecisionDetector)
+    {
+        if (beatPoints.Count == 0)
+            return BeatQuality.None;
+        if (highPrecisionDetector && beatPoints.Count >= 12)
+            return BeatQuality.High;
+        if (beatPoints.Count < 6)
+            return BeatQuality.Low;
+        return BeatQuality.Medium;
+    }
+
     /// <summary>根据风格名称返回推荐节奏间隔</summary>
     public static double GetRecommendedInterval(string styleId)
     {

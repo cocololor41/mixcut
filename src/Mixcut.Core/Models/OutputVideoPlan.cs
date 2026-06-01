@@ -29,6 +29,12 @@ public class OutputVideoPlan
     [JsonPropertyName("rhythm_points")]
     public List<double> RhythmPoints { get; set; } = new();
 
+    [JsonPropertyName("bpm")]
+    public double Bpm { get; set; }
+
+    [JsonPropertyName("beat_quality")]
+    public BeatQuality BeatQuality { get; set; } = BeatQuality.None;
+
     [JsonIgnore]
     public VideoCompressionOptions? CompressionOptions { get; set; }
 }

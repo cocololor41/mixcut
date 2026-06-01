@@ -474,7 +474,9 @@ public partial class MainViewModel
                                 TransitionType = t.TransitionType,
                                 DurationSeconds = t.DurationSeconds
                             }).ToList(),
-                            RhythmPoints = plan.RhythmPoints.ToList()
+                            RhythmPoints = plan.RhythmPoints.ToList(),
+                            Bpm = plan.Bpm,
+                            BeatQuality = plan.BeatQuality
                         },
                         AudioSettings = BuildAudioSettings(),
                         OutputPath = Path.GetFullPath(Path.Combine(
@@ -592,6 +594,9 @@ public partial class MainViewModel
                 TransitionType = t.TransitionType,
                 DurationSeconds = t.DurationSeconds
             }).ToList(),
+            RhythmPoints = source.RhythmPoints.ToList(),
+            Bpm = source.Bpm,
+            BeatQuality = source.BeatQuality,
             CompressionOptions = source.CompressionOptions
         };
     }
@@ -685,6 +690,8 @@ public partial class MainViewModel
                     DurationSeconds = t.DurationSeconds
                 }).ToList();
                 plan.RhythmPoints = task.MixPlan.RhythmPoints.ToList();
+                plan.Bpm = task.MixPlan.Bpm;
+                plan.BeatQuality = task.MixPlan.BeatQuality;
             }
 
             if (!EnsureAdvancedRenderOptionsReady(plan.Segments, advancedOptions))
@@ -714,7 +721,11 @@ public partial class MainViewModel
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
                 await ApplyBeatSyncAsync(plan, advancedOptions, ct);
                 if (task.MixPlan != null && plan.RhythmPoints.Count > 0)
+                {
                     task.MixPlan.RhythmPoints = plan.RhythmPoints.ToList();
+                    task.MixPlan.Bpm = plan.Bpm;
+                    task.MixPlan.BeatQuality = plan.BeatQuality;
+                }
 
                 var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
                 var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
@@ -836,21 +847,41 @@ public partial class MainViewModel
 
         if (plan.RhythmPoints.Count == 0)
         {
-            var beats = await BeatDetector.DetectBeatsAsync(_ffEnv, advancedOptions.BgmAudioPath, ct);
-            if (beats.Count == 0)
+            var detection = await BeatDetector.DetectBeatsAsync(_ffEnv, advancedOptions.BgmAudioPath, ct);
+            plan.Bpm = detection.Bpm;
+            plan.BeatQuality = detection.Quality;
+            BeatQualityText = BuildBeatQualityText(detection.Beats.Count, detection.Bpm, detection.Quality);
+            if (detection.Beats.Count == 0)
             {
                 Log("BGM 卡点检测未返回有效 beat，自动使用原始切点。");
                 return;
             }
 
-            plan.RhythmPoints = new AudioBeatPlanner().BuildAlignedRhythmPoints(beats, plan.Segments);
+            plan.RhythmPoints = new AudioBeatPlanner().BuildAlignedRhythmPoints(detection.Beats, plan.Segments);
         }
 
         if (plan.RhythmPoints.Count == 0)
             return;
 
+        BeatQualityText = BuildBeatQualityText(plan.RhythmPoints.Count, plan.Bpm, plan.BeatQuality);
         plan.TotalDurationSeconds = EstimateBeatSyncedTotalDuration(plan.Segments, plan.RhythmPoints);
         Log($"BGM 卡点启用：生成 {plan.RhythmPoints.Count} 个节奏切点，预计时长 {plan.TotalDurationSeconds:F2}s。");
+    }
+
+    private static string BuildBeatQualityText(int beatCount, double bpm, BeatQuality quality)
+    {
+        if (quality == BeatQuality.None || beatCount == 0)
+            return "未检测到有效拍点";
+
+        var qualityText = quality switch
+        {
+            BeatQuality.High => "高",
+            BeatQuality.Medium => "中",
+            BeatQuality.Low => "低",
+            _ => "无"
+        };
+        var bpmText = bpm > 0 ? $"{bpm:F0} BPM" : "BPM 未知";
+        return $"检测到 {beatCount} 拍 ({bpmText})｜精度：{qualityText}";
     }
 
     private void ApplyDedupAudit(MixTask task, OutputVideoPlan plan, RenderResult result)
@@ -926,7 +957,9 @@ public partial class MainViewModel
                 TransitionType = t.TransitionType,
                 DurationSeconds = t.DurationSeconds
             }).ToList(),
-            RhythmPoints = task.MixPlan.RhythmPoints.ToList()
+            RhythmPoints = task.MixPlan.RhythmPoints.ToList(),
+            Bpm = task.MixPlan.Bpm,
+            BeatQuality = task.MixPlan.BeatQuality
         };
 
         var previewAdvancedOptions = BuildAdvancedRenderOptions();

@@ -284,12 +284,14 @@ public partial class MainViewModel
 
         BgmAudioPath = dlg.FileName;
         EnableBgmMix = true;
+        BeatQualityText = "等待检测";
     }
 
     [RelayCommand]
     private void ClearBgmAudio()
     {
         BgmAudioPath = string.Empty;
+        BeatQualityText = "未检测";
     }
 
     [RelayCommand]

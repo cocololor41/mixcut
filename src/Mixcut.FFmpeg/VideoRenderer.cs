@@ -802,6 +802,8 @@ public class VideoRenderer
             RhythmPoints = renderPlan.RhythmPoints.Count > 0
                 ? renderPlan.RhythmPoints.ToList()
                 : renderPlan.Plan.RhythmPoints.ToList(),
+            Bpm = renderPlan.Bpm > 0 ? renderPlan.Bpm : renderPlan.Plan.Bpm,
+            BeatQuality = renderPlan.BeatQuality != BeatQuality.None ? renderPlan.BeatQuality : renderPlan.Plan.BeatQuality,
             CompressionOptions = renderPlan.Plan.CompressionOptions
         };
     }
