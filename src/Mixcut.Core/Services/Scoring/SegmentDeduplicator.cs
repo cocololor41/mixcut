@@ -13,6 +13,7 @@ public class SegmentDeduplicator
         _logger = logger;
     }
 
+    /// <summary>判断候选片段是否与已选片段存在时间重叠或感知哈希过近。</summary>
     public bool IsTooSimilar(
         VideoSegment candidate,
         IEnumerable<VideoSegment> selected,
@@ -45,6 +46,7 @@ public class SegmentDeduplicator
         return false;
     }
 
+    /// <summary>按分数从高到低保留非重复候选，过滤同源时间重叠和视觉近似片段。</summary>
     public List<VideoSegment> Deduplicate(
         List<VideoSegment> candidates,
         double timeOverlapThreshold = 0.5,
@@ -78,6 +80,7 @@ public class SegmentDeduplicator
         return result;
     }
 
+    /// <summary>计算同一素材内两个片段的时间重叠比例。</summary>
     public static double ComputeTimeOverlap(VideoSegment a, VideoSegment b)
     {
         if (a.SourceIndex != b.SourceIndex) return 0;
@@ -90,6 +93,7 @@ public class SegmentDeduplicator
         return minDur > 0 ? overlap / minDur : 0;
     }
 
+    /// <summary>计算两个 64 位感知哈希之间的汉明距离。</summary>
     public static int HammingDistance(ulong a, ulong b)
     {
         ulong xor = a ^ b;

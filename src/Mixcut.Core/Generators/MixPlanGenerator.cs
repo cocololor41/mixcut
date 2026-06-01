@@ -11,6 +11,7 @@ public class MixPlanGenerator
         _segmentGenerator = segmentGenerator;
     }
 
+    /// <summary>从素材池生成一个包含指定数量片段的混剪计划。</summary>
     public MixPlan Generate(
         List<MediaInfo> mediaPool,
         int segmentCount = 5,
@@ -29,6 +30,7 @@ public class MixPlanGenerator
         };
     }
 
+    /// <summary>为单个素材生成只包含一个片段的混剪计划。</summary>
     public MixPlan GenerateFromSingle(MediaInfo media)
     {
         var segment = _segmentGenerator.GenerateSingleSegment(media, 0);
@@ -38,6 +40,7 @@ public class MixPlanGenerator
         };
     }
 
+    /// <summary>批量生成多条混剪计划，每条计划使用相同的片段数量配置。</summary>
     public List<MixPlan> GenerateBatch(
         List<MediaInfo> mediaPool,
         int planCount,

@@ -10,6 +10,7 @@ namespace Mixcut.FFmpeg;
 /// </summary>
 public class CompressionCommandBuilder
 {
+    /// <summary>根据压缩配置、时长和目标分辨率估算单条输出视频体积。</summary>
     public static double EstimateOutputSizeMb(VideoCompressionOptions comp, double durationSeconds, int width, int height)
     {
         if (durationSeconds <= 0)
@@ -27,6 +28,7 @@ public class CompressionCommandBuilder
         return (videoKbps + audioKbps) * durationSeconds / 8192.0;
     }
 
+    /// <summary>用 CRF、分辨率和编码器类型估算经验视频码率。</summary>
     private static double EstimateCrfVideoKbps(int crf, int width, int height, VideoCodec codec)
     {
         var pixels = Math.Max(1, width) * Math.Max(1, height);

@@ -211,10 +211,10 @@ public class VideoRenderer
 
         if (!videoBaseBuilt)
             AppendVideoBaseFilter(
-            sb,
-            concatVideoInputs,
-            segments,
-            useVideoTransitions ? plan.Transitions : Array.Empty<TransitionHint>());
+                sb,
+                concatVideoInputs,
+                segments,
+                useVideoTransitions ? plan.Transitions : Array.Empty<TransitionHint>());
 
         if (bgmInputIndex >= 0 && advancedOptions != null)
         {
@@ -260,6 +260,7 @@ public class VideoRenderer
         return args;
     }
 
+    /// <summary>在启用卡点混剪时生成临时片段列表，用节奏点微调每段渲染时长。</summary>
     private static IReadOnlyList<VideoSegment> ResolveRenderSegments(OutputVideoPlan plan, AdvancedRenderOptions? advancedOptions)
     {
         if (advancedOptions?.EnableBeatSync != true || plan.RhythmPoints.Count == 0 || plan.Segments.Count < 2)
@@ -282,6 +283,7 @@ public class VideoRenderer
         return changed ? adjusted : plan.Segments;
     }
 
+    /// <summary>把输出时间轴上的节奏切点转换为每个源片段的实际截取时长。</summary>
     private static List<double> ResolveBeatSyncedDurations(IReadOnlyList<VideoSegment> segments, IReadOnlyList<double> rhythmPoints)
     {
         var durations = new List<double>(segments.Count);
@@ -379,6 +381,7 @@ public class VideoRenderer
         }
     }
 
+    /// <summary>构建视频主链路；无转场时 concat，有 fade/dissolve 时串联 xfade。</summary>
     private static void AppendVideoBaseFilter(
         StringBuilder sb,
         IReadOnlyList<string> videoLabels,
@@ -418,6 +421,7 @@ public class VideoRenderer
             var duration = Math.Min(
                 Math.Clamp(hint.DurationSeconds, 0.05, 2.0),
                 Math.Min(segments[i - 1].DurationSeconds, segments[i].DurationSeconds) / 2.0);
+            // xfade 的 offset 基于当前已输出时长，减去转场重叠时长后开始过渡。
             var offset = Math.Max(0, elapsed - duration);
             var transition = hint.TransitionType == "dissolve" ? "dissolve" : "fade";
             var output = i == videoLabels.Count - 1 ? "[outv_base]" : $"[vx{i}]";
@@ -782,6 +786,7 @@ public class VideoRenderer
         return RenderAsync(plan, outputPath, ct, progress, compression, audioSettings, renderPlan.Options, advancedOptions);
     }
 
+    /// <summary>为 RenderPlan 重建临时 OutputVideoPlan，避免渲染入口修改调用方传入对象。</summary>
     private static OutputVideoPlan BuildTemporaryRenderPlan(RenderPlan renderPlan)
     {
         return new OutputVideoPlan

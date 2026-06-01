@@ -9,6 +9,7 @@ public static class BeatDetector
     private static readonly Regex TimeRegex = new(@"pts_time:(?<time>\d+(?:\.\d+)?)", RegexOptions.Compiled);
     private static readonly Regex RmsRegex = new(@"RMS_level[=:]\s*(?<rms>-?\d+(?:\.\d+)?)", RegexOptions.Compiled);
 
+    /// <summary>用 FFmpeg astats/ametadata 粗略检测音频起音点，失败时返回空列表。</summary>
     public static async Task<List<double>> DetectBeatsAsync(FfmpegEnvironment env, string audioPath, CancellationToken ct)
     {
         if (env.FfmpegPath == null || string.IsNullOrWhiteSpace(audioPath) || !File.Exists(audioPath))
@@ -48,6 +49,7 @@ public static class BeatDetector
         }
     }
 
+    /// <summary>从 FFmpeg 元数据输出中提取 RMS 局部峰值对应的时间戳。</summary>
     private static List<double> ExtractPeakTimes(string stderr)
     {
         var frames = new List<(double time, double rms)>();
@@ -69,10 +71,12 @@ public static class BeatDetector
         if (frames.Count < 3)
             return new List<double>();
 
+        // RMS_level 是负 dB 值，阈值取平均值上浮 3dB，并用 -35dB 兜底过滤弱信号。
         var threshold = Math.Max(-35, frames.Average(f => f.rms) + 3);
         var peaks = new List<double>();
         for (var i = 1; i < frames.Count - 1; i++)
         {
+            // 只保留局部峰值，并用 0.3 秒窗口去重，避免同一次鼓点被重复识别。
             if (frames[i].rms >= threshold &&
                 frames[i].rms >= frames[i - 1].rms &&
                 frames[i].rms >= frames[i + 1].rms &&

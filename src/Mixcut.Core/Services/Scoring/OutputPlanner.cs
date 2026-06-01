@@ -21,6 +21,7 @@ public class OutputPlanner
         _debugLog = debugLog;
     }
 
+    /// <summary>从已评分候选池生成指定数量的输出计划，并控制跨成片相似度与素材复用。</summary>
     public List<OutputVideoPlan> GeneratePlans(
         List<VideoSegment> scoredPool,
         int outputCount,
@@ -95,6 +96,7 @@ public class OutputPlanner
         return plans;
     }
 
+    /// <summary>根据候选池总时长和复用系数估算最多可生成多少条成片。</summary>
     public int EstimateMaxOutputCount(List<VideoSegment> pool, double targetDuration, double reuseFactor = 1.3)
     {
         double totalValid = pool.Where(s => !s.IsRejected).Sum(s => s.DurationSeconds);
@@ -102,6 +104,7 @@ public class OutputPlanner
         return (int)Math.Floor(totalValid * reuseFactor / targetDuration);
     }
 
+    /// <summary>按评分、去重、同源间隔和使用次数约束挑选一条输出计划的片段序列。</summary>
     private OutputVideoPlan? BuildSingleOutput(
         List<VideoSegment> pool,
         ScoringWeights weights,
@@ -139,6 +142,7 @@ public class OutputPlanner
             var deduped = selectable
                 .Where(c => !deduplicator.IsTooSimilar(c, selected))
                 .ToList();
+            // 候选过少时先放宽 hash 距离阈值，仍无候选才回退到原始可选池，保证组片不中断。
             if (deduped.Count < 3 && selectable.Count > deduped.Count)
                 deduped = selectable.Where(c => !deduplicator.IsTooSimilar(c, selected, hashDistanceThreshold: 8)).ToList();
             if (deduped.Count == 0)
@@ -148,6 +152,7 @@ public class OutputPlanner
             var sourceFiltered = deduped
                 .Where(c => IsSourceAllowed(c, selected, maxSegments, 2))
                 .ToList();
+            // 同源素材默认间隔 2 个其他片段；素材不足时降级为间隔 1，最后再回退到去重后的候选。
             if (sourceFiltered.Count < 3 && deduped.Count > sourceFiltered.Count)
                 sourceFiltered = deduped.Where(c => IsSourceAllowed(c, selected, maxSegments, 1)).ToList();
             if (sourceFiltered.Count == 0)
@@ -182,6 +187,7 @@ public class OutputPlanner
         return plan;
     }
 
+    /// <summary>根据运行时转场概率和时长范围为相邻片段生成 fade/dissolve 提示。</summary>
     private void AddTransitions(OutputVideoPlan plan, ResolvedMixcutOptions? options)
     {
         var probability = Math.Clamp(options?.TransitionProbability ?? 0, 0, 1);
@@ -204,6 +210,7 @@ public class OutputPlanner
         }
     }
 
+    /// <summary>结合基础评分、新鲜度和多样性奖励计算当前选择轮次的动态分数。</summary>
     private double ComputeDynamicScore(
         VideoSegment candidate,
         List<VideoSegment> selected,
@@ -221,6 +228,7 @@ public class OutputPlanner
         return (baseScore * baseWeight + freshness * freshnessWeight + diversityBonus * diversityWeight) / total;
     }
 
+    /// <summary>根据同源重复和近邻视觉相似度计算候选片段的多样性奖励。</summary>
     private double ComputeDiversityBonus(VideoSegment candidate, List<VideoSegment> selected, ScoringWeights weights)
     {
         if (selected.Count == 0) return 1.0;
@@ -252,6 +260,7 @@ public class OutputPlanner
         return Math.Max(0, score);
     }
 
+    /// <summary>按用户选择的素材使用策略从动态评分结果中挑出下一个片段。</summary>
     private (VideoSegment? seg, double score) SelectCandidate(
         List<(VideoSegment seg, double score)> candidates,
         SourceUsageStrategy strategy,
@@ -286,6 +295,7 @@ public class OutputPlanner
         };
     }
 
+    /// <summary>判断候选片段是否满足同源使用上限和同源间隔要求。</summary>
     private static bool IsSourceAllowed(VideoSegment candidate, List<VideoSegment> selected, int maxSegments, int gap)
     {
         var maxPerSource = Math.Max(1, (int)Math.Floor(maxSegments * 0.4));
@@ -296,6 +306,7 @@ public class OutputPlanner
         return lastSameIndex < 0 || selected.Count - lastSameIndex - 1 >= gap;
     }
 
+    /// <summary>优先按原始文件路径判断两个片段是否来自同一素材。</summary>
     private static bool IsSameSource(VideoSegment a, VideoSegment b)
     {
         if (!string.IsNullOrWhiteSpace(a.SourceFilePath) && !string.IsNullOrWhiteSpace(b.SourceFilePath))
@@ -303,6 +314,7 @@ public class OutputPlanner
         return a.SourceIndex == b.SourceIndex;
     }
 
+    /// <summary>输出本轮去重过滤数量，便于排查候选池被过度收缩的问题。</summary>
     private void LogDedup(string reason, int before, int after)
     {
         var filtered = Math.Max(0, before - after);

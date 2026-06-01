@@ -9,6 +9,7 @@ namespace Mixcut.Core.Services;
 /// </summary>
 public class CandidateSegmentBuilder
 {
+    /// <summary>创建候选片段构建器；当前分段策略使用确定性时长，不依赖随机数。</summary>
     public CandidateSegmentBuilder(Random? rng = null)
     {
     }
@@ -19,6 +20,7 @@ public class CandidateSegmentBuilder
     /// <param name="sources">源视频信息列表</param>
     /// <param name="options">组片参数</param>
     /// <returns>候选片段列表</returns>
+    /// <summary>按 AutoMixOptions 中的片段时长范围生成固定窗口候选片段。</summary>
     public List<VideoSegment> BuildCandidatePool(
         List<SourceVideoInfo> sources,
         AutoMixOptions options)
@@ -30,6 +32,7 @@ public class CandidateSegmentBuilder
     /// 根据源视频列表和指定的片段时长范围生成候选池。
     /// 优先由调用方将 ResolvedMixcutOptions 映射到此方法。
     /// </summary>
+    /// <summary>按指定最短/最长时长生成固定滑窗候选片段，适合未做场景分析的素材。</summary>
     public List<VideoSegment> BuildCandidatePool(
         List<SourceVideoInfo> sources,
         double minDuration,
@@ -78,6 +81,7 @@ public class CandidateSegmentBuilder
     /// 过短片段合并，过长片段拆分，无效区间过滤。
     /// 如果场景检测结果不足，自动使用固定窗口兜底。
     /// </summary>
+    /// <summary>优先按场景切换点生成候选片段，并在分析不足时回退到固定滑窗分段。</summary>
     public List<VideoSegment> BuildCandidatePoolFromAnalysis(
         List<SourceVideoInfo> sources,
         List<VideoAnalysisResult> analysisResults,
@@ -143,6 +147,7 @@ public class CandidateSegmentBuilder
         return candidates;
     }
 
+    /// <summary>为单个素材生成固定滑窗兜底片段。</summary>
     private List<VideoSegment> BuildFallbackForSource(SourceVideoInfo src, int srcIdx, double minDuration, double maxDuration)
     {
         var result = new List<VideoSegment>();
@@ -171,6 +176,7 @@ public class CandidateSegmentBuilder
         return result;
     }
 
+    /// <summary>根据素材索引和起始时间生成稳定片段时长，保证重复分析结果一致。</summary>
     private static double GetDeterministicDuration(int sourceIndex, double startSeconds, double minDuration, double maxDuration)
     {
         if (maxDuration <= minDuration)
@@ -182,6 +188,7 @@ public class CandidateSegmentBuilder
         return Math.Round(duration, 2);
     }
 
+    /// <summary>为片段构建稳定渲染种子，使同一片段的滤镜策略可复现。</summary>
     private static int BuildRenderSeed(string filePath, double startSeconds, double durationSeconds, int sourceIndex)
     {
         return HashCode.Combine(
@@ -191,6 +198,7 @@ public class CandidateSegmentBuilder
             Math.Round(durationSeconds, 2));
     }
 
+    /// <summary>合并过短的场景片段，避免生成无法稳定使用的碎片。</summary>
     private static List<(double start, double end)> MergeShortSegments(
         List<(double start, double end)> segments, double minDuration)
     {
@@ -212,6 +220,7 @@ public class CandidateSegmentBuilder
         return result;
     }
 
+    /// <summary>拆分超过最长时长的场景片段，并过滤过短拆分结果。</summary>
     private static List<(double start, double end)> SplitLongSegments(
         List<(double start, double end)> segments, double maxDuration, double minDuration)
     {

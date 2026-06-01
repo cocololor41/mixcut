@@ -7,6 +7,7 @@ namespace Mixcut.Core.Services.Scoring;
 /// <summary>片段评分器 — 多维度加权评分</summary>
 public class SegmentScorer
 {
+    /// <summary>为候选片段批量计算综合评分，并标记无法参与组片的低质量片段。</summary>
     public void ScoreAll(List<VideoSegment> segments, ScoringWeights weights)
     {
         foreach (var seg in segments)
@@ -38,6 +39,7 @@ public class SegmentScorer
         }
     }
 
+    /// <summary>根据黑白帧、亮度和清晰度计算画面质量分。</summary>
     public double ComputeQualityScore(SegmentFeatures f, ScoringWeights w)
     {
         double score = 1.0;
@@ -56,6 +58,7 @@ public class SegmentScorer
         return Clamp01(score);
     }
 
+    /// <summary>根据平均运动强度和风格偏好计算运动匹配分。</summary>
     public double ComputeMotionScore(SegmentFeatures f, ScoringWeights w)
     {
         double motion = Math.Min(f.MeanMotion / 0.5, 1.0);
@@ -63,6 +66,7 @@ public class SegmentScorer
         return Clamp01(1.0 - distance / Math.Max(w.MotionTolerance, 0.1));
     }
 
+    /// <summary>根据片段时长接近理想节奏区间的程度计算节奏分。</summary>
     public double ComputeRhythmScore(double duration, ScoringWeights w)
     {
         if (duration < w.MinSegmentDuration * 0.5) return 0;
@@ -73,6 +77,7 @@ public class SegmentScorer
         return Clamp01(1.0 - diff / ideal);
     }
 
+    /// <summary>根据运动、色彩丰富度和清晰度计算风格匹配分。</summary>
     public double ComputeStyleMatchScore(SegmentFeatures f, ScoringWeights w)
     {
         double score = 1.0;
