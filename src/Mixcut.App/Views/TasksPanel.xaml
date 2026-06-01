@@ -189,7 +189,7 @@
                     <Grid Grid.Row="2" Margin="4,0,4,4">
 
                         <!-- 队列 -->
-                        <Grid Visibility="{Binding IsQueueTabVisible}">
+                        <Grid Visibility="{Binding IsQueueTabVisible, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="暂无任务，请先导入素材并生成任务。"
                                        Style="{StaticResource EmptyGuideStyle}"
                                        Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
@@ -222,7 +222,7 @@
                         </Grid>
 
                         <!-- 结果 -->
-                        <Grid Visibility="{Binding IsResultsTabVisible}">
+                        <Grid Visibility="{Binding IsResultsTabVisible, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="暂无输出结果，任务完成后会显示在这里"
                                        Style="{StaticResource EmptyGuideStyle}"
                                        Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
@@ -250,11 +250,13 @@
                         </Grid>
 
                         <!-- 日志 -->
-                        <Grid Visibility="{Binding IsLogsTabVisible}">
+                        <Grid Visibility="{Binding IsLogsTabVisible, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="暂无运行日志" Style="{StaticResource EmptyGuideStyle}"
                                        Visibility="{Binding HasTaskLogs, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                             <ListBox ItemsSource="{Binding TaskLogs}"
                                      Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      Visibility="{Binding HasTaskLogs, Converter={StaticResource BoolToVisibility}}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -267,11 +269,13 @@
                         </Grid>
 
                         <!-- 错误 -->
-                        <Grid Visibility="{Binding IsErrorsTabVisible}">
+                        <Grid Visibility="{Binding IsErrorsTabVisible, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}"
                                        Visibility="{Binding HasTaskErrors, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                             <ListBox ItemsSource="{Binding TaskErrors}"
                                      Background="Transparent" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
                                      Visibility="{Binding HasTaskErrors, Converter={StaticResource BoolToVisibility}}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -284,7 +288,7 @@
                         </Grid>
 
                         <!-- FFmpeg -->
-                        <Grid Visibility="{Binding IsFfmpegTabVisible}">
+                        <Grid Visibility="{Binding IsFfmpegTabVisible, Converter={StaticResource BoolToVisibility}}">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <TextBlock Text="{Binding SelectedFfmpegLog}" FontSize="11"
                                            Foreground="{StaticResource TextSecondary}"
@@ -294,7 +298,7 @@
                         </Grid>
 
                         <!-- 诊断 -->
-                        <StackPanel Visibility="{Binding IsDiagnosticsTabVisible}"
+                        <StackPanel Visibility="{Binding IsDiagnosticsTabVisible, Converter={StaticResource BoolToVisibility}}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,20,0,0">
                             <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
                                        FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
