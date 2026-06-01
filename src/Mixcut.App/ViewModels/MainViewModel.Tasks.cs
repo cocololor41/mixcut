@@ -7,8 +7,10 @@ using CommunityToolkit.Mvvm.Input;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services.Rhythm;
+using Mixcut.Core.Services.Scoring;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 
@@ -240,14 +242,22 @@ public partial class MainViewModel
     private ObservableCollection<OutputVideoInfo> _outputResults = new();
 
     /// <summary>导入输出结果到底部表格</summary>
-    public void AddOutputResult(string filePath, string status)
+    public void AddOutputResult(
+        string filePath,
+        string status,
+        OutputAuditRecord? auditRecord = null,
+        double dedupScore = 0,
+        Core.Models.Dedup.DedupRiskLevel dedupRiskLevel = Core.Models.Dedup.DedupRiskLevel.Low)
     {
         var fi = new FileInfo(filePath);
         OutputResults.Add(new OutputVideoInfo
         {
             FileName = fi.Name,
             FileSize = fi.Exists ? fi.Length : 0,
-            Status = status
+            Status = status,
+            DedupScore = dedupScore,
+            DedupRiskLevel = dedupRiskLevel,
+            AuditRecord = auditRecord
         });
         OnPropertyChanged(nameof(HasOutputResults));
     }
@@ -663,7 +673,8 @@ public partial class MainViewModel
                     RenderSeed = s.RenderSeed,
                     HasAudio = s.HasAudio
                 }).ToList() ?? new(),
-                TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0
+                TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0,
+                AudioFilePath = ResolvePlanAudioFilePath(audioSettings, advancedOptions)
             };
             if (task.MixPlan != null)
             {
@@ -741,9 +752,14 @@ public partial class MainViewModel
                     }
                 }
 
-                // 记录输出结果
-                App.Current.Dispatcher.Invoke(() =>
-                    AddOutputResult(task.OutputPath, result.Success ? "成功" : "失败"));
+                if (result.Success)
+                    ApplyDedupAudit(task, plan, result);
+                else
+                {
+                    // 记录失败结果，成功结果会附带去重审计后再写入。
+                    App.Current.Dispatcher.Invoke(() =>
+                        AddOutputResult(task.OutputPath, "失败"));
+                }
                 RefreshTaskDashboard();
             }
             catch (OperationCanceledException)
@@ -835,6 +851,36 @@ public partial class MainViewModel
 
         plan.TotalDurationSeconds = EstimateBeatSyncedTotalDuration(plan.Segments, plan.RhythmPoints);
         Log($"BGM 卡点启用：生成 {plan.RhythmPoints.Count} 个节奏切点，预计时长 {plan.TotalDurationSeconds:F2}s。");
+    }
+
+    private void ApplyDedupAudit(MixTask task, OutputVideoPlan plan, RenderResult result)
+    {
+        var dedupService = new DedupScoreService();
+        var history = OutputResults
+            .Select(r => r.AuditRecord)
+            .Where(r => r != null)
+            .Cast<OutputAuditRecord>()
+            .ToList();
+        var score = dedupService.Score(plan, history);
+        var auditRecord = dedupService.BuildAuditRecord(plan, result.OutputPath, history);
+        auditRecord.ScoreBreakdown = score;
+        auditRecord.DedupScore = score.DedupScore;
+        auditRecord.RiskLevel = score.RiskLevel;
+
+        task.DedupScore = score.DedupScore;
+        task.DedupRiskLevel = score.RiskLevel;
+        App.Current.Dispatcher.Invoke(() =>
+            AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel));
+    }
+
+    private static string? ResolvePlanAudioFilePath(AudioSettings audioSettings, AdvancedRenderOptions advancedOptions)
+    {
+        if (advancedOptions.EnableBgmMix && !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath))
+            return advancedOptions.BgmAudioPath;
+
+        return audioSettings.Mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(audioSettings.NewAudioPath)
+            ? audioSettings.NewAudioPath
+            : null;
     }
 
     private static double EstimateBeatSyncedTotalDuration(IReadOnlyList<VideoSegment> segments, IReadOnlyList<double> rhythmPoints)

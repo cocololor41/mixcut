@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
+using Mixcut.Core.Models.Dedup;
 using TaskStatus = Mixcut.Core.Enums.TaskStatus;
 
 namespace Mixcut.Core.Models;
@@ -9,6 +10,8 @@ public class MixTask : INotifyPropertyChanged
 {
     private TaskStatus _status = TaskStatus.Pending;
     private double _progressPercent;
+    private double _dedupScore;
+    private DedupRiskLevel _dedupRiskLevel = DedupRiskLevel.Low;
     private string? _errorMessage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -53,6 +56,40 @@ public class MixTask : INotifyPropertyChanged
         get => _errorMessage;
         set { if (_errorMessage != value) { _errorMessage = value; OnPropertyChanged(); } }
     }
+
+    [JsonPropertyName("dedup_score")]
+    public double DedupScore
+    {
+        get => _dedupScore;
+        set
+        {
+            if (Math.Abs(_dedupScore - value) <= 0.0001) return;
+            _dedupScore = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DedupRiskText));
+        }
+    }
+
+    [JsonPropertyName("dedup_risk_level")]
+    public DedupRiskLevel DedupRiskLevel
+    {
+        get => _dedupRiskLevel;
+        set
+        {
+            if (_dedupRiskLevel == value) return;
+            _dedupRiskLevel = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DedupRiskText));
+        }
+    }
+
+    [JsonIgnore]
+    public string DedupRiskText => DedupRiskLevel switch
+    {
+        DedupRiskLevel.High => $"高风险 🔴 {DedupScore:P0}",
+        DedupRiskLevel.Medium => $"中风险 🟡 {DedupScore:P0}",
+        _ => $"低风险 🟢 {DedupScore:P0}"
+    };
 
     private void OnPropertyChanged([CallerMemberName] string? name = null)
         => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

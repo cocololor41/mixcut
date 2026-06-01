@@ -212,6 +212,8 @@
                                     </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="状态" Width="48"
                                                         Binding="{Binding Status}" />
+                                    <DataGridTextColumn Header="风险" Width="80"
+                                                        Binding="{Binding DedupRiskText}" />
                                     <DataGridTextColumn Header="进度" Width="40"
                                                         Binding="{Binding ProgressPercent, StringFormat={}{0:F0}%}" />
                                 </DataGrid.Columns>
