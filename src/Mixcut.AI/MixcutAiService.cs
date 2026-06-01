@@ -1,5 +1,6 @@
 using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Services.Ai;
+using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
 using Mixcut.FFmpeg;
 
@@ -11,17 +12,23 @@ public class MixcutAiService : IAiAnalysisService
     private readonly string _subtitleOutputDirectory;
     private readonly FfmpegEnvironment? _ffEnv;
     private readonly Func<string, CancellationToken, Task<List<VisualTag>>>? _visualTagProvider;
+    private readonly Func<string, CancellationToken, Task<List<OcrTextBlock>>>? _ocrBlockProvider;
+    private readonly Func<string, bool> _fileExists;
 
     public MixcutAiService(
         WhisperSubtitleGenerator subtitleGenerator,
         string? subtitleOutputDirectory = null,
         FfmpegEnvironment? ffEnv = null,
-        Func<string, CancellationToken, Task<List<VisualTag>>>? visualTagProvider = null)
+        Func<string, CancellationToken, Task<List<VisualTag>>>? visualTagProvider = null,
+        Func<string, CancellationToken, Task<List<OcrTextBlock>>>? ocrBlockProvider = null,
+        Func<string, bool>? fileExistsProvider = null)
     {
         _subtitleGenerator = subtitleGenerator;
         _subtitleOutputDirectory = subtitleOutputDirectory ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output", "subtitles");
         _ffEnv = ffEnv;
         _visualTagProvider = visualTagProvider;
+        _ocrBlockProvider = ocrBlockProvider;
+        _fileExists = fileExistsProvider ?? File.Exists;
     }
 
     public async Task<AiAnalysisResult> AnalyzeAsync(string filePath, CancellationToken ct = default)
@@ -33,7 +40,7 @@ public class MixcutAiService : IAiAnalysisService
             Provider = "Whisper.net"
         };
 
-        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        if (string.IsNullOrWhiteSpace(filePath) || !_fileExists(filePath))
         {
             result.Warnings.Add("输入文件不存在。");
             return result;
@@ -49,6 +56,15 @@ public class MixcutAiService : IAiAnalysisService
             var yoloModelPath = YoloTagger.GetDefaultModelPath();
             if (File.Exists(yoloModelPath))
                 result.VisualTags = await YoloTagger.TagVideoAsync(filePath, yoloModelPath, _ffEnv, ct);
+        }
+
+        if (_ocrBlockProvider != null)
+        {
+            result.OcrBlocks = await _ocrBlockProvider(filePath, ct);
+        }
+        else if (_ffEnv != null)
+        {
+            result.OcrBlocks = await WindowsOcrEngine.ExtractSubtitlesAsync(filePath, _ffEnv, ct);
         }
 
         return result;
