@@ -622,6 +622,21 @@ public partial class MainViewModel
         };
     }
 
+    private static ExportProfile CloneExportProfile(ExportProfile profile)
+    {
+        return new ExportProfile
+        {
+            Name = profile.Name,
+            FileSuffix = profile.FileSuffix,
+            OutputWidth = profile.OutputWidth,
+            OutputHeight = profile.OutputHeight,
+            VideoCodec = profile.VideoCodec,
+            Crf = profile.Crf,
+            FrameRate = profile.FrameRate,
+            Enabled = profile.Enabled
+        };
+    }
+
     /// <summary>
     /// 开始批量生成 — 按任务队列逐个调用 FFmpeg 渲染。
     /// 支持暂停（CancelToken）、异常捕获、输出结果记录。
@@ -728,37 +743,69 @@ public partial class MainViewModel
                 }
 
                 var resolvedOpts = BuildResolvedOptions(BuildUserMixOptions());
-                var result = await _renderer.RenderAsync(plan, task.OutputPath, ct, progress,
-                    compression: compressionSettings,
-                    audioSettings: audioSettings,
-                    resolvedOptions: resolvedOpts,
-                    advancedOptions: advancedOptions);
+                var enabledProfiles = ExportProfiles.Where(p => p.Enabled).ToList();
+                var useExportProfiles = enabledProfiles.Count > 1;
+                var renderProfiles = useExportProfiles
+                    ? enabledProfiles.Cast<ExportProfile?>().ToList()
+                    : new List<ExportProfile?> { enabledProfiles.FirstOrDefault() };
+                task.ExportProfiles = enabledProfiles.Select(CloneExportProfile).ToList();
 
-                task.Status = result.Success
+                RenderResult? failedResult = null;
+                VideoCompressionOptions? failedCompression = null;
+                var successfulResults = new List<RenderResult>();
+                foreach (var profile in renderProfiles)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var outputPath = ExportProfile.BuildOutputPath(task.OutputPath, profile, useExportProfiles);
+                    var renderPlan = CloneOutputPlan(plan);
+                    renderPlan.OutputFileName = Path.GetFileName(outputPath);
+                    var profileCompression = BuildCompressionForExportProfile(compressionSettings, profile, useExportProfiles);
+
+                    Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+                    var result = await _renderer.RenderAsync(renderPlan, outputPath, ct, progress,
+                        compression: profileCompression,
+                        audioSettings: audioSettings,
+                        resolvedOptions: resolvedOpts,
+                        advancedOptions: advancedOptions);
+
+                    if (result.Success)
+                    {
+                        successfulResults.Add(result);
+                        continue;
+                    }
+
+                    failedResult = result;
+                    failedCompression = profileCompression;
+                    break;
+                }
+
+                task.Status = failedResult == null
                     ? Core.Enums.TaskStatus.Succeeded
                     : Core.Enums.TaskStatus.Failed;
-                task.ProgressPercent = result.Success
+                task.ProgressPercent = failedResult == null
                     ? 100
                     : Math.Clamp(task.ProgressPercent, 0, 99);
 
-                if (!result.Success)
+                if (failedResult != null)
                 {
                     // 取最后 2000 字符，确保捕获到具体错误信息
-                    var logTail = result.FfmpegLog.Length > 2000
-                        ? result.FfmpegLog[^2000..]
-                        : result.FfmpegLog;
+                    var logTail = failedResult.FfmpegLog.Length > 2000
+                        ? failedResult.FfmpegLog[^2000..]
+                        : failedResult.FfmpegLog;
                     task.ErrorMessage = logTail;
-                    Log($"Render FAILED: {task.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
-                    if (RenderFailureClassifier.IsGpuFailure(result) &&
-                        compressionSettings.SelectedGpuEncoder is { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None })
+                    Log($"Render FAILED: {failedResult.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
+                    if (RenderFailureClassifier.IsGpuFailure(failedResult) &&
+                        failedCompression?.SelectedGpuEncoder is { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None })
                     {
-                        compressionSettings.SelectedGpuEncoder =
+                        var cpuFallback =
                             AvailableGpuEncoders.FirstOrDefault(e => e.Type == GpuEncoderType.Cpu)
                             ?? new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264);
+                        failedCompression.SelectedGpuEncoder = cpuFallback;
+                        compressionSettings.SelectedGpuEncoder = cpuFallback;
                         Log("检测到 GPU 编码失败，已自动回退 CPU 编码并准备重试。");
                     }
 
-                    if (IsRecoverableRenderFailure(result) && task.RetryCount < 3)
+                    if (IsRecoverableRenderFailure(failedResult) && task.RetryCount < 3)
                     {
                         task.RetryCount++;
                         task.Status = Core.Enums.TaskStatus.Retrying;
@@ -772,13 +819,16 @@ public partial class MainViewModel
                     }
                 }
 
-                if (result.Success)
-                    ApplyDedupAudit(task, plan, result);
+                if (failedResult == null)
+                {
+                    foreach (var result in successfulResults)
+                        ApplyDedupAudit(task, plan, result);
+                }
                 else
                 {
                     // 记录失败结果，成功结果会附带去重审计后再写入。
                     App.Current.Dispatcher.Invoke(() =>
-                        AddOutputResult(task.OutputPath, "失败"));
+                        AddOutputResult(failedResult.OutputPath, "失败"));
                 }
                 RefreshTaskDashboard();
             }
@@ -817,13 +867,23 @@ public partial class MainViewModel
         if (pendingTasks.Count == 0)
             return true;
 
-        var (width, height) = ResolveEstimatedOutputSize();
+        var enabledProfiles = ExportProfiles.Where(p => p.Enabled).ToList();
+        var useExportProfiles = enabledProfiles.Count > 1;
+        var renderProfiles = useExportProfiles
+            ? enabledProfiles.Cast<ExportProfile?>().ToList()
+            : new List<ExportProfile?> { null };
+        var (defaultWidth, defaultHeight) = ResolveEstimatedOutputSize();
         var estimatedMb = pendingTasks.Sum(t =>
-            CompressionCommandBuilder.EstimateOutputSizeMb(
-                compressionSettings,
-                Math.Max(1, t.MixPlan?.TotalDuration ?? MaxOutputDurationSeconds),
-                width,
-                height));
+        {
+            var duration = Math.Max(1, t.MixPlan?.TotalDuration ?? MaxOutputDurationSeconds);
+            return renderProfiles.Sum(profile =>
+            {
+                var compression = BuildCompressionForExportProfile(compressionSettings, profile, useExportProfiles);
+                var width = useExportProfiles && profile != null ? profile.OutputWidth : defaultWidth;
+                var height = useExportProfiles && profile != null ? profile.OutputHeight : defaultHeight;
+                return CompressionCommandBuilder.EstimateOutputSizeMb(compression, duration, width, height);
+            });
+        });
         var root = Path.GetPathRoot(Path.GetFullPath(outputDir));
         if (string.IsNullOrWhiteSpace(root))
             return true;

@@ -243,6 +243,23 @@
                             </StackPanel>
                         </Border>
 
+                        <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="8,6" Margin="0,0,0,8">
+                            <StackPanel>
+                                <TextBlock Text="多规格导出" Foreground="{StaticResource TextSecondary}"
+                                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                <ItemsControl ItemsSource="{Binding ExportProfiles}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding DisplayName}"
+                                                      IsChecked="{Binding Enabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      Foreground="{StaticResource TextPrimary}"
+                                                      Margin="0,2,0,0" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
                         <Expander Header="高级压缩参数" Margin="0,4,0,0" IsExpanded="False"
                                   Foreground="{StaticResource TextMuted}">
                             <StackPanel Margin="0,4,0,0">

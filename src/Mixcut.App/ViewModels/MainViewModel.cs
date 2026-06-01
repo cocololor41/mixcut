@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -417,6 +418,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _selectedGpuEncoderIndex;
 
     [ObservableProperty]
+    private ObservableCollection<ExportProfile> _exportProfiles = new();
+
+    [ObservableProperty]
     private bool _enableWatermarkText;
 
     [ObservableProperty]
@@ -822,6 +826,85 @@ public partial class MainViewModel : ObservableObject, IDisposable
             : AvailableGpuEncoders.FirstOrDefault(e => e.Type == selected.Type && e.VideoCodec == requestedCodec) ?? selected;
     }
 
+    private VideoCompressionOptions BuildCompressionForExportProfile(
+        VideoCompressionOptions source,
+        ExportProfile? profile,
+        bool applyProfile)
+    {
+        var compression = new VideoCompressionOptions
+        {
+            Enabled = source.Enabled,
+            CompressionMode = source.CompressionMode,
+            OutputResolution = source.OutputResolution,
+            VideoFit = source.VideoFit,
+            VideoCodec = source.VideoCodec,
+            QualityLevel = source.QualityLevel,
+            LimitTargetSize = source.LimitTargetSize,
+            TargetSizeMb = source.TargetSizeMb,
+            Crf = source.Crf,
+            Preset = source.Preset,
+            VideoBitrateKbps = source.VideoBitrateKbps,
+            AudioBitrateKbps = source.AudioBitrateKbps,
+            FrameRate = source.FrameRate,
+            TwoPassEncoding = source.TwoPassEncoding,
+            Faststart = source.Faststart,
+            SelectedGpuEncoder = source.SelectedGpuEncoder
+        };
+
+        if (!applyProfile || profile == null)
+            return compression;
+
+        compression.OutputResolution = ResolveProfileResolution(profile);
+        compression.VideoCodec = profile.VideoCodec;
+        compression.Crf = Math.Clamp(profile.Crf, 0, 51);
+        compression.FrameRate = Math.Max(0, profile.FrameRate);
+        compression.SelectedGpuEncoder = ResolveProfileEncoder(source.SelectedGpuEncoder, profile.VideoCodec);
+        return compression;
+    }
+
+    private GpuEncoder? ResolveProfileEncoder(GpuEncoder? selected, VideoCodec codec)
+    {
+        if (selected is not { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None })
+            return selected;
+
+        return AvailableGpuEncoders.FirstOrDefault(e => e.Type == selected.Type && e.VideoCodec == codec)
+            ?? AvailableGpuEncoders.FirstOrDefault(e => e.Type == GpuEncoderType.Cpu)
+            ?? new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264);
+    }
+
+    private static OutputResolutionMode ResolveProfileResolution(ExportProfile profile) =>
+        (profile.OutputWidth, profile.OutputHeight) switch
+        {
+            (1080, 1920) => OutputResolutionMode.Portrait1080x1920,
+            (720, 1280) => OutputResolutionMode.Portrait720x1280,
+            (1920, 1080) => OutputResolutionMode.Landscape1920x1080,
+            (1280, 720) => OutputResolutionMode.Landscape1280x720,
+            (1080, 1080) => OutputResolutionMode.Square1080x1080,
+            _ => OutputResolutionMode.KeepOriginal
+        };
+
+    private void InitializeExportProfiles()
+    {
+        ExportProfiles = new ObservableCollection<ExportProfile>
+        {
+            new() { Name = "1080p H.264", FileSuffix = "_1080p", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H264, Crf = 22, FrameRate = 30 },
+            new() { Name = "720p H.264", FileSuffix = "_720p", OutputWidth = 720, OutputHeight = 1280, VideoCodec = VideoCodec.H264, Crf = 23, FrameRate = 30 },
+            new() { Name = "1080p H.265", FileSuffix = "_1080p_h265", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H265, Crf = 24, FrameRate = 30 }
+        };
+
+        foreach (var profile in ExportProfiles)
+            profile.PropertyChanged += OnExportProfileChanged;
+    }
+
+    private void OnExportProfileChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(ExportProfile.Enabled) || ExportProfiles.Count == 0)
+            return;
+
+        if (ExportProfiles.All(p => !p.Enabled) && sender is ExportProfile profile)
+            profile.Enabled = true;
+    }
+
     [RelayCommand]
     private void SetCompressionQuality(string level)
     {
@@ -905,6 +988,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _ffEnv.AvailableEncoders.Count > 0
                 ? _ffEnv.AvailableEncoders
                 : new[] { new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264) });
+        InitializeExportProfiles();
         _probeClient = new FfprobeClient(_ffEnv);
         _renderer = new VideoRenderer(_ffEnv);
         _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();

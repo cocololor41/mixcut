@@ -573,6 +573,93 @@ public class MixTaskTests
     }
 }
 
+// ==================== ExportProfile ====================
+
+public class ExportProfileTests
+{
+    [Fact]
+    public void ExportProfile_Default_Uses1080pH264()
+    {
+        // Arrange
+        var profile = new ExportProfile();
+
+        // Act
+        var displayName = profile.DisplayName;
+
+        // Assert
+        Assert.Equal("1080p", profile.Name);
+        Assert.Equal(1080, profile.OutputWidth);
+        Assert.Equal(1920, profile.OutputHeight);
+        Assert.Equal(VideoCodec.H264, profile.VideoCodec);
+        Assert.Contains("H.264", displayName);
+    }
+
+    [Fact]
+    public void ExportProfile_FileSuffix_BuildsCorrectSuffix()
+    {
+        // Arrange
+        var profile = new ExportProfile { FileSuffix = "_720p" };
+
+        // Act
+        var outputPath = ExportProfile.BuildOutputPath(@"C:\out\mix.mp4", profile, appendSuffix: true);
+
+        // Assert
+        Assert.EndsWith(@"mix_720p.mp4", outputPath);
+    }
+
+    [Fact]
+    public void ExportProfile_Disabled_EnabledPropertyIsFalse()
+    {
+        // Arrange
+        var profile = new ExportProfile();
+
+        // Act
+        profile.Enabled = false;
+
+        // Assert
+        Assert.False(profile.Enabled);
+    }
+
+    [Fact]
+    public void MixTask_ExportProfiles_DefaultIsEmptyList()
+    {
+        // Arrange
+        var task = new MixTask();
+
+        // Act
+        var profiles = task.ExportProfiles;
+
+        // Assert
+        Assert.Empty(profiles);
+    }
+
+    [Fact]
+    public void BuildOutputPath_SingleProfile_DoesNotAppendSuffix()
+    {
+        // Arrange
+        var profile = new ExportProfile { FileSuffix = "_1080p" };
+
+        // Act
+        var outputPath = ExportProfile.BuildOutputPath(@"C:\out\mix.mp4", profile, appendSuffix: false);
+
+        // Assert
+        Assert.Equal(@"C:\out\mix.mp4", outputPath);
+    }
+
+    [Fact]
+    public void BuildOutputPath_TwoProfiles_AppendsSuffix()
+    {
+        // Arrange
+        var profile = new ExportProfile { FileSuffix = "_1080p_h265" };
+
+        // Act
+        var outputPath = ExportProfile.BuildOutputPath(@"C:\out\mix.mp4", profile, appendSuffix: true);
+
+        // Assert
+        Assert.EndsWith(@"mix_1080p_h265.mp4", outputPath);
+    }
+}
+
 // ==================== AudioBeatPlanner ====================
 
 public class AudioBeatPlannerTests

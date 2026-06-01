@@ -24,6 +24,9 @@ public class MixTask : INotifyPropertyChanged
     [JsonPropertyName("audio_settings")]
     public AudioSettings? AudioSettings { get; set; }
 
+    [JsonPropertyName("export_profiles")]
+    public List<ExportProfile> ExportProfiles { get; set; } = new();
+
     [JsonPropertyName("strategy_fingerprint")]
     public string StrategyFingerprint { get; set; } = string.Empty;
 
