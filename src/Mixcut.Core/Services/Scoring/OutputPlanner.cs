@@ -113,6 +113,7 @@ public class OutputPlanner
         double targetDuration = minDuration + _rng.NextDouble() * (maxDuration - minDuration);
         int? lastSourceIndex = null;
         int consecutiveSame = 0;
+        var deduplicator = new SegmentDeduplicator();
 
         var candidates = pool
             .Where(s => !s.IsRejected && !usageTracker.IsOverused(s.SegmentId, maxReuse))
@@ -120,12 +121,33 @@ public class OutputPlanner
 
         while (currentDuration < targetDuration && selected.Count < maxSegments)
         {
-            var ranked = candidates
+            var selectable = candidates
                 .Where(c => !selected.Contains(c))
                 .Where(c => !(disallowAdjacentSameSource
                               && lastSourceIndex == c.SourceIndex
                               && consecutiveSame >= maxAdjacentSameSourceCount))
                 .Where(c => currentDuration + c.DurationSeconds <= targetDuration * 1.3)
+                .ToList();
+
+            var deduped = selectable
+                .Where(c => !deduplicator.IsTooSimilar(c, selected))
+                .ToList();
+            if (deduped.Count < 3 && selectable.Count > deduped.Count)
+                deduped = selectable.Where(c => !deduplicator.IsTooSimilar(c, selected, hashDistanceThreshold: 8)).ToList();
+            if (deduped.Count == 0)
+                deduped = selectable;
+            LogDedup("相似度", selectable.Count, deduped.Count);
+
+            var sourceFiltered = deduped
+                .Where(c => IsSourceAllowed(c, selected, maxSegments, 2))
+                .ToList();
+            if (sourceFiltered.Count < 3 && deduped.Count > sourceFiltered.Count)
+                sourceFiltered = deduped.Where(c => IsSourceAllowed(c, selected, maxSegments, 1)).ToList();
+            if (sourceFiltered.Count == 0)
+                sourceFiltered = deduped;
+            LogDedup("同源间隔", deduped.Count, sourceFiltered.Count);
+
+            var ranked = sourceFiltered
                 .Select(c => (seg: c, score: ComputeDynamicScore(c, selected, usageTracker, weights)))
                 .ToList();
 
@@ -231,5 +253,27 @@ public class OutputPlanner
                 .First(),
             _ => candidates.OrderByDescending(x => x.score).First()
         };
+    }
+
+    private static bool IsSourceAllowed(VideoSegment candidate, List<VideoSegment> selected, int maxSegments, int gap)
+    {
+        var maxPerSource = Math.Max(1, (int)Math.Floor(maxSegments * 0.4));
+        if (selected.Count(s => IsSameSource(s, candidate)) >= maxPerSource)
+            return false;
+
+        var lastSameIndex = selected.FindLastIndex(s => IsSameSource(s, candidate));
+        return lastSameIndex < 0 || selected.Count - lastSameIndex - 1 >= gap;
+    }
+
+    private static bool IsSameSource(VideoSegment a, VideoSegment b)
+    {
+        if (!string.IsNullOrWhiteSpace(a.SourceFilePath) && !string.IsNullOrWhiteSpace(b.SourceFilePath))
+            return string.Equals(a.SourceFilePath, b.SourceFilePath, StringComparison.OrdinalIgnoreCase);
+        return a.SourceIndex == b.SourceIndex;
+    }
+
+    private static void LogDedup(string reason, int before, int after)
+    {
+        System.Diagnostics.Debug.WriteLine($"[Dedup] 过滤 {Math.Max(0, before - after)}/{before} 候选 ({reason})");
     }
 }

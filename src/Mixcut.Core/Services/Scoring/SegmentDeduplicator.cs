@@ -5,6 +5,26 @@ namespace Mixcut.Core.Services.Scoring;
 /// <summary>片段去重器 — 基于时间重叠和感知哈希去重</summary>
 public class SegmentDeduplicator
 {
+    public bool IsTooSimilar(
+        VideoSegment candidate,
+        IEnumerable<VideoSegment> selected,
+        double timeOverlapThreshold = 0.5,
+        int hashDistanceThreshold = 10)
+    {
+        return selected.Any(existing =>
+        {
+            if (existing.SourceIndex == candidate.SourceIndex &&
+                ComputeTimeOverlap(existing, candidate) > timeOverlapThreshold)
+                return true;
+
+            var candidateHash = candidate.Features?.RepresentativeHash ?? 0;
+            var existingHash = existing.Features?.RepresentativeHash ?? 0;
+            return candidateHash != 0 &&
+                   existingHash != 0 &&
+                   HammingDistance(existingHash, candidateHash) < hashDistanceThreshold;
+        });
+    }
+
     public List<VideoSegment> Deduplicate(
         List<VideoSegment> candidates,
         double timeOverlapThreshold = 0.5,
