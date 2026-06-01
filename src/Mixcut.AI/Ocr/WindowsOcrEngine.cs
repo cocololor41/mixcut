@@ -44,7 +44,7 @@ public class WindowsOcrEngine
             }
 
             var blocks = MergeConsecutiveBlocks(rawBlocks);
-            Debug.WriteLine($"[OCR] 检测到 {blocks.Count} 个文字块");
+            Trace.WriteLine($"[OCR] 检测到 {blocks.Count} 个文字块");
             return blocks;
         }
         finally

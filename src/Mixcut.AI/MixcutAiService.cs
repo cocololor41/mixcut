@@ -14,6 +14,7 @@ public class MixcutAiService : IAiAnalysisService
     private readonly Func<string, CancellationToken, Task<List<VisualTag>>>? _visualTagProvider;
     private readonly Func<string, CancellationToken, Task<List<OcrTextBlock>>>? _ocrBlockProvider;
     private readonly Func<string, bool> _fileExists;
+    private readonly Action<string>? _debugLog;
 
     public MixcutAiService(
         WhisperSubtitleGenerator subtitleGenerator,
@@ -21,7 +22,8 @@ public class MixcutAiService : IAiAnalysisService
         FfmpegEnvironment? ffEnv = null,
         Func<string, CancellationToken, Task<List<VisualTag>>>? visualTagProvider = null,
         Func<string, CancellationToken, Task<List<OcrTextBlock>>>? ocrBlockProvider = null,
-        Func<string, bool>? fileExistsProvider = null)
+        Func<string, bool>? fileExistsProvider = null,
+        Action<string>? debugLog = null)
     {
         _subtitleGenerator = subtitleGenerator;
         _subtitleOutputDirectory = subtitleOutputDirectory ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output", "subtitles");
@@ -29,6 +31,7 @@ public class MixcutAiService : IAiAnalysisService
         _visualTagProvider = visualTagProvider;
         _ocrBlockProvider = ocrBlockProvider;
         _fileExists = fileExistsProvider ?? File.Exists;
+        _debugLog = debugLog;
     }
 
     public async Task<AiAnalysisResult> AnalyzeAsync(string filePath, CancellationToken ct = default)
@@ -55,7 +58,7 @@ public class MixcutAiService : IAiAnalysisService
         {
             var yoloModelPath = YoloTagger.GetDefaultModelPath();
             if (File.Exists(yoloModelPath))
-                result.VisualTags = await YoloTagger.TagVideoAsync(filePath, yoloModelPath, _ffEnv, ct);
+                result.VisualTags = await YoloTagger.TagVideoAsync(filePath, yoloModelPath, _ffEnv, ct, _debugLog);
         }
 
         if (_ocrBlockProvider != null)

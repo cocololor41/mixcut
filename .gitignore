@@ -4,7 +4,7 @@ obj/
 *.user
 *.suo
 *.cache
-*.vs/
+.vs/
 *.DotSettings.user
 *.nupkg
 **/packages/

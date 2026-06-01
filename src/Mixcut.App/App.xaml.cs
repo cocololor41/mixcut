@@ -36,7 +36,7 @@ public partial class App : Application
             File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] Mixcut 启动 | BaseDir={AppDomain.CurrentDomain.BaseDirectory}\n");
             File.AppendAllText(logPath, $"[{DateTime.Now:HH:mm:ss}] 日志目录={logDir}\n");
         }
-        catch { }
+        catch (Exception logEx) { System.Diagnostics.Trace.WriteLine($"日志写入失败: {logEx.Message}"); }
 
         base.OnStartup(e);
     }
@@ -57,6 +57,6 @@ public partial class App : Application
                 $"StackTrace:\n{ex.StackTrace}\n" +
                 $"InnerException: {ex.InnerException?.Message}\n");
         }
-        catch { }
+        catch (Exception logEx) { System.Diagnostics.Trace.WriteLine($"日志写入失败: {logEx.Message}"); }
     }
 }

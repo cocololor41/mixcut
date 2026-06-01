@@ -179,7 +179,54 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(CurrentTaskTitle));
         OnPropertyChanged(nameof(CurrentTaskDetail));
         OnPropertyChanged(nameof(TaskTimelineHint));
+        RefreshDiagnosticTabs();
         RefreshTimelinePresentation();
+    }
+
+    private void RefreshDiagnosticTabs()
+    {
+        TaskLogs.Clear();
+        try
+        {
+#pragma warning disable CS0618
+            foreach (var log in _taskLogRepository.GetRecent(50))
+#pragma warning restore CS0618
+                TaskLogs.Add($"[{log.Timestamp}] [{log.Level}] {log.Message}");
+        }
+        catch (Exception ex)
+        {
+            TaskLogs.Add($"日志读取失败: {ex.Message}");
+        }
+        OnPropertyChanged(nameof(HasTaskLogs));
+
+        TaskErrors.Clear();
+        foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Failed))
+        {
+            var fileName = Path.GetFileName(task.OutputPath);
+            var message = string.IsNullOrWhiteSpace(task.ErrorMessage) ? "未记录错误详情" : task.ErrorMessage;
+            TaskErrors.Add($"{fileName}: {message}");
+        }
+        OnPropertyChanged(nameof(HasTaskErrors));
+
+        RefreshSelectedFfmpegLog();
+    }
+
+    private void RefreshSelectedFfmpegLog()
+    {
+        var task = SelectedTask ?? Tasks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.LogFilePath)) ?? Tasks.FirstOrDefault();
+        if (task == null)
+        {
+            SelectedFfmpegLog = "暂无任务。";
+            return;
+        }
+
+        var logPath = !string.IsNullOrWhiteSpace(task.LogFilePath)
+            ? task.LogFilePath
+            : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "ffmpeg", $"{task.TaskId}_ffmpeg.log");
+
+        SelectedFfmpegLog = File.Exists(logPath)
+            ? File.ReadAllText(logPath)
+            : $"未找到 FFmpeg 日志: {logPath}";
     }
 
     private void UpdateTaskProgressFromRenderLog(MixTask task, string line, double totalDurationSeconds)
@@ -766,6 +813,7 @@ public partial class MainViewModel
                         audioSettings: audioSettings,
                         resolvedOptions: resolvedOpts,
                         advancedOptions: advancedOptions);
+                    SaveFfmpegLog(task, result);
 
                     if (result.Success)
                     {
@@ -855,6 +903,15 @@ public partial class MainViewModel
     /// 不只找 Pending，也找 Cancelled/Failed 等仍有 MixPlan 的任务，
     /// 避免取消全部后无法预览。
     /// </remarks>
+    private static void SaveFfmpegLog(MixTask task, RenderResult result)
+    {
+        var logPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs", "ffmpeg", $"{task.TaskId}_ffmpeg.log");
+        Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
+        File.AppendAllText(logPath,
+            $"\n===== [{DateTime.Now:HH:mm:ss}] {Path.GetFileName(result.OutputPath)} ExitCode={result.ExitCode} =====\n{result.FfmpegLog}");
+        task.LogFilePath = logPath;
+    }
+
     private static bool IsRecoverableRenderFailure(RenderResult result)
     {
         return RenderFailureClassifier.IsRecoverableRenderFailure(result);

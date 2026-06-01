@@ -12,17 +12,18 @@ namespace Mixcut.AI.Vision;
 public class YoloTagger
 {
     public const string ModelFileName = "yolov8n.onnx";
-    public const string ModelDownloadUrl = "https://github.com/ultralytics/assets/releases/download/v8.3.0/yolov8n.onnx";
+    public const string ModelDownloadUrl = "https://huggingface.co/webml/yolov8n/resolve/main/onnx/yolov8n.onnx";
+    public const string ExpectedSha256 = "190ba5f1e61411a001683e349d6b2cdb0804c0dc67a5e34cd8ff6fd00ee54b4d";
 
     private const float ConfidenceThreshold = 0.35f;
     private const float NmsThreshold = 0.45f;
-    private const string ExpectedSha256 = "";
 
     public static async Task<List<VisualTag>> TagVideoAsync(
         string videoPath,
         string modelPath,
         FfmpegEnvironment ffEnv,
-        CancellationToken ct)
+        CancellationToken ct,
+        Action<string>? debugLog = null)
     {
         if (string.IsNullOrWhiteSpace(videoPath) || !File.Exists(videoPath) || !File.Exists(modelPath) || ffEnv.FfmpegPath == null)
             return new List<VisualTag>();
@@ -51,7 +52,7 @@ public class YoloTagger
             }
 
             var tags = AggregateTags(ApplyNms(detections, NmsThreshold));
-            Debug.WriteLine($"[YOLO] 检测到 {tags.Count} 个标签: {string.Join(", ", tags.Select(t => $"{t.Name}({t.Confidence:F2})"))}");
+            WriteDebug(debugLog, $"[YOLO] 检测到 {tags.Count} 个标签: {string.Join(", ", tags.Select(t => $"{t.Name}({t.Confidence:F2})"))}");
             return tags;
         }
         finally
@@ -232,6 +233,14 @@ public class YoloTagger
         await using var stream = File.OpenRead(path);
         var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)).ToLowerInvariant();
         return string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static void WriteDebug(Action<string>? debugLog, string message)
+    {
+        if (debugLog != null)
+            debugLog(message);
+        else
+            Trace.WriteLine(message);
     }
 
     private static void TryDeleteDirectory(string path)

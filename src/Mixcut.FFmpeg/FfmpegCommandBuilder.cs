@@ -3,6 +3,7 @@ using Mixcut.Core.Models;
 
 namespace Mixcut.FFmpeg;
 
+[Obsolete("旧版 concat/filter 参数构建器已由 VideoRenderer 接管，保留用于兼容历史调用。", false)]
 public class FfmpegCommandBuilder
 {
     private static readonly HashSet<string> AllowedFilterNames = new(StringComparer.OrdinalIgnoreCase)

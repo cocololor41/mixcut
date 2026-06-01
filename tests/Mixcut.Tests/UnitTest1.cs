@@ -12,6 +12,7 @@ using Mixcut.Core.Services;
 using Mixcut.AI;
 using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
+using Mixcut.App.ViewModels;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 using Mixcut.Infrastructure.Logging;
@@ -1841,7 +1842,8 @@ public class YoloTaggerTests
 
         // Assert
         Assert.Equal("yolov8n.onnx", fileName);
-        Assert.Contains("ultralytics", url);
+        Assert.Contains("huggingface", url);
+        Assert.False(string.IsNullOrWhiteSpace(YoloTagger.ExpectedSha256));
     }
 
     [Fact]
@@ -2027,6 +2029,116 @@ public class WindowsOcrEngineTests
             NormalizedWidth = 0.3,
             NormalizedHeight = 0.05
         };
+    }
+}
+
+// ==================== P0/P1 清理回归 ====================
+
+public class P0P1CleanupTests
+{
+    [Fact]
+    public void UseAudioAsReplacement_SetsBgmAudioPathToSelectedLocalPath()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+        var audio = new AudioAsset { Title = "beat", LocalPath = @"C:\media\beat.mp3" };
+
+        // Act
+        vm.UseAudioAsReplacementCommand.Execute(audio);
+
+        // Assert
+        Assert.True(vm.EnableBgmMix);
+        Assert.Equal(audio.LocalPath, vm.BgmAudioPath);
+    }
+
+    [Fact]
+    public void OpenAbout_ContainsVersionInfo()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+
+        // Act
+        var text = vm.BuildAboutText();
+
+        // Assert
+        Assert.Contains("Mixcut Market Edition 1.0", text);
+        Assert.Contains(Environment.Version.ToString(), text);
+        Assert.Contains("FFmpeg", text);
+    }
+
+    [Fact]
+    public void YoloTagger_AcceptsDebugLogAndInvokesIt()
+    {
+        // Arrange
+        var captured = string.Empty;
+
+        // Act
+        YoloTagger.WriteDebug(message => captured = message, "[YOLO] ok");
+
+        // Assert
+        Assert.Equal("[YOLO] ok", captured);
+    }
+
+    [Fact]
+    public void TaskLogRepository_InsertAndQuery_ReturnsExpectedCount()
+    {
+        // Arrange
+        var dbPath = Path.Combine(Path.GetTempPath(), $"mixcut_tasklog_{Guid.NewGuid():N}.db");
+        try
+        {
+            using var db = new DatabaseContext(dbPath);
+#pragma warning disable CS0618
+            var repository = new TaskLogRepository(db);
+#pragma warning restore CS0618
+            repository.Insert("task1", "Info", "one");
+            repository.Insert("task1", "Error", "two");
+            repository.Insert("task2", "Info", "three");
+
+            // Act
+            var byTask = repository.GetByTask("task1");
+            var recent = repository.GetRecent(2);
+
+            // Assert
+            Assert.Equal(2, byTask.Count);
+            Assert.Equal(2, recent.Count);
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(dbPath))
+                File.Delete(dbPath);
+        }
+    }
+
+    [Fact]
+    public void DeletedOrphanClasses_AreNoLongerResolvableByName()
+    {
+        // Arrange
+        var deletedTypes = new[]
+        {
+            "Mixcut.Core.Generators.ClipSegmentGenerator, Mixcut.Core",
+            "Mixcut.Core.Generators.ConcatListBuilder, Mixcut.Core",
+            "Mixcut.Core.Services.Scoring.MixQualityReportBuilder, Mixcut.Core"
+        };
+
+        // Act
+        var resolved = deletedTypes.Select(Type.GetType).ToList();
+
+        // Assert
+        Assert.All(resolved, Assert.Null);
+    }
+
+    [Fact]
+    public void FfmpegEnvironment_Detect_DoesNotThrowAfterUnusedVariableCleanup()
+    {
+        // Arrange
+        var env = new FfmpegEnvironment();
+
+        // Act
+        var exception = Record.Exception(() => env.Detect());
+
+        // Assert
+        Assert.Null(exception);
     }
 }
 

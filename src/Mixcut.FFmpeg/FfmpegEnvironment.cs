@@ -34,7 +34,6 @@ public class FfmpegEnvironment
     public bool Detect()
     {
         var baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        var srcDir = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
 
         // 1. Bundled path (bin/ffmpeg/)
         foreach (var exe in FfmpegExeNames)

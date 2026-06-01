@@ -592,12 +592,12 @@ public partial class MainViewModel
             var sourceDir = Path.GetDirectoryName(sourcePath);
             var targetDir = !string.IsNullOrWhiteSpace(sourceDir) ? sourceDir : outputSubtitlesDir;
             var generator = new WhisperSubtitleGenerator(modelPath);
-            var aiService = new MixcutAiService(generator, targetDir, _ffEnv);
+            var aiService = new MixcutAiService(generator, targetDir, _ffEnv, debugLog: Log);
             await aiService.AnalyzeAsync(sourcePath, ct);
             var generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, targetDir);
             if (!File.Exists(generated) && !string.Equals(targetDir, outputSubtitlesDir, StringComparison.OrdinalIgnoreCase))
             {
-                aiService = new MixcutAiService(generator, outputSubtitlesDir, _ffEnv);
+                aiService = new MixcutAiService(generator, outputSubtitlesDir, _ffEnv, debugLog: Log);
                 await aiService.AnalyzeAsync(sourcePath, ct);
                 generated = WhisperSubtitleGenerator.BuildSubtitlePath(sourcePath, outputSubtitlesDir);
             }
@@ -641,14 +641,14 @@ public partial class MainViewModel
         return false;
     }
 
-    /// <summary>从音频素材库选择一首作为替换音频</summary>
+    /// <summary>从音频素材库选择一首作为 BGM。</summary>
     [RelayCommand]
     private void UseAudioAsReplacement(AudioAsset? audio)
     {
         if (audio == null || string.IsNullOrWhiteSpace(audio.LocalPath)) return;
-        NewAudioPath = audio.LocalPath;
-        AudioModeIndex = 2; // 切换到"替换为新音频"模式
-        Log($"已选择替换音频: {audio.Title}");
+        EnableBgmMix = true;
+        BgmAudioPath = audio.LocalPath;
+        Log($"已选择 BGM: {audio.Title}");
     }
 }
 

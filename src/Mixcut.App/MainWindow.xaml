@@ -72,9 +72,12 @@
                             Padding="10,4" Margin="0,0,12,0">
                         <TextBlock Text="体验版" Foreground="{StaticResource TextSecondary}" FontSize="12" />
                     </Border>
-                    <Button Content="设置" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0" />
-                    <Button Content="帮助" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0" />
-                    <Button Content="关于" Style="{StaticResource ButtonGhost}" />
+                    <Button Content="设置" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0"
+                            Command="{Binding OpenSettingsCommand}" />
+                    <Button Content="帮助" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0"
+                            Command="{Binding OpenHelpCommand}" />
+                    <Button Content="关于" Style="{StaticResource ButtonGhost}"
+                            Command="{Binding OpenAboutCommand}" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">

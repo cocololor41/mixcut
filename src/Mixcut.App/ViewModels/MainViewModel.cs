@@ -45,6 +45,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly DatabaseContext _presetDb;
     private readonly StrategyPresetRepository _strategyPresetRepository;
     private readonly UserSettingsRepository _userSettings;
+#pragma warning disable CS0618
+    private readonly TaskLogRepository _taskLogRepository;
+    private static TaskLogRepository? s_taskLogRepository;
+#pragma warning restore CS0618
     private CancellationTokenSource? _renderCts;
 
     // 持久化：记住用户上一次选择的目录
@@ -202,6 +206,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private double _totalProgress;
 
+    [ObservableProperty]
+    private MixTask? _selectedTask;
+
+    [ObservableProperty]
+    private ObservableCollection<string> _taskLogs = new();
+
+    [ObservableProperty]
+    private ObservableCollection<string> _taskErrors = new();
+
+    [ObservableProperty]
+    private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";
+
     // ==================== 任务区 Tab 切换 ====================
     [ObservableProperty]
     private string _activeTaskTab = "queue";
@@ -213,6 +229,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool IsFfmpegTabVisible => ActiveTaskTab == "ffmpeg";
     public bool IsDiagnosticsTabVisible => ActiveTaskTab == "diagnostics";
     public bool HasOutputResults => OutputResults.Count > 0;
+    public bool HasTaskLogs => TaskLogs.Count > 0;
+    public bool HasTaskErrors => TaskErrors.Count > 0;
+
+    partial void OnSelectedTaskChanged(MixTask? value)
+    {
+        RefreshSelectedFfmpegLog();
+    }
 
     [RelayCommand]
     private void SwitchTaskTab(string tab)
@@ -225,6 +248,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsFfmpegTabVisible));
         OnPropertyChanged(nameof(IsDiagnosticsTabVisible));
     }
+
+    [RelayCommand]
+    private void OpenSettings() =>
+        MessageBox.Show("设置功能将在后续版本中开放。", "设置");
+
+    [RelayCommand]
+    private void OpenHelp()
+    {
+        Process.Start(new ProcessStartInfo("https://github.com/anomalyco/mixcut")
+        {
+            UseShellExecute = true
+        });
+    }
+
+    [RelayCommand]
+    private void OpenAbout() =>
+        MessageBox.Show(BuildAboutText(), "关于");
+
+    public string BuildAboutText() =>
+        $"Mixcut Market Edition 1.0\n.NET {Environment.Version}\n{_ffEnv.FfmpegPath ?? "FFmpeg 未检测到"}";
 
     // 组片评估信息
     [ObservableProperty]
@@ -1065,8 +1108,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             var today = DateTime.Now.ToString("yyyyMMdd");
             File.AppendAllText(Path.Combine(dir, $"app-{today}.log"),
                 $"[{DateTime.Now:HH:mm:ss}] {msg}\n");
+#pragma warning disable CS0618
+            s_taskLogRepository?.Insert("app", "Info", msg);
+#pragma warning restore CS0618
         }
-        catch { }
+        catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"日志写入失败: {ex.Message}"); }
     }
 
     public MainViewModel()
@@ -1095,6 +1141,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
         _userSettings = new UserSettingsRepository(_presetDb);
+#pragma warning disable CS0618
+        _taskLogRepository = new TaskLogRepository(_presetDb);
+        s_taskLogRepository = _taskLogRepository;
+#pragma warning restore CS0618
         LoadPersistedPaths();
         CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
 

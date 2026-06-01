@@ -195,6 +195,7 @@
                                        Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                             <DataGrid ItemsSource="{Binding Tasks}" AutoGenerateColumns="False"
                                       IsReadOnly="True" CanUserAddRows="False"
+                                      SelectedItem="{Binding SelectedTask, Mode=TwoWay}"
                                       SelectionMode="Single" GridLinesVisibility="None"
                                       BorderThickness="0" Background="Transparent"
                                       RowBackground="Transparent" AlternatingRowBackground="#0F172A"
@@ -250,17 +251,46 @@
 
                         <!-- 日志 -->
                         <Grid Visibility="{Binding IsLogsTabVisible}">
-                            <TextBlock Text="暂无运行日志" Style="{StaticResource EmptyGuideStyle}" />
+                            <TextBlock Text="暂无运行日志" Style="{StaticResource EmptyGuideStyle}"
+                                       Visibility="{Binding HasTaskLogs, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                            <ListBox ItemsSource="{Binding TaskLogs}"
+                                     Background="Transparent" BorderThickness="0"
+                                     Visibility="{Binding HasTaskLogs, Converter={StaticResource BoolToVisibility}}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="11"
+                                                   Foreground="{StaticResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Grid>
 
                         <!-- 错误 -->
                         <Grid Visibility="{Binding IsErrorsTabVisible}">
-                            <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}" />
+                            <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}"
+                                       Visibility="{Binding HasTaskErrors, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                            <ListBox ItemsSource="{Binding TaskErrors}"
+                                     Background="Transparent" BorderThickness="0"
+                                     Visibility="{Binding HasTaskErrors, Converter={StaticResource BoolToVisibility}}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="11"
+                                                   Foreground="{StaticResource ErrorBrush}"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </Grid>
 
                         <!-- FFmpeg -->
                         <Grid Visibility="{Binding IsFfmpegTabVisible}">
-                            <TextBlock Text="暂无 FFmpeg 日志" Style="{StaticResource EmptyGuideStyle}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <TextBlock Text="{Binding SelectedFfmpegLog}" FontSize="11"
+                                           Foreground="{StaticResource TextSecondary}"
+                                           FontFamily="Consolas"
+                                           TextWrapping="Wrap" />
+                            </ScrollViewer>
                         </Grid>
 
                         <!-- 诊断 -->

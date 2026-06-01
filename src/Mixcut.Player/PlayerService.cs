@@ -3,6 +3,7 @@ using Mixcut.Core.Models;
 
 namespace Mixcut.Player;
 
+[Obsolete("旧版播放器状态服务已由 MainViewModel 的 LibVLC 播放控制替代，保留用于兼容。", false)]
 public class PlayerService
 {
     public PreviewMode CurrentMode { get; private set; } = PreviewMode.SourceMaterial;
