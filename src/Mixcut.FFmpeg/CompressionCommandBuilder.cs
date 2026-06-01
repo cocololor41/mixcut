@@ -10,6 +10,41 @@ namespace Mixcut.FFmpeg;
 /// </summary>
 public class CompressionCommandBuilder
 {
+    public static double EstimateOutputSizeMb(VideoCompressionOptions comp, double durationSeconds, int width, int height)
+    {
+        if (durationSeconds <= 0)
+            return 0;
+
+        var audioKbps = comp.AudioBitrateKbps > 0 ? comp.AudioBitrateKbps : 128;
+        double videoKbps;
+        if (comp.Enabled && comp.LimitTargetSize && comp.TargetSizeMb > 0)
+            videoKbps = Math.Max(200, (comp.TargetSizeMb * 8192 / durationSeconds) - audioKbps);
+        else if (comp.Enabled && comp.VideoBitrateKbps > 0)
+            videoKbps = comp.VideoBitrateKbps;
+        else
+            videoKbps = EstimateCrfVideoKbps(comp.Enabled ? comp.Crf : 24, width, height, comp.VideoCodec);
+
+        return (videoKbps + audioKbps) * durationSeconds / 8192.0;
+    }
+
+    private static double EstimateCrfVideoKbps(int crf, int width, int height, VideoCodec codec)
+    {
+        var pixels = Math.Max(1, width) * Math.Max(1, height);
+        var scale = pixels / (1080.0 * 1920.0);
+        var baseKbps = crf switch
+        {
+            <= 18 => 8000,
+            <= 20 => 6000,
+            <= 22 => 4000,
+            <= 24 => 2800,
+            <= 26 => 2000,
+            <= 28 => 1400,
+            _ => 900
+        };
+        var codecFactor = codec == VideoCodec.H265 ? 0.7 : 1.0;
+        return Math.Max(300, baseKbps * scale * codecFactor);
+    }
+
     public void AppendCompressionArgs(
         List<string> args,
         VideoCompressionOptions opts,

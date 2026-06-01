@@ -7,12 +7,26 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
+using Mixcut.FFmpeg;
 using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.App.ViewModels;
 
 public partial class MainViewModel
 {
+    [ObservableProperty]
+    private string _estimatedOutputSize = string.Empty;
+
+    partial void OnMinOutputDurationSecondsChanged(double value)
+    {
+        RefreshCompressionPresentation();
+    }
+
+    partial void OnMaxOutputDurationSecondsChanged(double value)
+    {
+        RefreshCompressionPresentation();
+    }
+
     partial void OnCompressionVideoCodecIndexChanged(int value)
     {
         RefreshCompressionPresentation();
@@ -90,8 +104,31 @@ public partial class MainViewModel
 
     private void RefreshCompressionPresentation()
     {
+        EstimatedOutputSize = BuildEstimatedOutputSizeText();
         OnPropertyChanged(nameof(CompressionSummaryText));
         OnPropertyChanged(nameof(ShowH265Warning));
+    }
+
+    private string BuildEstimatedOutputSizeText()
+    {
+        var compression = BuildCompressionSettings();
+        var duration = Math.Max(1, (Math.Min(MinOutputDurationSeconds, MaxOutputDurationSeconds) +
+                                    Math.Max(MinOutputDurationSeconds, MaxOutputDurationSeconds)) / 2.0);
+        var (width, height) = ResolveEstimatedOutputSize();
+        var sizeMb = CompressionCommandBuilder.EstimateOutputSizeMb(compression, duration, width, height);
+        return sizeMb > 0 ? $"预估 ~{sizeMb:F0} MB / 条" : string.Empty;
+    }
+
+    private (int width, int height) ResolveEstimatedOutputSize()
+    {
+        return CompressionOutputResolutionIndex switch
+        {
+            2 => (720, 1280),
+            3 => (1920, 1080),
+            4 => (1280, 720),
+            5 => (1080, 1080),
+            _ => (1080, 1920)
+        };
     }
 
     private string BuildCompressionSummaryText()
