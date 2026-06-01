@@ -98,6 +98,7 @@ public partial class PreviewPanel : UserControl
     private void ApplyDisplayMode(int mode)
     {
         var videoRow = RootGrid.RowDefinitions[1];
+        var timelineRow = RootGrid.RowDefinitions[3];
 
         var buttons = new[] { BtnFill, BtnFit, BtnOriginal };
         var accentColor = (Color)ColorConverter.ConvertFromString("#1E3A5F");
@@ -117,16 +118,22 @@ public partial class PreviewPanel : UserControl
         switch (mode)
         {
             case 0: // 铺满
-                videoRow.Height = new GridLength(1, GridUnitType.Star);
-                videoRow.MinHeight = 280;
+                videoRow.Height = new GridLength(3, GridUnitType.Star);
+                videoRow.MinHeight = 220;
+                timelineRow.Height = new GridLength(2, GridUnitType.Star);
+                timelineRow.MinHeight = 200;
                 break;
             case 1: // 自适应
                 videoRow.Height = new GridLength(2, GridUnitType.Star);
                 videoRow.MinHeight = 180;
+                timelineRow.Height = new GridLength(2, GridUnitType.Star);
+                timelineRow.MinHeight = 200;
                 break;
-            case 2: // 原比例 — 面板宽约 480px，16:9 视频原比例高约 270px
-                videoRow.Height = new GridLength(270, GridUnitType.Star);
+            case 2: // 原比例 — 给时间轴更多空间，避免底部轨道被裁切
+                videoRow.Height = new GridLength(3, GridUnitType.Star);
                 videoRow.MinHeight = 120;
+                timelineRow.Height = new GridLength(2, GridUnitType.Star);
+                timelineRow.MinHeight = 220;
                 break;
         }
     }
