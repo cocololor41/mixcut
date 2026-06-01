@@ -12,7 +12,7 @@
                 <RowDefinition Height="36" />
                 <RowDefinition Height="*" MinHeight="280" />
                 <RowDefinition Height="52" />
-                <RowDefinition Height="190" />
+                <RowDefinition Height="176" />
             </Grid.RowDefinitions>
 
             <Grid Margin="10,6,10,0">
@@ -98,13 +98,13 @@
             </Border>
 
             <Border Grid.Row="3" Background="{StaticResource CardBrush}"
-                    CornerRadius="4" Padding="8,6" Margin="8,2,8,6">
+                    CornerRadius="4" Padding="8,4" Margin="8,2,8,4">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="22" />
-                        <RowDefinition Height="82" />
-                        <RowDefinition Height="54" />
+                        <RowDefinition Height="18" />
+                        <RowDefinition Height="68" />
+                        <RowDefinition Height="42" />
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,4">
@@ -116,7 +116,7 @@
                     </Grid>
 
                     <Border Grid.Row="1" Background="{StaticResource PanelBrush}"
-                            CornerRadius="3" Padding="8,3" Margin="0,0,0,4">
+                            CornerRadius="3" Padding="8,1" Margin="0,0,0,3">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="48" />
@@ -125,18 +125,18 @@
                             <TextBlock Text="时间" Foreground="{StaticResource TextMuted}" FontSize="9"
                                        VerticalAlignment="Center" />
                             <UniformGrid Grid.Column="1" Columns="6">
-                                <TextBlock Text="00:00" Foreground="{StaticResource TextMuted}" FontSize="9" />
-                                <TextBlock Text="00:02" Foreground="{StaticResource TextMuted}" FontSize="9" />
-                                <TextBlock Text="00:04" Foreground="{StaticResource TextMuted}" FontSize="9" />
-                                <TextBlock Text="00:06" Foreground="{StaticResource TextMuted}" FontSize="9" />
-                                <TextBlock Text="00:08" Foreground="{StaticResource TextMuted}" FontSize="9" />
-                                <TextBlock Text="00:10" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick0}" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick1}" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick2}" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick3}" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick4}" Foreground="{StaticResource TextMuted}" FontSize="9" />
+                                <TextBlock Text="{Binding TimelineTick5}" Foreground="{StaticResource TextMuted}" FontSize="9" />
                             </UniformGrid>
                         </Grid>
                     </Border>
 
                     <Border Grid.Row="2" Background="{StaticResource PanelBrush}"
-                            CornerRadius="3" Margin="0,0,0,4">
+                            CornerRadius="3" Margin="0,0,0,3">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="48" />
@@ -171,7 +171,7 @@
                                     </ItemsControl.ItemsPanel>
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Width="{Binding Width}" MinWidth="72" Height="72"
+                                            <Button Width="{Binding Width}" MinWidth="72" Height="60"
                                                     Padding="0" Margin="0,0,4,0" BorderThickness="0"
                                                     Background="Transparent" Cursor="Hand"
                                                     Command="{Binding DataContext.PreviewTimelineSegmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"

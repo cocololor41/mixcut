@@ -61,6 +61,7 @@ public partial class MainViewModel
         HasPreviewMedia = false;
         ShowVideoSurface = false;
         PositionSeconds = 0;
+        RefreshTimelinePresentation();
     }
 
     [RelayCommand]
@@ -82,6 +83,7 @@ public partial class MainViewModel
     partial void OnDurationSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(DurationDisplay));
+        RefreshTimelinePresentation();
     }
 
     partial void OnIsPlayingChanged(bool value)
@@ -93,11 +95,13 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(PlayPauseButtonText));
         OnPropertyChanged(nameof(PreviewHintText));
+        RefreshTimelinePresentation();
     }
 
     partial void OnShowVideoSurfaceChanged(bool value)
     {
         OnPropertyChanged(nameof(PreviewHintText));
+        RefreshTimelinePresentation();
     }
 
     partial void OnIsMutedChanged(bool value)
@@ -192,7 +196,7 @@ public partial class MainViewModel
 
         if (!App.Current.Dispatcher.CheckAccess())
         {
-            App.Current.Dispatcher.Invoke(() => PlayMedia(path));
+            App.Current.Dispatcher.Invoke(() => PlayMedia(path, startSeconds));
             return;
         }
 
@@ -204,6 +208,7 @@ public partial class MainViewModel
             HasPreviewMedia = true;
             PositionSeconds = 0;
             DurationSeconds = 0;
+            RefreshTimelinePresentation();
             var media = new Media(_libVlc, path);
             if (startSeconds > 0)
                 media.AddOption($":start-time={startSeconds.ToString(CultureInfo.InvariantCulture)}");

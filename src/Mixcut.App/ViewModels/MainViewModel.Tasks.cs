@@ -57,6 +57,9 @@ public partial class MainViewModel
 
     private string BuildTaskTimelineHint()
     {
+        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+            return $"当前预览视频：{Path.GetFileName(currentSegment.MediaPath)}";
+
         if (Tasks.Count == 0)
             return "生成任务后将显示片段顺序和音频轨道";
 
@@ -66,6 +69,15 @@ public partial class MainViewModel
 
     private string BuildTaskTimelineHeader()
     {
+        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+        {
+            var media = ResolveVideoMaterial(currentSegment.MediaPath);
+            var meta = media is { Width: > 0, Height: > 0 }
+                ? $" · {media.Width}x{media.Height} · {media.Fps:F1}fps"
+                : string.Empty;
+            return $"{Path.GetFileName(currentSegment.MediaPath)} · 当前预览 · {FormatPlaybackTime(currentSegment.Duration)}{meta}";
+        }
+
         var task = GetTimelineSourceTask();
         if (task?.MixPlan == null)
             return "生成任务后，这里会显示视频片段和音轨布局";
@@ -76,6 +88,14 @@ public partial class MainViewModel
 
     private string BuildTaskTimelineAudioSummary()
     {
+        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+        {
+            var media = ResolveVideoMaterial(currentSegment.MediaPath);
+            return media?.HasAudio == false
+                ? "音频轨：当前视频未检测到原声"
+                : $"音频轨：当前视频原声 {Path.GetFileName(currentSegment.MediaPath)}";
+        }
+
         if (EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath))
             return $"音频轨：BGM {Path.GetFileName(BgmAudioPath)}";
 
@@ -104,8 +124,9 @@ public partial class MainViewModel
         TimelineSegments.Clear();
         TimelineWaveformBars.Clear();
 
-        var task = GetTimelineSourceTask();
-        var segments = task?.MixPlan?.Segments;
+        var segments = TryBuildCurrentPreviewSegment(out var currentSegment)
+            ? new List<ClipSegment> { currentSegment }
+            : GetTimelineSourceTask()?.MixPlan?.Segments;
         if (segments == null || segments.Count == 0)
         {
             OnPropertyChanged(nameof(TaskTimelineHint));
@@ -115,6 +136,7 @@ public partial class MainViewModel
             OnPropertyChanged(nameof(HasTaskTimelineWaveform));
             OnPropertyChanged(nameof(HasTimelineSegments));
             OnPropertyChanged(nameof(HasTimelineWaveformBars));
+            NotifyTimelineTicksChanged();
             return;
         }
 
@@ -150,17 +172,43 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasTaskTimelineWaveform));
         OnPropertyChanged(nameof(HasTimelineSegments));
         OnPropertyChanged(nameof(HasTimelineWaveformBars));
+        NotifyTimelineTicksChanged();
+    }
+
+    private string BuildTimelineTickText(int index)
+    {
+        var duration = GetTimelineDisplayDuration();
+        return FormatPlaybackTime(duration / 5.0 * Math.Clamp(index, 0, 5));
+    }
+
+    private double GetTimelineDisplayDuration()
+    {
+        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+            return Math.Max(0.001, currentSegment.Duration);
+
+        return Math.Max(0.001, GetTimelineSourceTask()?.MixPlan?.TotalDuration ?? 10);
+    }
+
+    private void NotifyTimelineTicksChanged()
+    {
+        OnPropertyChanged(nameof(TimelineTick0));
+        OnPropertyChanged(nameof(TimelineTick1));
+        OnPropertyChanged(nameof(TimelineTick2));
+        OnPropertyChanged(nameof(TimelineTick3));
+        OnPropertyChanged(nameof(TimelineTick4));
+        OnPropertyChanged(nameof(TimelineTick5));
     }
 
     private string ResolveTimelineThumbnailPath(ClipSegment segment)
     {
-        return VideoMaterials
-            .FirstOrDefault(m => string.Equals(m.Path, segment.MediaPath, StringComparison.OrdinalIgnoreCase))
-            ?.ThumbnailPath ?? string.Empty;
+        return ResolveVideoMaterial(segment.MediaPath)?.ThumbnailPath ?? string.Empty;
     }
 
     private string ResolveTimelineWaveformPath()
     {
+        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+            return ResolveVideoMaterial(currentSegment.MediaPath)?.WaveformPath ?? string.Empty;
+
         var audioPath = ResolveTimelineAudioPath();
         if (string.IsNullOrWhiteSpace(audioPath))
             return string.Empty;
@@ -180,6 +228,36 @@ public partial class MainViewModel
             return settings.NewAudioPath;
 
         return null;
+    }
+
+    private bool TryBuildCurrentPreviewSegment(out ClipSegment segment)
+    {
+        segment = new ClipSegment();
+        if (!HasPreviewMedia || !ShowVideoSurface || string.IsNullOrWhiteSpace(_currentMediaPath) || !File.Exists(_currentMediaPath))
+            return false;
+
+        var media = ResolveVideoMaterial(_currentMediaPath);
+        var duration = media?.Duration > 0
+            ? media.Duration
+            : DurationSeconds > 0
+                ? DurationSeconds
+                : 0.001;
+        segment = new ClipSegment
+        {
+            MediaId = media?.Id ?? Path.GetFileNameWithoutExtension(_currentMediaPath),
+            MediaPath = _currentMediaPath,
+            SourceStartSeconds = 0,
+            SourceEndSeconds = duration,
+            Order = 0,
+            RenderSeed = HashCode.Combine(_currentMediaPath),
+            HasAudio = media?.HasAudio ?? true
+        };
+        return true;
+    }
+
+    private MediaInfo? ResolveVideoMaterial(string path)
+    {
+        return VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
     private void AddTimelineWaveformBars(int segmentIndex, ClipSegment segment, double totalDuration)

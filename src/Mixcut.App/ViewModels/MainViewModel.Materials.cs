@@ -292,6 +292,8 @@ public partial class MainViewModel
                 VideoMaterials.RemoveAt(idx);
                 VideoMaterials.Insert(idx, existing);
                 _ = GenerateThumbnailAsync(existing);
+                if (existing.HasAudio)
+                    _ = GenerateVideoWaveformAsync(existing);
 
                 Log($"探针成功: {item.FileName} {result.Width}x{result.Height} {result.Fps}fps {result.Duration:F1}s");
             }
@@ -327,6 +329,34 @@ public partial class MainViewModel
         catch (Exception ex)
         {
             Log($"缩略图生成失败 {item.Path}: {ex.Message}");
+        }
+    }
+
+    private async Task GenerateVideoWaveformAsync(MediaInfo item)
+    {
+        try
+        {
+            var path = await new Mixcut.FFmpeg.FfmpegExecutor(_ffEnv)
+                .GenerateWaveformAsync(item.Path, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "waveforms"));
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                var match = VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+                var idx = match == null ? -1 : VideoMaterials.IndexOf(match);
+                if (idx < 0)
+                    return;
+
+                match!.WaveformPath = path;
+                VideoMaterials.RemoveAt(idx);
+                VideoMaterials.Insert(idx, match);
+                RefreshTimelinePresentation();
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"视频波形生成失败 {item.Path}: {ex.Message}");
         }
     }
 }

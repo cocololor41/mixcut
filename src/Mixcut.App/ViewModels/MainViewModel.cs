@@ -175,6 +175,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasTimelineWaveformBars => TimelineWaveformBars.Count > 0;
 
+    public string TimelineTick0 => BuildTimelineTickText(0);
+    public string TimelineTick1 => BuildTimelineTickText(1);
+    public string TimelineTick2 => BuildTimelineTickText(2);
+    public string TimelineTick3 => BuildTimelineTickText(3);
+    public string TimelineTick4 => BuildTimelineTickText(4);
+    public string TimelineTick5 => BuildTimelineTickText(5);
+
     public string TimelineEmptyHint => HasTimelineSegments
         ? string.Empty
         : "暂无片段 — 生成任务后此处将显示视频/音频片段轨道";

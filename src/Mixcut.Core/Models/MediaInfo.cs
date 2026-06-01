@@ -47,6 +47,9 @@ public class MediaInfo
     [JsonPropertyName("thumbnail_path")]
     public string ThumbnailPath { get; set; } = string.Empty;
 
+    [JsonPropertyName("waveform_path")]
+    public string WaveformPath { get; set; } = string.Empty;
+
     [JsonIgnore]
     public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;
 }
