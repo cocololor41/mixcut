@@ -1,7 +1,10 @@
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Audit;
+using Mixcut.Core.Models.Dedup;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services.Scoring;
+using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.Tests;
 
@@ -411,5 +414,112 @@ public class ScoringWeightsTests
         var w = new ScoringWeights();
         Assert.True(w.MinSegmentDuration <= w.IdealSegmentDuration);
         Assert.True(w.IdealSegmentDuration <= w.MaxSegmentDuration);
+    }
+}
+
+// ==================== DedupScoreService ====================
+
+public class DedupScoreServiceTests
+{
+    [Fact]
+    public void Score_ReturnsLowRiskWhenNoHistoryExists()
+    {
+        var service = new DedupScoreService();
+        var plan = BuildPlan("a.mp4", 0, 5);
+
+        var score = service.Score(plan, Array.Empty<OutputAuditRecord>());
+
+        Assert.Equal(0, score.DedupScore);
+        Assert.Equal(DedupRiskLevel.Low, score.RiskLevel);
+    }
+
+    [Fact]
+    public void Score_ReturnsHighRiskForRepeatedOutputStructure()
+    {
+        var service = new DedupScoreService();
+        var plan = BuildPlan("a.mp4", 0, 5);
+        var history = service.BuildAuditRecord(plan, "old.mp4", Array.Empty<OutputAuditRecord>());
+
+        var score = service.Score(plan, new[] { history });
+
+        Assert.Equal(DedupRiskLevel.High, score.RiskLevel);
+        Assert.True(score.DedupScore >= 0.72);
+    }
+
+    [Fact]
+    public void BuildAuditRecord_RecordsSegmentOutputRanges()
+    {
+        var service = new DedupScoreService();
+        var plan = BuildPlan("a.mp4", 2, 4);
+        plan.Segments.Add(new VideoSegment
+        {
+            SegmentId = "seg2",
+            SourceFilePath = "b.mp4",
+            StartSeconds = 10,
+            DurationSeconds = 3
+        });
+        plan.TotalDurationSeconds = 7;
+
+        var audit = service.BuildAuditRecord(plan, "out.mp4", Array.Empty<OutputAuditRecord>());
+
+        Assert.Equal(2, audit.Segments.Count);
+        Assert.Equal(0, audit.Segments[0].StartInOutput);
+        Assert.Equal(4, audit.Segments[0].EndInOutput);
+        Assert.Equal(4, audit.Segments[1].StartInOutput);
+        Assert.Equal(7, audit.Segments[1].EndInOutput);
+    }
+
+    private static OutputVideoPlan BuildPlan(string sourcePath, double start, double duration)
+    {
+        return new OutputVideoPlan
+        {
+            OutputFileName = "output_001.mp4",
+            TotalDurationSeconds = duration,
+            Segments = new List<VideoSegment>
+            {
+                new()
+                {
+                    SegmentId = "seg1",
+                    SourceFilePath = sourcePath,
+                    StartSeconds = start,
+                    DurationSeconds = duration
+                }
+            }
+        };
+    }
+}
+
+// ==================== DatabaseContext ====================
+
+public class DatabaseContextTests
+{
+    [Fact]
+    public void InitializeSchema_CreatesMarketEditionTrackingTables()
+    {
+        var dbPath = Path.Combine(Path.GetTempPath(), $"mixcut_test_{Guid.NewGuid():N}.db");
+        try
+        {
+            using var db = new DatabaseContext(dbPath);
+
+            Assert.True(TableExists(db, "MediaSegments"));
+            Assert.True(TableExists(db, "BgmAssets"));
+            Assert.True(TableExists(db, "OutputPlans"));
+            Assert.True(TableExists(db, "OutputVideos"));
+            Assert.True(TableExists(db, "OutputSegmentUsages"));
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            if (File.Exists(dbPath))
+                File.Delete(dbPath);
+        }
+    }
+
+    private static bool TableExists(DatabaseContext db, string tableName)
+    {
+        using var cmd = db.Connection.CreateCommand();
+        cmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = @name";
+        cmd.Parameters.AddWithValue("@name", tableName);
+        return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
     }
 }

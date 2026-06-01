@@ -39,6 +39,31 @@ public class DatabaseContext : IDisposable
                 CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
             );
 
+            CREATE TABLE IF NOT EXISTS MediaSegments (
+                Id TEXT PRIMARY KEY,
+                AssetId TEXT NOT NULL,
+                StartTime REAL NOT NULL,
+                EndTime REAL NOT NULL,
+                Duration REAL NOT NULL,
+                QualityScore REAL NOT NULL DEFAULT 0,
+                MotionScore REAL NOT NULL DEFAULT 0,
+                BrightnessScore REAL NOT NULL DEFAULT 0,
+                FingerprintHash TEXT,
+                VisualTagsJson TEXT,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS BgmAssets (
+                Id TEXT PRIMARY KEY,
+                FilePath TEXT NOT NULL,
+                Duration REAL NOT NULL DEFAULT 0,
+                Bpm REAL NOT NULL DEFAULT 0,
+                MoodTag TEXT,
+                BeatDataPath TEXT,
+                AudioFingerprint TEXT,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
             CREATE TABLE IF NOT EXISTS MixJobs (
                 Id TEXT PRIMARY KEY,
                 PlanJson TEXT NOT NULL,
@@ -50,6 +75,35 @@ public class DatabaseContext : IDisposable
                 CreatedAt TEXT NOT NULL DEFAULT (datetime('now')),
                 StartedAt TEXT,
                 CompletedAt TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS OutputPlans (
+                Id TEXT PRIMARY KEY,
+                Name TEXT NOT NULL,
+                TargetDuration REAL NOT NULL DEFAULT 0,
+                StrategyJson TEXT NOT NULL,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS OutputVideos (
+                Id TEXT PRIMARY KEY,
+                OutputPlanId TEXT NOT NULL,
+                FilePath TEXT NOT NULL,
+                Duration REAL NOT NULL DEFAULT 0,
+                DedupScore REAL NOT NULL DEFAULT 0,
+                RiskLevel TEXT NOT NULL DEFAULT 'Low',
+                RenderStatus TEXT NOT NULL DEFAULT 'Pending',
+                AuditJson TEXT,
+                CreatedAt TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+
+            CREATE TABLE IF NOT EXISTS OutputSegmentUsages (
+                Id TEXT PRIMARY KEY,
+                OutputVideoId TEXT NOT NULL,
+                SegmentId TEXT NOT NULL,
+                StartInOutput REAL NOT NULL,
+                EndInOutput REAL NOT NULL,
+                TransitionType TEXT NOT NULL DEFAULT 'cut'
             );
 
             CREATE TABLE IF NOT EXISTS MixTasks (

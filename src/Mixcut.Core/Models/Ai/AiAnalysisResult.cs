@@ -1,0 +1,78 @@
+using System.Text.Json.Serialization;
+
+namespace Mixcut.Core.Models.Ai;
+
+/// <summary>
+/// AI 分析统一结果。Whisper、OCR、YOLO 等能力先汇入这里，再由组片规则消费。
+/// </summary>
+public sealed class AiAnalysisResult
+{
+    [JsonPropertyName("asset_id")]
+    public string AssetId { get; set; } = string.Empty;
+
+    [JsonPropertyName("file_path")]
+    public string FilePath { get; set; } = string.Empty;
+
+    [JsonPropertyName("provider")]
+    public string Provider { get; set; } = "Local";
+
+    [JsonPropertyName("analyzed_at")]
+    public DateTime AnalyzedAt { get; set; } = DateTime.UtcNow;
+
+    [JsonPropertyName("visual_tags")]
+    public List<VisualTag> VisualTags { get; set; } = new();
+
+    [JsonPropertyName("ocr_blocks")]
+    public List<OcrTextBlock> OcrBlocks { get; set; } = new();
+
+    [JsonPropertyName("transcript_segments")]
+    public List<TranscriptSegment> TranscriptSegments { get; set; } = new();
+
+    [JsonPropertyName("warnings")]
+    public List<string> Warnings { get; set; } = new();
+}
+
+public sealed class VisualTag
+{
+    [JsonPropertyName("name")]
+    public string Name { get; set; } = string.Empty;
+
+    [JsonPropertyName("confidence")]
+    public double Confidence { get; set; }
+
+    [JsonPropertyName("start_seconds")]
+    public double StartSeconds { get; set; }
+
+    [JsonPropertyName("end_seconds")]
+    public double EndSeconds { get; set; }
+}
+
+public sealed class OcrTextBlock
+{
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = string.Empty;
+
+    [JsonPropertyName("confidence")]
+    public double Confidence { get; set; }
+
+    [JsonPropertyName("start_seconds")]
+    public double StartSeconds { get; set; }
+
+    [JsonPropertyName("end_seconds")]
+    public double EndSeconds { get; set; }
+}
+
+public sealed class TranscriptSegment
+{
+    [JsonPropertyName("text")]
+    public string Text { get; set; } = string.Empty;
+
+    [JsonPropertyName("start_seconds")]
+    public double StartSeconds { get; set; }
+
+    [JsonPropertyName("end_seconds")]
+    public double EndSeconds { get; set; }
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = string.Empty;
+}
