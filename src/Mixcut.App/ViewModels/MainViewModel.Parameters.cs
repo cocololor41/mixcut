@@ -102,6 +102,11 @@ public partial class MainViewModel
         RefreshCompressionPresentation();
     }
 
+    partial void OnSelectedGpuEncoderIndexChanged(int value)
+    {
+        RefreshCompressionPresentation();
+    }
+
     private void RefreshCompressionPresentation()
     {
         EstimatedOutputSize = BuildEstimatedOutputSizeText();

@@ -148,6 +148,20 @@
                             </ComboBox>
                         </Grid>
 
+                        <Grid Margin="0,0,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="90" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="硬件编码器" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="12" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding AvailableGpuEncoders}"
+                                      SelectedIndex="{Binding SelectedGpuEncoderIndex}"
+                                      DisplayMemberPath="DisplayName"
+                                      Margin="6,0,0,0" />
+                        </Grid>
+
                         <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="8,6"
                                 Margin="0,0,0,6"
                                 Visibility="{Binding ShowH265Warning, Converter={StaticResource BoolToVisibility}}">

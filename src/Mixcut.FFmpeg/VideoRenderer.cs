@@ -255,7 +255,12 @@ public class VideoRenderer
         }
 
         var compressionBuilder = new CompressionCommandBuilder();
-        compressionBuilder.AppendCompressionArgs(args, compressionOptions, videoDuration, !string.IsNullOrWhiteSpace(finalAudioLabel));
+        compressionBuilder.AppendCompressionArgs(
+            args,
+            compressionOptions,
+            videoDuration,
+            !string.IsNullOrWhiteSpace(finalAudioLabel),
+            compressionOptions.SelectedGpuEncoder);
 
         return args;
     }

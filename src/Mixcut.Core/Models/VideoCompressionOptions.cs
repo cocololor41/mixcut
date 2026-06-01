@@ -67,4 +67,8 @@ public class VideoCompressionOptions
     /// <summary>是否启用 faststart</summary>
     [JsonPropertyName("faststart")]
     public bool Faststart { get; set; } = true;
+
+    /// <summary>运行时选择的硬件编码器；配置序列化时不落盘，避免跨机器恢复到不可用 GPU。</summary>
+    [JsonIgnore]
+    public GpuEncoder? SelectedGpuEncoder { get; set; }
 }

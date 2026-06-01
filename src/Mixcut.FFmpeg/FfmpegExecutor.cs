@@ -76,6 +76,39 @@ public class FfmpegExecutor
         task.CancellationTokenSource?.Cancel();
     }
 
+    public async Task<List<GpuEncoder>> QueryEncodersAsync()
+    {
+        if (_env.FfmpegPath == null)
+            return new List<GpuEncoder>();
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = _env.FfmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-encoders");
+            psi.ArgumentList.Add("-hide_banner");
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return new List<GpuEncoder>();
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            return FfmpegEnvironment.ParseEncoders(await stdoutTask + Environment.NewLine + await stderrTask);
+        }
+        catch
+        {
+            return new List<GpuEncoder>();
+        }
+    }
+
     public async Task<string?> ExtractThumbnailAsync(string videoPath, string thumbnailsDir)
     {
         if (_env.FfmpegPath == null || !File.Exists(videoPath))

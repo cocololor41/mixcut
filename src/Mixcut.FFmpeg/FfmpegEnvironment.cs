@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Mixcut.Core.Enums;
+using Mixcut.Core.Models;
 
 namespace Mixcut.FFmpeg;
 
@@ -18,6 +20,7 @@ public class FfmpegEnvironment
 {
     public string? FfmpegPath { get; private set; }
     public string? FfprobePath { get; private set; }
+    public List<GpuEncoder> AvailableEncoders { get; private set; } = new();
     /// <summary>FFmpeg 来源：未找到 / 内置 / 配置路径 / 系统路径</summary>
     public FfmpegSource Source { get; private set; }
 
@@ -62,6 +65,7 @@ public class FfmpegEnvironment
         if (FfmpegPath != null && FfprobePath != null)
         {
             Source = FfmpegSource.Bundled;
+            RefreshAvailableEncoders();
             return true;
         }
 
@@ -74,6 +78,7 @@ public class FfmpegEnvironment
             if (FfmpegPath != null && FfprobePath != null)
             {
                 Source = FfmpegSource.ConfigPath;
+                RefreshAvailableEncoders();
                 return true;
             }
         }
@@ -112,6 +117,7 @@ public class FfmpegEnvironment
         if (FfmpegPath != null && FfprobePath != null)
         {
             Source = FfmpegSource.SystemPath;
+            RefreshAvailableEncoders();
             return true;
         }
 
@@ -120,4 +126,101 @@ public class FfmpegEnvironment
         Source = FfmpegSource.None;
         return false;
     }
+
+    public void RefreshAvailableEncoders()
+    {
+        AvailableEncoders = QueryAvailableEncoders(FfmpegPath);
+    }
+
+    public static List<GpuEncoder> QueryAvailableEncoders(string? ffmpegPath)
+    {
+        if (string.IsNullOrWhiteSpace(ffmpegPath) || !File.Exists(ffmpegPath))
+            return new List<GpuEncoder>();
+
+        try
+        {
+            var psi = new ProcessStartInfo
+            {
+                FileName = ffmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            psi.ArgumentList.Add("-encoders");
+            psi.ArgumentList.Add("-hide_banner");
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return new List<GpuEncoder>();
+
+            var stdout = process.StandardOutput.ReadToEnd();
+            var stderr = process.StandardError.ReadToEnd();
+            if (!process.WaitForExit(5000))
+            {
+                process.Kill(entireProcessTree: true);
+                return new List<GpuEncoder>();
+            }
+
+            return ParseEncoders(stdout + Environment.NewLine + stderr);
+        }
+        catch
+        {
+            return new List<GpuEncoder>();
+        }
+    }
+
+    public static List<GpuEncoder> ParseEncoders(string encoderOutput)
+    {
+        var found = new Dictionary<string, GpuEncoder>(StringComparer.OrdinalIgnoreCase);
+        foreach (var line in encoderOutput.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!line.Contains("V.....", StringComparison.Ordinal) &&
+                !line.Contains("V....D", StringComparison.Ordinal) &&
+                !line.Contains("V....S", StringComparison.Ordinal))
+                continue;
+
+            foreach (var codecName in new[]
+            {
+                "h264_nvenc", "h264_qsv", "h264_amf",
+                "hevc_nvenc", "hevc_qsv", "hevc_amf"
+            })
+            {
+                if (!line.Contains(codecName, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                found.TryAdd(codecName, BuildGpuEncoder(codecName));
+            }
+        }
+
+        var encoders = found.Values
+            .OrderBy(GetEncoderPriority)
+            .ThenBy(e => e.VideoCodec == VideoCodec.H264 ? 0 : 1)
+            .ToList();
+
+        encoders.Add(new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264));
+        return encoders;
+    }
+
+    private static GpuEncoder BuildGpuEncoder(string codecName)
+    {
+        var type = codecName.Contains("nvenc", StringComparison.OrdinalIgnoreCase)
+            ? GpuEncoderType.Nvenc
+            : codecName.Contains("qsv", StringComparison.OrdinalIgnoreCase)
+                ? GpuEncoderType.Qsv
+                : GpuEncoderType.Amf;
+        var codec = codecName.StartsWith("hevc", StringComparison.OrdinalIgnoreCase)
+            ? VideoCodec.H265
+            : VideoCodec.H264;
+        return new GpuEncoder(type, codecName, codec);
+    }
+
+    private static int GetEncoderPriority(GpuEncoder encoder) => encoder.Type switch
+    {
+        GpuEncoderType.Nvenc => 0,
+        GpuEncoderType.Qsv => 1,
+        GpuEncoderType.Amf => 2,
+        GpuEncoderType.Cpu => 3,
+        _ => 4
+    };
 }

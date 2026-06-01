@@ -1272,6 +1272,159 @@ public class AiSubtitleTests
     }
 }
 
+// ==================== GpuEncoder ====================
+
+public class GpuEncoderTests
+{
+    [Fact]
+    public void GpuEncoder_RecordEquality_SameValuesAreEqual()
+    {
+        // Arrange
+        var left = new GpuEncoder(GpuEncoderType.Nvenc, "h264_nvenc", VideoCodec.H264);
+        var right = new GpuEncoder(GpuEncoderType.Nvenc, "h264_nvenc", VideoCodec.H264);
+
+        // Act
+        var result = left == right;
+
+        // Assert
+        Assert.True(result);
+    }
+
+    [Fact]
+    public void GpuEncoder_CodecName_H264Nvenc_ReturnsH264Nvenc()
+    {
+        // Arrange
+        var encoder = new GpuEncoder(GpuEncoderType.Nvenc, "h264_nvenc", VideoCodec.H264);
+
+        // Act
+        var codecName = encoder.CodecName;
+
+        // Assert
+        Assert.Equal("h264_nvenc", codecName);
+    }
+
+    [Fact]
+    public void GpuEncoder_VideoCodec_HevcEncoderMapsToH265()
+    {
+        // Arrange
+        var encodersOutput = " V..... hevc_nvenc           NVIDIA NVENC hevc encoder";
+
+        // Act
+        var encoder = FfmpegEnvironment.ParseEncoders(encodersOutput).First();
+
+        // Assert
+        Assert.Equal(VideoCodec.H265, encoder.VideoCodec);
+    }
+
+    [Fact]
+    public void GpuEncoderType_Cpu_IsNotNone()
+    {
+        // Arrange
+        var cpu = GpuEncoderType.Cpu;
+
+        // Act
+        var isNone = cpu == GpuEncoderType.None;
+
+        // Assert
+        Assert.False(isNone);
+    }
+
+    [Fact]
+    public void FfmpegEnvironment_AvailableEncoders_DefaultIsEmptyList()
+    {
+        // Arrange
+        var env = new FfmpegEnvironment();
+
+        // Act
+        var encoders = env.AvailableEncoders;
+
+        // Assert
+        Assert.Empty(encoders);
+    }
+}
+
+// ==================== GPU 回退逻辑 ====================
+
+public class RenderFailureClassifierTests
+{
+    [Fact]
+    public void IsRecoverableRenderFailure_GpuErrorContainsNvdec_ReturnsTrue()
+    {
+        // Arrange
+        var result = new RenderResult { ExitCode = 1, FfmpegLog = "Cannot load nvdec device" };
+
+        // Act
+        var recoverable = RenderFailureClassifier.IsRecoverableRenderFailure(result);
+
+        // Assert
+        Assert.True(recoverable);
+    }
+
+    [Fact]
+    public void IsRecoverableRenderFailure_FileNotFound_ReturnsFalse()
+    {
+        // Arrange
+        var result = new RenderResult { ExitCode = 1, FfmpegLog = "No such file or directory" };
+
+        // Act
+        var recoverable = RenderFailureClassifier.IsRecoverableRenderFailure(result);
+
+        // Assert
+        Assert.False(recoverable);
+    }
+
+    [Fact]
+    public void IsRecoverableRenderFailure_ExitCodeZero_ReturnsFalse()
+    {
+        // Arrange
+        var result = new RenderResult { ExitCode = 0, FfmpegLog = string.Empty };
+
+        // Act
+        var recoverable = RenderFailureClassifier.IsRecoverableRenderFailure(result);
+
+        // Assert
+        Assert.False(recoverable);
+    }
+
+    [Fact]
+    public void IsGpuFailure_GpuErrorContainsAmf_ReturnsTrue()
+    {
+        // Arrange
+        var result = new RenderResult { ExitCode = 1, FfmpegLog = "AMF encoder failed" };
+
+        // Act
+        var gpuFailure = RenderFailureClassifier.IsGpuFailure(result);
+
+        // Assert
+        Assert.True(gpuFailure);
+    }
+}
+
+// ==================== CompressionCommandBuilder GPU 编码 ====================
+
+public class CompressionCommandBuilderGpuTests
+{
+    [Fact]
+    public void EstimateOutputSizeMb_H264Nvenc_EqualsCpuEstimate()
+    {
+        // Arrange
+        var cpu = new VideoCompressionOptions { VideoCodec = VideoCodec.H264, Crf = 22 };
+        var nvenc = new VideoCompressionOptions
+        {
+            VideoCodec = VideoCodec.H264,
+            Crf = 22,
+            SelectedGpuEncoder = new GpuEncoder(GpuEncoderType.Nvenc, "h264_nvenc", VideoCodec.H264)
+        };
+
+        // Act
+        var cpuSize = CompressionCommandBuilder.EstimateOutputSizeMb(cpu, 60, 1080, 1920);
+        var nvencSize = CompressionCommandBuilder.EstimateOutputSizeMb(nvenc, 60, 1080, 1920);
+
+        // Assert
+        Assert.Equal(cpuSize, nvencSize, precision: 6);
+    }
+}
+
 // ==================== DatabaseContext ====================
 
 public class DatabaseContextTests

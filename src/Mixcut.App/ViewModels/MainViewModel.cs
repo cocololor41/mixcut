@@ -411,6 +411,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _compressionFaststart = true;
 
     [ObservableProperty]
+    private ObservableCollection<GpuEncoder> _availableGpuEncoders = new();
+
+    [ObservableProperty]
+    private int _selectedGpuEncoderIndex;
+
+    [ObservableProperty]
     private bool _enableWatermarkText;
 
     [ObservableProperty]
@@ -745,6 +751,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
             _ => "medium"
         };
 
+        compression.SelectedGpuEncoder = GetSelectedGpuEncoder(compression.VideoCodec);
+        if (compression.SelectedGpuEncoder is { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None } selected)
+            compression.VideoCodec = selected.VideoCodec;
+
         if (compression.CompressionMode == CompressionMode.Custom)
         {
             compression.Crf = Math.Clamp(CompressionCrf, 0, 51);
@@ -793,6 +803,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
             compression.AudioBitrateKbps = CompressionAudioBitrateKbps;
 
         return compression;
+    }
+
+    private GpuEncoder? GetSelectedGpuEncoder(VideoCodec requestedCodec)
+    {
+        if (AvailableGpuEncoders.Count == 0)
+            return null;
+
+        var selected = SelectedGpuEncoderIndex >= 0 && SelectedGpuEncoderIndex < AvailableGpuEncoders.Count
+            ? AvailableGpuEncoders[SelectedGpuEncoderIndex]
+            : AvailableGpuEncoders.FirstOrDefault();
+
+        if (selected is not { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None })
+            return selected;
+
+        return selected.VideoCodec == requestedCodec
+            ? selected
+            : AvailableGpuEncoders.FirstOrDefault(e => e.Type == selected.Type && e.VideoCodec == requestedCodec) ?? selected;
     }
 
     [RelayCommand]
@@ -874,6 +901,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
+        AvailableGpuEncoders = new ObservableCollection<GpuEncoder>(
+            _ffEnv.AvailableEncoders.Count > 0
+                ? _ffEnv.AvailableEncoders
+                : new[] { new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264) });
         _probeClient = new FfprobeClient(_ffEnv);
         _renderer = new VideoRenderer(_ffEnv);
         _segmentBuilder = new Mixcut.Core.Services.CandidateSegmentBuilder();

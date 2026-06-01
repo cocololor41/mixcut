@@ -51,7 +51,8 @@ public class CompressionCommandBuilder
         List<string> args,
         VideoCompressionOptions opts,
         double videoDurationSeconds,
-        bool includeAudio = true)
+        bool includeAudio = true,
+        GpuEncoder? selectedGpuEncoder = null)
     {
         if (!opts.Enabled)
         {
@@ -59,9 +60,11 @@ public class CompressionCommandBuilder
             return;
         }
 
-        ApplyCodecAndPixelFormat(args, opts);
-        ApplyRateControl(args, opts, videoDurationSeconds);
-        ApplyPreset(args, opts);
+        var gpuEncoder = selectedGpuEncoder ?? opts.SelectedGpuEncoder;
+        var usesGpu = ApplyCodecAndPixelFormat(args, opts, gpuEncoder);
+        ApplyRateControl(args, opts, videoDurationSeconds, usesGpu);
+        if (!usesGpu)
+            ApplyPreset(args, opts);
         ApplyFaststart(args, opts);
 
         if (includeAudio)
@@ -90,10 +93,21 @@ public class CompressionCommandBuilder
         args.Add("128k");
     }
 
-    private void ApplyCodecAndPixelFormat(List<string> args, VideoCompressionOptions opts)
+    private bool ApplyCodecAndPixelFormat(List<string> args, VideoCompressionOptions opts, GpuEncoder? gpuEncoder = null)
     {
+        var usesGpu = gpuEncoder is { Type: GpuEncoderType.Nvenc or GpuEncoderType.Qsv or GpuEncoderType.Amf };
         args.Add("-c:v");
-        if (opts.VideoCodec == VideoCodec.H265)
+        if (usesGpu)
+        {
+            args.Add(gpuEncoder!.CodecName);
+            ApplyGpuEncoderOptions(args, gpuEncoder);
+            if (gpuEncoder.VideoCodec == VideoCodec.H265)
+            {
+                args.Add("-tag:v");
+                args.Add("hvc1");
+            }
+        }
+        else if (opts.VideoCodec == VideoCodec.H265)
         {
             args.Add("libx265");
             args.Add("-tag:v");
@@ -106,9 +120,31 @@ public class CompressionCommandBuilder
 
         args.Add("-pix_fmt");
         args.Add("yuv420p");
+        return usesGpu;
     }
 
-    private void ApplyRateControl(List<string> args, VideoCompressionOptions opts, double durationSeconds)
+    private void ApplyGpuEncoderOptions(List<string> args, GpuEncoder gpuEncoder)
+    {
+        switch (gpuEncoder.Type)
+        {
+            case GpuEncoderType.Nvenc:
+                args.Add("-preset");
+                args.Add("p4");
+                args.Add("-rc");
+                args.Add("vbr");
+                break;
+            case GpuEncoderType.Qsv:
+                args.Add("-preset");
+                args.Add("medium");
+                break;
+            case GpuEncoderType.Amf:
+                args.Add("-quality");
+                args.Add("quality");
+                break;
+        }
+    }
+
+    private void ApplyRateControl(List<string> args, VideoCompressionOptions opts, double durationSeconds, bool usesGpu = false)
     {
         if (opts.LimitTargetSize && opts.TargetSizeMb > 0 && durationSeconds > 0)
         {
@@ -127,6 +163,19 @@ public class CompressionCommandBuilder
         {
             args.Add("-b:v");
             args.Add($"{opts.VideoBitrateKbps}k");
+            return;
+        }
+
+        if (usesGpu)
+        {
+            // GPU 编码器不统一支持 CRF，退到按 CRF 经验值估算的 VBR 码率，避免 h264_nvenc 等直接报错。
+            var videoKbps = EstimateCrfVideoKbps(opts.Crf, 1080, 1920, opts.VideoCodec);
+            args.Add("-b:v");
+            args.Add($"{videoKbps:F0}k");
+            args.Add("-maxrate");
+            args.Add($"{videoKbps * 1.2:F0}k");
+            args.Add("-bufsize");
+            args.Add($"{videoKbps * 2:F0}k");
             return;
         }
 

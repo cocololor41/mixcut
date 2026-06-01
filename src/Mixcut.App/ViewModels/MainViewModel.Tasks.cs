@@ -749,6 +749,15 @@ public partial class MainViewModel
                         : result.FfmpegLog;
                     task.ErrorMessage = logTail;
                     Log($"Render FAILED: {task.OutputPath}\n{logTail[^Math.Min(800, logTail.Length)..]}");
+                    if (RenderFailureClassifier.IsGpuFailure(result) &&
+                        compressionSettings.SelectedGpuEncoder is { Type: not GpuEncoderType.Cpu and not GpuEncoderType.None })
+                    {
+                        compressionSettings.SelectedGpuEncoder =
+                            AvailableGpuEncoders.FirstOrDefault(e => e.Type == GpuEncoderType.Cpu)
+                            ?? new GpuEncoder(GpuEncoderType.Cpu, "libx264", VideoCodec.H264);
+                        Log("检测到 GPU 编码失败，已自动回退 CPU 编码并准备重试。");
+                    }
+
                     if (IsRecoverableRenderFailure(result) && task.RetryCount < 3)
                     {
                         task.RetryCount++;
@@ -799,13 +808,7 @@ public partial class MainViewModel
     /// </remarks>
     private static bool IsRecoverableRenderFailure(RenderResult result)
     {
-        if (result.ExitCode == 0)
-            return false;
-
-        var log = result.FfmpegLog ?? string.Empty;
-        return !log.Contains("No such file", StringComparison.OrdinalIgnoreCase) &&
-               !log.Contains("Permission denied", StringComparison.OrdinalIgnoreCase) &&
-               !log.Contains("Invalid data found", StringComparison.OrdinalIgnoreCase);
+        return RenderFailureClassifier.IsRecoverableRenderFailure(result);
     }
 
     private bool ConfirmDiskSpaceForPendingTasks(string outputDir, VideoCompressionOptions compressionSettings)
