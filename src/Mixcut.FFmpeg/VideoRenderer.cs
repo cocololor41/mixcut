@@ -276,7 +276,7 @@ public class VideoRenderer
             var source = plan.Segments[i];
             var duration = durations[i];
             changed |= Math.Abs(duration - source.DurationSeconds) > 0.001;
-            adjusted.Add(CloneSegmentWithDuration(source, duration));
+            adjusted.Add(source.CloneWithDuration(duration));
         }
 
         return changed ? adjusted : plan.Segments;
@@ -305,27 +305,6 @@ public class VideoRenderer
         }
 
         return durations;
-    }
-
-    private static VideoSegment CloneSegmentWithDuration(VideoSegment source, double duration)
-    {
-        return new VideoSegment
-        {
-            SegmentId = source.SegmentId,
-            SourceFilePath = source.SourceFilePath,
-            SourceFileName = source.SourceFileName,
-            SourceIndex = source.SourceIndex,
-            StartSeconds = source.StartSeconds,
-            DurationSeconds = duration,
-            RenderSeed = source.RenderSeed,
-            UsedCount = source.UsedCount,
-            RandomWeight = source.RandomWeight,
-            HasAudio = source.HasAudio,
-            Features = source.Features,
-            Score = source.Score,
-            IsRejected = source.IsRejected,
-            RejectReason = source.RejectReason
-        };
     }
 
     private static void AppendVideoFilter(
@@ -406,6 +385,12 @@ public class VideoRenderer
         IReadOnlyList<VideoSegment> segments,
         IReadOnlyList<TransitionHint> transitions)
     {
+        if (videoLabels.Count == 1)
+        {
+            sb.AppendLine($"{videoLabels[0]}copy[outv_base];");
+            return;
+        }
+
         if (!HasVideoTransitions(segments, transitions))
         {
             sb.AppendLine($"{string.Join("", videoLabels)}concat=n={videoLabels.Count}:v=1:a=0[outv_base];");

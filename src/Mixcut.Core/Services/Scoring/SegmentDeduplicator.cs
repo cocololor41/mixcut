@@ -1,28 +1,48 @@
 using Mixcut.Core.Models;
+using Microsoft.Extensions.Logging;
 
 namespace Mixcut.Core.Services.Scoring;
 
 /// <summary>片段去重器 — 基于时间重叠和感知哈希去重</summary>
 public class SegmentDeduplicator
 {
+    private readonly ILogger<SegmentDeduplicator>? _logger;
+
+    public SegmentDeduplicator(ILogger<SegmentDeduplicator>? logger = null)
+    {
+        _logger = logger;
+    }
+
     public bool IsTooSimilar(
         VideoSegment candidate,
         IEnumerable<VideoSegment> selected,
         double timeOverlapThreshold = 0.5,
         int hashDistanceThreshold = 10)
     {
-        return selected.Any(existing =>
+        var candidateHash = candidate.Features?.RepresentativeHash ?? 0;
+        var hashSkippedCount = 0;
+        foreach (var existing in selected)
         {
             if (existing.SourceIndex == candidate.SourceIndex &&
                 ComputeTimeOverlap(existing, candidate) > timeOverlapThreshold)
                 return true;
 
-            var candidateHash = candidate.Features?.RepresentativeHash ?? 0;
             var existingHash = existing.Features?.RepresentativeHash ?? 0;
-            return candidateHash != 0 &&
-                   existingHash != 0 &&
-                   HammingDistance(existingHash, candidateHash) < hashDistanceThreshold;
-        });
+            if (candidateHash == 0 || existingHash == 0)
+            {
+                if (existingHash == 0)
+                    hashSkippedCount++;
+                continue;
+            }
+
+            if (HammingDistance(existingHash, candidateHash) < hashDistanceThreshold)
+                return true;
+        }
+
+        if (hashSkippedCount > 0)
+            _logger?.LogDebug("[Dedup] {Count} 个已选片段缺少感知哈希，跳过 hash 去重", hashSkippedCount);
+
+        return false;
     }
 
     public List<VideoSegment> Deduplicate(

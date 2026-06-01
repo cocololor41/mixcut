@@ -55,4 +55,25 @@ public class VideoSegment
     /// <summary>拒绝原因</summary>
     [JsonIgnore]
     public string? RejectReason { get; set; }
+
+    public VideoSegment CloneWithDuration(double newDuration)
+    {
+        return new VideoSegment
+        {
+            SegmentId = SegmentId,
+            SourceFilePath = SourceFilePath,
+            SourceFileName = SourceFileName,
+            SourceIndex = SourceIndex,
+            StartSeconds = StartSeconds,
+            DurationSeconds = newDuration,
+            RenderSeed = RenderSeed,
+            UsedCount = UsedCount,
+            RandomWeight = RandomWeight,
+            HasAudio = HasAudio,
+            Features = Features,
+            Score = Score,
+            IsRejected = IsRejected,
+            RejectReason = RejectReason
+        };
+    }
 }

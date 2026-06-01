@@ -274,21 +274,28 @@ public partial class MainViewModel
 
     private async Task GenerateThumbnailAsync(MediaInfo item)
     {
-        var path = await new Mixcut.FFmpeg.FfmpegExecutor(_ffEnv)
-            .ExtractThumbnailAsync(item.Path, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "thumbnails"));
-        if (string.IsNullOrWhiteSpace(path))
-            return;
-
-        App.Current.Dispatcher.Invoke(() =>
+        try
         {
-            var match = VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, item.Path, StringComparison.OrdinalIgnoreCase));
-            var idx = match == null ? -1 : VideoMaterials.IndexOf(match);
-            if (idx < 0)
+            var path = await new Mixcut.FFmpeg.FfmpegExecutor(_ffEnv)
+                .ExtractThumbnailAsync(item.Path, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "thumbnails"));
+            if (string.IsNullOrWhiteSpace(path))
                 return;
 
-            match!.ThumbnailPath = path;
-            VideoMaterials.RemoveAt(idx);
-            VideoMaterials.Insert(idx, match);
-        });
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                var match = VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+                var idx = match == null ? -1 : VideoMaterials.IndexOf(match);
+                if (idx < 0)
+                    return;
+
+                match!.ThumbnailPath = path;
+                VideoMaterials.RemoveAt(idx);
+                VideoMaterials.Insert(idx, match);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"缩略图生成失败 {item.Path}: {ex.Message}");
+        }
     }
 }

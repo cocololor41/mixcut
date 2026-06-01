@@ -820,7 +820,7 @@ public partial class MainViewModel
 
         if (plan.RhythmPoints.Count == 0)
         {
-            var beats = await BeatDetector.DetectBeatsAsync(advancedOptions.BgmAudioPath, ct);
+            var beats = await BeatDetector.DetectBeatsAsync(_ffEnv, advancedOptions.BgmAudioPath, ct);
             if (beats.Count == 0)
             {
                 Log("BGM 卡点检测未返回有效 beat，自动使用原始切点。");

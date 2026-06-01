@@ -9,17 +9,13 @@ public static class BeatDetector
     private static readonly Regex TimeRegex = new(@"pts_time:(?<time>\d+(?:\.\d+)?)", RegexOptions.Compiled);
     private static readonly Regex RmsRegex = new(@"RMS_level[=:]\s*(?<rms>-?\d+(?:\.\d+)?)", RegexOptions.Compiled);
 
-    public static async Task<List<double>> DetectBeatsAsync(string audioPath, CancellationToken ct)
+    public static async Task<List<double>> DetectBeatsAsync(FfmpegEnvironment env, string audioPath, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(audioPath) || !File.Exists(audioPath))
+        if (env.FfmpegPath == null || string.IsNullOrWhiteSpace(audioPath) || !File.Exists(audioPath))
             return new List<double>();
 
         try
         {
-            var env = new FfmpegEnvironment();
-            if (!env.Detect() || string.IsNullOrWhiteSpace(env.FfmpegPath))
-                return new List<double>();
-
             var psi = new ProcessStartInfo
             {
                 FileName = env.FfmpegPath,
