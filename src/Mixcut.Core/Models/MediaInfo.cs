@@ -44,6 +44,9 @@ public class MediaInfo
     [JsonPropertyName("file_size")]
     public long FileSize { get; set; }
 
+    [JsonPropertyName("thumbnail_path")]
+    public string ThumbnailPath { get; set; } = string.Empty;
+
     [JsonIgnore]
     public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;
 }

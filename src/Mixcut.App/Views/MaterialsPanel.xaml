@@ -64,6 +64,40 @@
                             <local:StatusConverter x:Key="StatusConverter" />
                         </DataGrid.Resources>
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="预览" Width="64">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid Width="54" Height="34">
+                                            <Border Background="{StaticResource CardBrush}" CornerRadius="4" />
+                                            <Image Source="{Binding ThumbnailPath}" Stretch="UniformToFill">
+                                                <Image.Style>
+                                                    <Style TargetType="Image">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ThumbnailPath}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Image.Style>
+                                            </Image>
+                                            <TextBlock Text="NO IMG" Foreground="{StaticResource TextMuted}" FontSize="9"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding ThumbnailPath}" Value="">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="文件名" Width="*" Binding="{Binding FileName}" />
                             <DataGridTextColumn Header="时长" Width="52"
                                                 Binding="{Binding Duration, Converter={StaticResource DurationConverter}, Mode=OneWay}" />

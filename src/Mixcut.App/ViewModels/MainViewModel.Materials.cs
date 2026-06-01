@@ -261,6 +261,7 @@ public partial class MainViewModel
 
                 VideoMaterials.RemoveAt(idx);
                 VideoMaterials.Insert(idx, existing);
+                _ = GenerateThumbnailAsync(existing);
 
                 Log($"探针成功: {item.FileName} {result.Width}x{result.Height} {result.Fps}fps {result.Duration:F1}s");
             }
@@ -269,5 +270,25 @@ public partial class MainViewModel
         {
             Log($"探针失败 {item.FileName}: {ex.GetType().Name} - {ex.Message}");
         }
+    }
+
+    private async Task GenerateThumbnailAsync(MediaInfo item)
+    {
+        var path = await new Mixcut.FFmpeg.FfmpegExecutor(_ffEnv)
+            .ExtractThumbnailAsync(item.Path, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "thumbnails"));
+        if (string.IsNullOrWhiteSpace(path))
+            return;
+
+        App.Current.Dispatcher.Invoke(() =>
+        {
+            var match = VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, item.Path, StringComparison.OrdinalIgnoreCase));
+            var idx = match == null ? -1 : VideoMaterials.IndexOf(match);
+            if (idx < 0)
+                return;
+
+            match!.ThumbnailPath = path;
+            VideoMaterials.RemoveAt(idx);
+            VideoMaterials.Insert(idx, match);
+        });
     }
 }

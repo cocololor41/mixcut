@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Mixcut.Core.Models;
 using TaskStatus = Mixcut.Core.Enums.TaskStatus;
 
@@ -72,5 +74,42 @@ public class FfmpegExecutor
     public void Cancel(MixTask task)
     {
         task.CancellationTokenSource?.Cancel();
+    }
+
+    public async Task<string?> ExtractThumbnailAsync(string videoPath, string thumbnailsDir)
+    {
+        if (_env.FfmpegPath == null || !File.Exists(videoPath))
+            return null;
+
+        try
+        {
+            Directory.CreateDirectory(thumbnailsDir);
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(videoPath.ToLowerInvariant())))[..16];
+            var outputPath = Path.Combine(thumbnailsDir, $"{hash}.jpg");
+            if (File.Exists(outputPath))
+                return outputPath;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _env.FfmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in new[] { "-ss", "0.5", "-i", videoPath, "-vframes", "1", "-q:v", "2", "-y", outputPath })
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return null;
+
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 }

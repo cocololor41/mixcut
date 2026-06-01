@@ -25,6 +25,7 @@ TestResults/
 ## Mixcut
 output/
 logs/
+thumbnails/
 *.db
 *.zip
 素材库/
