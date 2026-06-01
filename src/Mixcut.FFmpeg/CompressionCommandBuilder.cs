@@ -114,4 +114,9 @@ public class CompressionCommandBuilder
 
     private void ApplyAudioBitrate(List<string> args, VideoCompressionOptions opts)
     {
-        arg
+        args.Add("-c:a");
+        args.Add("aac");
+        args.Add("-b:a");
+        args.Add($"{opts.AudioBitrateKbps}k");
+    }
+}

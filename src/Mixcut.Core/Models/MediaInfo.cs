@@ -39,4 +39,11 @@ public class MediaInfo
     public long Bitrate { get; set; }
 
     [JsonPropertyName("has_audio")]
-    public bool HasAudio { get; set; 
+    public bool HasAudio { get; set; }
+
+    [JsonPropertyName("file_size")]
+    public long FileSize { get; set; }
+
+    [JsonIgnore]
+    public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;
+}

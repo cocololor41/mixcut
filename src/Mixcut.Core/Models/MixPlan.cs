@@ -12,4 +12,9 @@ public class MixPlan
     public string PlanId { get; set; } = Guid.NewGuid().ToString("N")[..8];
 
     [JsonPropertyName("segments")]
-    public L
+    public List<ClipSegment> Segments { get; set; } = new();
+
+    /// <summary>片段总时长，供进度估算和日志使用</summary>
+    [JsonPropertyName("total_duration")]
+    public double TotalDuration => Segments.Sum(s => s.Duration);
+}

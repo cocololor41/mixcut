@@ -30,4 +30,8 @@ public class OutputSimilarityCalculator
     {
         double aEnd = a.StartSeconds + a.DurationSeconds;
         double bEnd = b.StartSeconds + b.DurationSeconds;
-        double start = Math.Max(a.StartS
+        double start = Math.Max(a.StartSeconds, b.StartSeconds);
+        double end = Math.Min(aEnd, bEnd);
+        return Math.Max(0, end - start);
+    }
+}

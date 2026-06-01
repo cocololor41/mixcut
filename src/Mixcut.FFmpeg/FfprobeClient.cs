@@ -221,4 +221,11 @@ public class FfprobeClient
             var log = Path.Combine(dir, $"probe_error_{Path.GetFileNameWithoutExtension(filePath)}.txt");
             File.WriteAllText(
                 log,
-                $"Error: {ex.Message}\nLine: {ex.LineNumber
+                $"Error: {ex.Message}\nLine: {ex.LineNumber}\nByte: {ex.BytePositionInLine}\n\nRaw:\n{raw[..Math.Min(raw.Length, 5000)]}");
+        }
+        catch
+        {
+            // Ignore logging failures so probe errors do not cascade into UI failures.
+        }
+    }
+}

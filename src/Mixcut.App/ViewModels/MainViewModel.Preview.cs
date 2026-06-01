@@ -72,6 +72,8 @@ public partial class MainViewModel
     partial void OnPositionSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionDisplay));
+        if (_syncingPositionFromPlayer)
+            return;
         // VLC 播放过程中自行更新进度条，拖拽时 _isUserSeeking 阻止 TimeChanged 回写。
         // 点击轨道跳转由 Slider 的 PreviewMouseLeftButtonDown 单独处理。
     }
@@ -173,4 +175,43 @@ public partial class MainViewModel
     /// </summary>
     private void PlayMedia(string path)
     {
-        if (_mediaPlayer == nul
+        if (_mediaPlayer == null || _libVlc == null || _disposed)
+            return;
+
+        if (!App.Current.Dispatcher.CheckAccess())
+        {
+            App.Current.Dispatcher.Invoke(() => PlayMedia(path));
+            return;
+        }
+
+        _syncingPositionFromPlayer = true;
+        try
+        {
+            _mediaPlayer.Stop();
+            _currentMediaPath = path;
+            HasPreviewMedia = true;
+            PositionSeconds = 0;
+            DurationSeconds = 0;
+            var media = new Media(_libVlc, path);
+            if (_disposed) { media.Dispose(); return; }
+            _mediaPlayer.Volume = Volume;
+            _mediaPlayer.Mute = IsMuted;
+            _mediaPlayer.Play(media);
+        }
+        finally
+        {
+            _syncingPositionFromPlayer = false;
+        }
+    }
+
+    private static string FormatPlaybackTime(double seconds)
+    {
+        if (seconds <= 0)
+            return "00:00";
+
+        var time = TimeSpan.FromSeconds(seconds);
+        return time.TotalHours >= 1
+            ? time.ToString(@"hh\:mm\:ss")
+            : time.ToString(@"mm\:ss");
+    }
+}

@@ -24,4 +24,5 @@ public class OutputVideoPlan
     public string? AudioFilePath { get; set; }
 
     [JsonIgnore]
-    
+    public VideoCompressionOptions? CompressionOptions { get; set; }
+}

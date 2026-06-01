@@ -55,4 +55,9 @@ public static class SubtitleFilterBuilder
     {
         var yStart = 1.0 - ratio;
         var opacity = Math.Clamp(options.MaskOpacity, 0.1, 1.0);
-        var color = string.IsNullOrWhiteSpace(options.MaskColor) ? "black" : options.MaskColor.Trim()
+        var color = string.IsNullOrWhiteSpace(options.MaskColor) ? "black" : options.MaskColor.Trim();
+
+        return FormattableString.Invariant(
+            $"drawbox=x=0:y=ih*{yStart:0.####}:w=iw:h=ih*{ratio:0.####}:color={color}@{opacity:0.####}:t=fill");
+    }
+}

@@ -780,4 +780,23 @@ public partial class MainViewModel
         _renderCts?.Cancel();
     }
 
-    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为�
+    /// <summary>取消全部 — 终止令牌并标记所有待执行任务为取消</summary>
+    [RelayCommand]
+    private void CancelAll()
+    {
+        _renderCts?.Cancel();
+        foreach (var t in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Pending))
+            t.Status = Core.Enums.TaskStatus.Cancelled;
+        RefreshTaskDashboard();
+    }
+}
+
+public sealed class TimelineSegmentItem
+{
+    public int Index { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string DurationText { get; set; } = string.Empty;
+    public string RangeText { get; set; } = string.Empty;
+    public double Width { get; set; }
+    public string FillHex { get; set; } = "#3B82F6";
+}

@@ -60,4 +60,15 @@ public class FilterNode
     [JsonPropertyName("args")]
     public Dictionary<string, string> Args { get; set; } = new();
 
-    /// <summary>位置参数（无键），按顺序排在命名参数之前。用于 atempo=X、s
+    /// <summary>位置参数（无键），按顺序排在命名参数之前。用于 atempo=X、setpts=PTS/X 等标准写法。</summary>
+    [JsonPropertyName("positional_args")]
+    public List<string> PositionalArgs { get; set; } = new();
+
+    public string ToFilterArg()
+    {
+        var parts = new List<string>(PositionalArgs);
+        parts.AddRange(Args.Select(kv => $"{kv.Key}={kv.Value}"));
+        var argStr = string.Join(":", parts);
+        return string.IsNullOrEmpty(argStr) ? Name : $"{Name}={argStr}";
+    }
+}

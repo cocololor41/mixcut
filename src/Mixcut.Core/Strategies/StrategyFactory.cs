@@ -29,4 +29,11 @@ public static class StrategyFactory
     };
 
     public static (IVideoStrategy? video, IAudioStrategy? audio, IComplexStrategy? complex)
-        GetByName(string na
+        GetByName(string name)
+    {
+        var v = VideoStrategies.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var a = AudioStrategies.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        var c = ComplexStrategies.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+        return (v, a, c);
+    }
+}

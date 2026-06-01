@@ -858,4 +858,68 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         // 默认选中"通用混剪"+"自然清晰"
         ContentTemplateIndex = 0;
-        StylePresetInd
+        StylePresetIndex = 0;
+        SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
+
+        Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
+
+        try
+        {
+            LibVLCSharp.Shared.Core.Initialize();
+            _libVlc = new LibVLC();
+            _mediaPlayer = new MediaPlayer(_libVlc);
+            _mediaPlayer.EnableHardwareDecoding = true;
+            _mediaPlayer.Volume = Volume;
+            Log("LibVLC 初始化成功");
+        }
+        catch (Exception ex)
+        {
+            Log($"LibVLC 初始化失败: {ex.Message}");
+        }
+
+        if (_mediaPlayer == null)
+            return;
+
+        _mediaPlayer.Playing += (_, _) =>
+        {
+            PostToUi(() => IsPlaying = true);
+        };
+        _mediaPlayer.Paused += (_, _) =>
+        {
+            PostToUi(() => IsPlaying = false);
+        };
+        _mediaPlayer.Stopped += (_, _) =>
+        {
+            PostToUi(() =>
+            {
+                if (_disposed) return;
+                IsPlaying = false;
+                PositionSeconds = 0;
+            });
+        };
+        _mediaPlayer.EndReached += (_, _) =>
+        {
+            PostToUi(() =>
+            {
+                if (_disposed) return;
+                _hasReachedEnd = true;
+                IsPlaying = false;
+                PositionSeconds = 0;
+            });
+        };
+        _mediaPlayer.TimeChanged += (_, e) =>
+        {
+            PostToUi(() =>
+            {
+                if (_disposed || _isUserSeeking) return;
+                _syncingPositionFromPlayer = true;
+                PositionSeconds = e.Time / 1000.0;
+                if (_mediaPlayer.Length > 0)
+                    DurationSeconds = _mediaPlayer.Length / 1000.0;
+                _syncingPositionFromPlayer = false;
+            });
+        };
+    }
+
+
+}

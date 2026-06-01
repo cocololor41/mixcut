@@ -27,4 +27,9 @@ public class SourceVideoInfo
     public double FrameRate { get; set; }
 
     [JsonPropertyName("has_audio")]
-    public bool HasAudio { 
+    public bool HasAudio { get; set; }
+
+    /// <summary>已被选用的次数</summary>
+    [JsonPropertyName("used_count")]
+    public int UsedCount { get; set; }
+}

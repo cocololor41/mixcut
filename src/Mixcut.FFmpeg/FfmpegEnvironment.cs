@@ -99,4 +99,25 @@ public class FfmpegEnvironment
         {
             foreach (var exe in FfprobeExeNames)
             {
-                var fullPath = Path.Combi
+                var fullPath = Path.Combine(dir, exe);
+                if (File.Exists(fullPath))
+                {
+                    FfprobePath = fullPath;
+                    break;
+                }
+            }
+            if (FfprobePath != null) break;
+        }
+
+        if (FfmpegPath != null && FfprobePath != null)
+        {
+            Source = FfmpegSource.SystemPath;
+            return true;
+        }
+
+        FfmpegPath = null;
+        FfprobePath = null;
+        Source = FfmpegSource.None;
+        return false;
+    }
+}

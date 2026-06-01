@@ -24,4 +24,8 @@ public class SegmentUsageTracker
 
     public double GetFreshness(string segmentId, int maxUsage)
     {
-        int used = GetUs
+        int used = GetUsageCount(segmentId);
+        if (maxUsage <= 0) return 1.0;
+        return Math.Max(0, 1.0 - (double)used / maxUsage);
+    }
+}

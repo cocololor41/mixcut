@@ -157,4 +157,37 @@
                                             <StackPanel Orientation="Horizontal" />
                                         </ItemsPanelTemplate>
                                     </ItemsControl.ItemsPanel>
-                
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="{Binding Width}" MinWidth="40"
+                                                    Background="{Binding FillHex}"
+                                                    CornerRadius="3" Padding="5,4" Margin="0,0,3,0">
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Index, StringFormat=片段{0}}"
+                                                               Foreground="White" FontSize="9" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding DurationText}" Foreground="White"
+                                                               FontSize="10" FontWeight="Bold" Margin="0,1,0,0" />
+                                                    <TextBlock Text="{Binding Title}" Foreground="#DBEAFE"
+                                                               FontSize="8" Margin="0,1,0,0"
+                                                               TextTrimming="CharacterEllipsis" MaxWidth="80" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
+
+                    <!-- 音频轨 -->
+                    <Border Grid.Row="2" Background="{StaticResource PanelBrush}"
+                            CornerRadius="3" Padding="4,2">
+                        <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                   Foreground="{StaticResource TextMuted}" FontSize="10"
+                                   VerticalAlignment="Center" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

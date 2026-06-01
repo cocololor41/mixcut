@@ -252,4 +252,27 @@
                         </Grid>
 
                         <!-- 错误 -->
-                     
+                        <Grid Visibility="{Binding IsErrorsTabVisible}">
+                            <TextBlock Text="暂无错误" Style="{StaticResource EmptyGuideStyle}" />
+                        </Grid>
+
+                        <!-- FFmpeg -->
+                        <Grid Visibility="{Binding IsFfmpegTabVisible}">
+                            <TextBlock Text="暂无 FFmpeg 日志" Style="{StaticResource EmptyGuideStyle}" />
+                        </Grid>
+
+                        <!-- 诊断 -->
+                        <StackPanel Visibility="{Binding IsDiagnosticsTabVisible}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,20,0,0">
+                            <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
+                                       FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
+                                       Margin="0,0,0,12" />
+                            <Button Content="导出诊断包" Width="120" Margin="0,0,0,8" />
+                            <Button Content="打开日志目录" Style="{StaticResource ButtonSecondary}" Width="120" />
+                        </StackPanel>
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

@@ -25,4 +25,11 @@ public class AudioSettings
     public bool EnableFadeIn { get; set; } = true;
 
     [JsonPropertyName("fade_in_seconds")]
-    public double FadeInSeconds { ge
+    public double FadeInSeconds { get; set; } = 1.0;
+
+    [JsonPropertyName("enable_fade_out")]
+    public bool EnableFadeOut { get; set; } = true;
+
+    [JsonPropertyName("fade_out_seconds")]
+    public double FadeOutSeconds { get; set; } = 1.5;
+}

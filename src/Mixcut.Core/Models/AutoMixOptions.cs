@@ -55,4 +55,5 @@ public class AutoMixOptions
     public ReuseLevel ReuseLevel { get; set; } = ReuseLevel.Light;
     /// <summary>是否随机打乱片段顺序（false=保留来源顺序）</summary>
     [JsonPropertyName("randomize_segment_order")]
-    public bool RandomizeSegmentOrder { get; se
+    public bool RandomizeSegmentOrder { get; set; } = true;
+}

@@ -34,3 +34,7 @@ public sealed class UserSettingsRepository
             ON CONFLICT(Key) DO UPDATE SET Value = @value
         ";
         cmd.Parameters.AddWithValue("@key", key);
+        cmd.Parameters.AddWithValue("@value", value);
+        cmd.ExecuteNonQuery();
+    }
+}

@@ -23,11 +23,12 @@ public class SegmentDeduplicator
                 existing.SourceIndex == seg.SourceIndex &&
                 ComputeTimeOverlap(existing, seg) > timeOverlapThreshold);
 
-            if (!isDuplicate && seg.Features?.RepresentativeHash != 0)
+            var segmentHash = seg.Features?.RepresentativeHash ?? 0;
+            if (!isDuplicate && segmentHash != 0)
             {
                 isDuplicate = result.Any(existing =>
-                    existing.Features?.RepresentativeHash != 0 &&
-                    HammingDistance(existing.Features!.RepresentativeHash, seg.Features!.RepresentativeHash) < hashDistanceThreshold);
+                    existing.Features is { RepresentativeHash: not 0 } existingFeatures &&
+                    HammingDistance(existingFeatures.RepresentativeHash, segmentHash) < hashDistanceThreshold);
             }
 
             if (!isDuplicate)

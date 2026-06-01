@@ -70,4 +70,13 @@ public partial class MainWindow : Window
 
     private void ToggleWindowState()
     {
-        WindowState = WindowState == WindowStat
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void UpdateWindowControlGlyph()
+    {
+        TitleBarMaximizeGlyph.Text = WindowState == WindowState.Maximized ? "" : "";
+    }
+}
