@@ -60,6 +60,18 @@ public sealed class OcrTextBlock
 
     [JsonPropertyName("end_seconds")]
     public double EndSeconds { get; set; }
+
+    [JsonPropertyName("normalized_left")]
+    public double? NormalizedLeft { get; set; }
+
+    [JsonPropertyName("normalized_top")]
+    public double? NormalizedTop { get; set; }
+
+    [JsonPropertyName("normalized_width")]
+    public double? NormalizedWidth { get; set; }
+
+    [JsonPropertyName("normalized_height")]
+    public double? NormalizedHeight { get; set; }
 }
 
 public sealed class TranscriptSegment

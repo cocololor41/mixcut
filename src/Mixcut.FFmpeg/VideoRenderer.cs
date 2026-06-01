@@ -266,7 +266,7 @@ public class VideoRenderer
         }
 
         // 字幕处理（裁切/放大裁切/遮罩覆盖）— 新系统
-        var subtitleFilter = SubtitleFilterBuilder.BuildVideoFilter(advancedOptions?.SubtitleProcess);
+        var subtitleFilter = SubtitleFilterBuilder.BuildVideoFilter(ResolveSubtitleProcessOptions(advancedOptions));
         if (!string.IsNullOrWhiteSpace(subtitleFilter))
         {
             var subtitleLabel = $"[vsub{segmentIndex}]";
@@ -348,8 +348,13 @@ public class VideoRenderer
 
     private static string? ResolveSubtitleFile(VideoSegment segment, AdvancedRenderOptions options)
     {
-        if (!options.EnableAutoSubtitles)
+        if (!options.EnableAutoSubtitles && !options.EnableAiGeneratedSubtitles)
             return null;
+
+        if (options.EnableAiGeneratedSubtitles &&
+            !string.IsNullOrWhiteSpace(options.GeneratedSubtitleFilePath) &&
+            File.Exists(options.GeneratedSubtitleFilePath))
+            return options.GeneratedSubtitleFilePath;
 
         if (!string.IsNullOrWhiteSpace(options.SubtitleFilePath) && File.Exists(options.SubtitleFilePath))
             return options.SubtitleFilePath;
@@ -371,7 +376,8 @@ public class VideoRenderer
 
     private static string? BuildMergedSubtitleFile(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions? advancedOptions)
     {
-        if (advancedOptions?.EnableAutoSubtitles != true)
+        if (advancedOptions is not { EnableAutoSubtitles: true } &&
+            advancedOptions is not { EnableAiGeneratedSubtitles: true })
             return null;
 
         var mergedEntries = new List<SubtitleCue>();
@@ -421,6 +427,28 @@ public class VideoRenderer
         }
 
         return tempFile;
+    }
+
+    private static SubtitleProcessOptions? ResolveSubtitleProcessOptions(AdvancedRenderOptions? advancedOptions)
+    {
+        if (advancedOptions == null)
+            return null;
+
+        if (advancedOptions.SubtitleProcess != null &&
+            advancedOptions.SubtitleProcess.Mode != SubtitleProcessMode.None)
+            return advancedOptions.SubtitleProcess;
+
+        if (advancedOptions.EnableOcrSubtitleRegionDetection &&
+            advancedOptions.DetectedSubtitleBottomAreaRatio is { } ratio)
+        {
+            return new SubtitleProcessOptions
+            {
+                Mode = SubtitleProcessMode.CropBottom,
+                BottomAreaRatio = ratio
+            };
+        }
+
+        return null;
     }
 
     private static List<SubtitleCue> ParseSubtitleFile(string subtitlePath)

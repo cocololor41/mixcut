@@ -23,8 +23,20 @@ public class AdvancedRenderOptions
     [JsonPropertyName("enable_auto_subtitles")]
     public bool EnableAutoSubtitles { get; set; }
 
+    [JsonPropertyName("enable_ai_generated_subtitles")]
+    public bool EnableAiGeneratedSubtitles { get; set; }
+
     [JsonPropertyName("subtitle_file_path")]
     public string? SubtitleFilePath { get; set; }
+
+    [JsonPropertyName("generated_subtitle_file_path")]
+    public string? GeneratedSubtitleFilePath { get; set; }
+
+    [JsonPropertyName("enable_ocr_subtitle_region_detection")]
+    public bool EnableOcrSubtitleRegionDetection { get; set; }
+
+    [JsonPropertyName("detected_subtitle_bottom_area_ratio")]
+    public double? DetectedSubtitleBottomAreaRatio { get; set; }
 
     // ---- 旧字段，保留兼容，新代码优先用 SubtitleProcess ----
     [JsonPropertyName("remove_original_subtitles")]

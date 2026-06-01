@@ -423,7 +423,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _enableAutoSubtitles;
 
     [ObservableProperty]
+    private bool _enableAiGeneratedSubtitles;
+
+    [ObservableProperty]
     private string _subtitleFilePath = string.Empty;
+
+    [ObservableProperty]
+    private string _generatedSubtitleFilePath = string.Empty;
+
+    [ObservableProperty]
+    private bool _enableOcrSubtitleRegionDetection;
+
+    [ObservableProperty]
+    private double _detectedSubtitleBottomAreaPercent = 18;
 
     [ObservableProperty]
     private bool _removeOriginalSubtitles;

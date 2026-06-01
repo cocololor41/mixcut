@@ -190,7 +190,13 @@ public partial class MainViewModel
             BgmAudioPath = string.IsNullOrWhiteSpace(BgmAudioPath) ? null : BgmAudioPath,
             BgmVolumePercent = Math.Clamp(BgmVolume, 0, 200),
             EnableAutoSubtitles = EnableAutoSubtitles,
+            EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
             SubtitleFilePath = string.IsNullOrWhiteSpace(SubtitleFilePath) ? null : SubtitleFilePath,
+            GeneratedSubtitleFilePath = string.IsNullOrWhiteSpace(GeneratedSubtitleFilePath) ? null : GeneratedSubtitleFilePath,
+            EnableOcrSubtitleRegionDetection = EnableOcrSubtitleRegionDetection,
+            DetectedSubtitleBottomAreaRatio = EnableOcrSubtitleRegionDetection
+                ? Math.Clamp(DetectedSubtitleBottomAreaPercent / 100.0, 0.05, 0.35)
+                : null,
             RemoveOriginalSubtitles = RemoveOriginalSubtitles,
             SubtitleCropPercent = Math.Clamp(SubtitleCropPercent, 0, 30),
             SubtitleProcess = mode != SubtitleProcessMode.None
@@ -265,6 +271,27 @@ public partial class MainViewModel
     private void ClearSubtitleFile()
     {
         SubtitleFilePath = string.Empty;
+    }
+
+    [RelayCommand]
+    private void SelectGeneratedSubtitleFile()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "选择 AI 生成字幕文件",
+            Filter = "字幕文件|*.srt;*.vtt|所有文件|*.*"
+        };
+        if (dlg.ShowDialog() != true)
+            return;
+
+        GeneratedSubtitleFilePath = dlg.FileName;
+        EnableAiGeneratedSubtitles = true;
+    }
+
+    [RelayCommand]
+    private void ClearGeneratedSubtitleFile()
+    {
+        GeneratedSubtitleFilePath = string.Empty;
     }
 
     [RelayCommand]
@@ -401,7 +428,11 @@ public partial class MainViewModel
             BgmAudioPath = BgmAudioPath,
             BgmVolume = BgmVolume,
             EnableAutoSubtitles = EnableAutoSubtitles,
+            EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
             SubtitleFilePath = SubtitleFilePath,
+            GeneratedSubtitleFilePath = GeneratedSubtitleFilePath,
+            EnableOcrSubtitleRegionDetection = EnableOcrSubtitleRegionDetection,
+            DetectedSubtitleBottomAreaPercent = DetectedSubtitleBottomAreaPercent,
             RemoveOriginalSubtitles = RemoveOriginalSubtitles,
             SubtitleCropPercent = SubtitleCropPercent
         };
@@ -418,7 +449,11 @@ public partial class MainViewModel
         BgmAudioPath = snapshot.BgmAudioPath;
         BgmVolume = snapshot.BgmVolume;
         EnableAutoSubtitles = snapshot.EnableAutoSubtitles;
+        EnableAiGeneratedSubtitles = snapshot.EnableAiGeneratedSubtitles;
         SubtitleFilePath = snapshot.SubtitleFilePath;
+        GeneratedSubtitleFilePath = snapshot.GeneratedSubtitleFilePath;
+        EnableOcrSubtitleRegionDetection = snapshot.EnableOcrSubtitleRegionDetection;
+        DetectedSubtitleBottomAreaPercent = snapshot.DetectedSubtitleBottomAreaPercent;
         RemoveOriginalSubtitles = snapshot.RemoveOriginalSubtitles;
         SubtitleCropPercent = snapshot.SubtitleCropPercent;
     }
@@ -466,14 +501,14 @@ public partial class MainViewModel
 
     private bool EnsureAdvancedRenderOptionsReady(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
     {
-        if (!advancedOptions.EnableAutoSubtitles)
+        if (!advancedOptions.EnableAutoSubtitles && !advancedOptions.EnableAiGeneratedSubtitles)
             return true;
 
         if (HasAvailableSubtitleSource(segments, advancedOptions))
             return true;
 
         MessageBox.Show(
-            "当前未找到可用字幕文件。请手动选择 .srt/.vtt 字幕文件，或把同名字幕文件放到视频素材同目录后再生成。\n\n当前版本不包含语音识别自动生成字幕。",
+            "当前未找到可用字幕来源。请手动选择 .srt/.vtt 字幕文件、放置同名字幕文件，或先通过 AI 转写生成字幕缓存后再生成。",
             "字幕提示",
             MessageBoxButton.OK,
             MessageBoxImage.Information);
@@ -482,7 +517,12 @@ public partial class MainViewModel
 
     private static bool HasAvailableSubtitleSource(IReadOnlyList<VideoSegment> segments, AdvancedRenderOptions advancedOptions)
     {
-        if (!advancedOptions.EnableAutoSubtitles)
+        if (!advancedOptions.EnableAutoSubtitles && !advancedOptions.EnableAiGeneratedSubtitles)
+            return true;
+
+        if (advancedOptions.EnableAiGeneratedSubtitles &&
+            !string.IsNullOrWhiteSpace(advancedOptions.GeneratedSubtitleFilePath) &&
+            File.Exists(advancedOptions.GeneratedSubtitleFilePath))
             return true;
 
         if (!string.IsNullOrWhiteSpace(advancedOptions.SubtitleFilePath) && File.Exists(advancedOptions.SubtitleFilePath))
@@ -525,7 +565,11 @@ internal sealed class StrategyPresetSnapshot
     public string BgmAudioPath { get; set; } = string.Empty;
     public double BgmVolume { get; set; } = 35;
     public bool EnableAutoSubtitles { get; set; }
+    public bool EnableAiGeneratedSubtitles { get; set; }
     public string SubtitleFilePath { get; set; } = string.Empty;
+    public string GeneratedSubtitleFilePath { get; set; } = string.Empty;
+    public bool EnableOcrSubtitleRegionDetection { get; set; }
+    public double DetectedSubtitleBottomAreaPercent { get; set; } = 18;
     public bool RemoveOriginalSubtitles { get; set; }
     public double SubtitleCropPercent { get; set; } = 12;
 }
