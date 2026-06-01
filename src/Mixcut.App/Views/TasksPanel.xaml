@@ -269,8 +269,10 @@
                             <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
                                        FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
                                        Margin="0,0,0,12" />
-                            <Button Content="导出诊断包" Width="120" Margin="0,0,0,8" />
-                            <Button Content="打开日志目录" Style="{StaticResource ButtonSecondary}" Width="120" />
+                            <Button Content="导出诊断包" Command="{Binding ExportDiagnosticsCommand}"
+                                    Width="120" Margin="0,0,0,8" />
+                            <Button Content="打开日志目录" Command="{Binding OpenLogDirectoryCommand}"
+                                    Style="{StaticResource ButtonSecondary}" Width="120" />
                         </StackPanel>
                     </Grid>
                 </Grid>

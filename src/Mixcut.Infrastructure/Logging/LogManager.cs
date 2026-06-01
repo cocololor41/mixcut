@@ -16,6 +16,8 @@ public class LogManager
         Directory.CreateDirectory(baseDir);
     }
 
+    public string BaseDirectory => _baseDir;
+
     // Layer 1: App log
     public void LogApp(string level, string message)
     {

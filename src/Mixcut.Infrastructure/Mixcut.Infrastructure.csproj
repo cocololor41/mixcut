@@ -2,11 +2,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Mixcut.Core\Mixcut.Core.csproj" />
+    <ProjectReference Include="..\Mixcut.FFmpeg\Mixcut.FFmpeg.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.8" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.8" />
+    <PackageReference Include="System.Management" Version="8.0.0" />
   </ItemGroup>
 
   <PropertyGroup>

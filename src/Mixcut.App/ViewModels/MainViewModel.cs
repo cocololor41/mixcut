@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -19,6 +20,7 @@ using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
+using Mixcut.Infrastructure.Logging;
 using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.App.ViewModels;
@@ -980,6 +982,24 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Math.Round(startSeconds, 2),
             Math.Round(durationSeconds, 2),
             order);
+    }
+
+    [RelayCommand]
+    private void ExportDiagnostics()
+    {
+        var logsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+        var collector = new DiagnosticsCollector(new LogManager(logsDir), _ffEnv);
+        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+        var zipPath = collector.CreateZip(desktop);
+        MessageBox.Show($"诊断包已保存到：{zipPath}", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    [RelayCommand]
+    private void OpenLogDirectory()
+    {
+        var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+        Directory.CreateDirectory(path);
+        Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
     }
 
     /// <summary>支持的视频扩展名</summary>

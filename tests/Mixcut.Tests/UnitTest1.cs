@@ -11,6 +11,7 @@ using Mixcut.Core.Services.Scoring;
 using Mixcut.Core.Services;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
+using Mixcut.Infrastructure.Logging;
 using Mixcut.Infrastructure.Persistence;
 using System.Reflection;
 
@@ -1695,6 +1696,169 @@ public class CompressionCommandBuilderGpuTests
 
         // Assert
         Assert.Equal(cpuSize, nvencSize, precision: 6);
+    }
+}
+
+// ==================== 硬件信息收集 ====================
+
+public class HardwareInfoCollectorTests
+{
+    [Fact]
+    public void HardwareInfoCollector_Collect_ContainsOsAndDotNetLines()
+    {
+        // Arrange
+        FfmpegEnvironment? env = null;
+
+        // Act
+        var text = HardwareInfoCollector.Collect(env);
+
+        // Assert
+        Assert.Contains("[OS]", text);
+        Assert.Contains(".NET", text);
+    }
+
+    [Fact]
+    public void HardwareInfoCollector_Collect_ContainsGpuSectionEvenWithoutGpu()
+    {
+        // Arrange
+        FfmpegEnvironment? env = null;
+
+        // Act
+        var text = HardwareInfoCollector.Collect(env);
+
+        // Assert
+        Assert.Contains("[GPU]", text);
+    }
+
+    [Fact]
+    public void HardwareInfoCollector_Collect_NullFfmpegDoesNotThrow()
+    {
+        // Arrange
+        FfmpegEnvironment? env = null;
+
+        // Act
+        var exception = Record.Exception(() => HardwareInfoCollector.Collect(env));
+
+        // Assert
+        Assert.Null(exception);
+    }
+}
+
+// ==================== 诊断包 ====================
+
+public class DiagnosticsCollectorTests
+{
+    [Fact]
+    public void DiagnosticsCollector_CreateZip_FileExistsAndIsNotEmpty()
+    {
+        // Arrange
+        var root = CreateTempDirectory();
+        var outputDir = Path.Combine(root, "out");
+        Directory.CreateDirectory(outputDir);
+        var logManager = new LogManager(Path.Combine(root, "logs"));
+        logManager.LogApp("Info", "diagnostic test");
+
+        try
+        {
+            // Act
+            var zipPath = new DiagnosticsCollector(logManager).CreateZip(outputDir);
+
+            // Assert
+            Assert.True(File.Exists(zipPath));
+            Assert.True(new FileInfo(zipPath).Length > 0);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiagnosticsCollector_CreateZip_DoesNotIncludeVideoOrPreviewAssets()
+    {
+        // Arrange
+        var root = CreateTempDirectory();
+        var outputDir = Path.Combine(root, "out");
+        var logsDir = Path.Combine(root, "logs");
+        Directory.CreateDirectory(outputDir);
+        Directory.CreateDirectory(Path.Combine(logsDir, "tasks"));
+        Directory.CreateDirectory(Path.Combine(logsDir, "thumbnails"));
+        File.WriteAllText(Path.Combine(logsDir, "tasks", "task1.json"), "{}");
+        File.WriteAllText(Path.Combine(logsDir, "tasks", "source.mp4"), "not a real video");
+        File.WriteAllText(Path.Combine(logsDir, "thumbnails", "thumb.jpg"), "thumb");
+        var logManager = new LogManager(logsDir);
+
+        try
+        {
+            // Act
+            var zipPath = new DiagnosticsCollector(logManager).CreateZip(outputDir);
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            var entries = archive.Entries.Select(e => e.FullName).ToList();
+
+            // Assert
+            Assert.DoesNotContain(entries, e => e.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(entries, e => e.Contains("thumbnails", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(entries, e => e.Contains("waveforms", StringComparison.OrdinalIgnoreCase));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiagnosticsCollector_CreateZip_ContainsSystemTxt()
+    {
+        // Arrange
+        var root = CreateTempDirectory();
+        var outputDir = Path.Combine(root, "out");
+        Directory.CreateDirectory(outputDir);
+        var logManager = new LogManager(Path.Combine(root, "logs"));
+
+        try
+        {
+            // Act
+            var zipPath = new DiagnosticsCollector(logManager).CreateZip(outputDir);
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+
+            // Assert
+            Assert.Contains(archive.Entries, e => e.FullName == "system.txt");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LogManager_WriteFfmpegLog_FileIsReadableAfterFlush()
+    {
+        // Arrange
+        var root = CreateTempDirectory();
+        var logManager = new LogManager(Path.Combine(root, "logs"));
+        logManager.LogFfmpegRaw("frame=1");
+
+        try
+        {
+            // Act
+            logManager.FlushFfmpegLog("task1");
+            var logPath = Path.Combine(root, "logs", "ffmpeg", "task1_ffmpeg.log");
+            var text = File.ReadAllText(logPath);
+
+            // Assert
+            Assert.Contains("frame=1", text);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static string CreateTempDirectory()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mixcut_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        return path;
     }
 }
 
