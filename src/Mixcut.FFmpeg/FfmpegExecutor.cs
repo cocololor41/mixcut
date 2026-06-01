@@ -112,4 +112,47 @@ public class FfmpegExecutor
             return null;
         }
     }
+
+    public async Task<string?> GenerateWaveformAsync(string audioPath, string waveformsDir)
+    {
+        if (_env.FfmpegPath == null || !File.Exists(audioPath))
+            return null;
+
+        try
+        {
+            Directory.CreateDirectory(waveformsDir);
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(audioPath.ToLowerInvariant())))[..16];
+            var outputPath = Path.Combine(waveformsDir, $"{hash}.png");
+            if (File.Exists(outputPath))
+                return outputPath;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _env.FfmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in new[]
+            {
+                "-i", audioPath,
+                "-filter_complex", "showwavespic=s=400x80:colors=#3B82F6",
+                "-frames:v", "1",
+                "-y", outputPath
+            })
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return null;
+
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

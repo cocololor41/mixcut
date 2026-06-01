@@ -169,6 +169,16 @@
                             <local:FileSizeConverter x:Key="FileSizeConverter" />
                         </DataGrid.Resources>
                         <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="波形" Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid Width="88" Height="24">
+                                            <Border Background="{StaticResource CardBrush}" CornerRadius="3" />
+                                            <Image Source="{Binding WaveformPath}" Stretch="Fill" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                             <DataGridTextColumn Header="名称" Width="*" Binding="{Binding Title}" />
                             <DataGridTextColumn Header="时长" Width="52"
                                                 Binding="{Binding Duration, Converter={StaticResource DurationConverter}, Mode=OneWay}" />

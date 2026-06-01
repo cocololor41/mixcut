@@ -22,6 +22,9 @@ public class AudioAsset
     [JsonPropertyName("format")]
     public string Format { get; set; } = string.Empty;
 
+    [JsonPropertyName("waveform_path")]
+    public string? WaveformPath { get; set; }
+
     [JsonPropertyName("file_size")]
     public long FileSizeBytes { get; set; }
 

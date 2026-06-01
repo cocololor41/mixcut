@@ -26,6 +26,7 @@ TestResults/
 output/
 logs/
 thumbnails/
+waveforms/
 *.db
 *.zip
 素材库/

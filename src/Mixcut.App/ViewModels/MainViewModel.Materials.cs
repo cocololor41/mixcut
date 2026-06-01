@@ -148,6 +148,8 @@ public partial class MainViewModel
             AudioMaterials.Add(item);
 
         HasAudioMaterials = AudioMaterials.Count > 0;
+        foreach (var item in newItems)
+            _ = GenerateWaveformAsync(item);
 
         // 异步解析音频时长
         if (IsFfprobeReady)
@@ -181,6 +183,33 @@ public partial class MainViewModel
         catch
         {
             // 解析失败保留原始信息
+        }
+    }
+
+    private async Task GenerateWaveformAsync(AudioAsset item)
+    {
+        try
+        {
+            var path = await new Mixcut.FFmpeg.FfmpegExecutor(_ffEnv)
+                .GenerateWaveformAsync(item.LocalPath, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "waveforms"));
+            if (string.IsNullOrWhiteSpace(path))
+                return;
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                var match = AudioMaterials.FirstOrDefault(m => string.Equals(m.LocalPath, item.LocalPath, StringComparison.OrdinalIgnoreCase));
+                var idx = match == null ? -1 : AudioMaterials.IndexOf(match);
+                if (idx < 0)
+                    return;
+
+                match!.WaveformPath = path;
+                AudioMaterials.RemoveAt(idx);
+                AudioMaterials.Insert(idx, match);
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"音频波形生成失败 {item.LocalPath}: {ex.Message}");
         }
     }
 
