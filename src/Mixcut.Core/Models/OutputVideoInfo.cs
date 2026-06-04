@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Dedup;
+using Mixcut.Core.Models.Quality;
 
 namespace Mixcut.Core.Models;
 
@@ -24,6 +25,12 @@ public class OutputVideoInfo
 
     [JsonPropertyName("status")]
     public string Status { get; set; } = "pending";
+
+    [JsonPropertyName("quality_status")]
+    public QualityCheckStatus QualityStatus { get; set; } = QualityCheckStatus.Pending;
+
+    [JsonPropertyName("quality_summary")]
+    public string QualitySummary { get; set; } = string.Empty;
 
     [JsonPropertyName("dedup_score")]
     public double DedupScore { get; set; }

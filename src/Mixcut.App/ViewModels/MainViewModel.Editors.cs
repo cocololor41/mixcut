@@ -1,0 +1,623 @@
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.IO;
+using CommunityToolkit.Mvvm.Input;
+using Mixcut.Core.Models;
+using Mixcut.Core.Models.Publishing;
+using Mixcut.Core.Models.Quality;
+using Mixcut.Core.Models.Subtitles;
+using Mixcut.Core.Services;
+using Mixcut.Core.Services.Subtitles;
+using Mixcut.FFmpeg;
+using Mixcut.FFmpeg.Quality;
+using SkiaSharp;
+
+namespace Mixcut.App.ViewModels;
+
+public partial class MainViewModel
+{
+    [RelayCommand]
+    private void OpenSubtitleEditor()
+    {
+        var path = ResolveCurrentSubtitleSourcePath();
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            Log("字幕编辑器未找到可读取的 .srt/.vtt 文件。");
+            return;
+        }
+
+        SubtitleCues = new ObservableCollection<SubtitleCue>(SubtitleDocumentService.Load(path));
+        SubscribeSubtitleCueChanges();
+        SelectedSubtitleCue = SubtitleCues.FirstOrDefault();
+        EditedSubtitleFilePath = BuildEditedSubtitlePath(path);
+        IsSubtitleDirty = false;
+        ValidateSubtitleCues();
+        EnableAutoSubtitles = true;
+        OnPropertyChanged(nameof(HasSubtitleCues));
+        Log($"已打开字幕编辑器: {Path.GetFileName(path)}，{SubtitleCues.Count} 条。");
+    }
+
+    [RelayCommand]
+    private void DeleteSubtitleCue()
+    {
+        if (SelectedSubtitleCue == null)
+            return;
+
+        var index = SubtitleCues.IndexOf(SelectedSubtitleCue);
+        SelectedSubtitleCue.PropertyChanged -= OnSubtitleCueChanged;
+        SubtitleCues.Remove(SelectedSubtitleCue);
+        SelectedSubtitleCue = SubtitleCues.ElementAtOrDefault(Math.Clamp(index, 0, Math.Max(0, SubtitleCues.Count - 1)));
+        OnPropertyChanged(nameof(HasSubtitleCues));
+        MarkSubtitleDirty();
+    }
+
+    [RelayCommand]
+    private void MergeSubtitleCue()
+    {
+        if (SelectedSubtitleCue == null)
+            return;
+
+        var index = SubtitleCues.IndexOf(SelectedSubtitleCue);
+        if (index < 0 || index >= SubtitleCues.Count - 1)
+            return;
+
+        var merged = SubtitleDocumentService.Merge(SubtitleCues[index], SubtitleCues[index + 1]);
+        SubtitleCues[index] = merged;
+        SubtitleCues.RemoveAt(index + 1);
+        SelectedSubtitleCue = merged;
+        SubscribeSubtitleCueChanges();
+        MarkSubtitleDirty();
+    }
+
+    [RelayCommand]
+    private void SplitSubtitleCue()
+    {
+        if (SelectedSubtitleCue == null || SelectedSubtitleCue.DurationSeconds <= 0.3)
+            return;
+
+        var index = SubtitleCues.IndexOf(SelectedSubtitleCue);
+        if (index < 0)
+            return;
+
+        var (left, right) = SubtitleDocumentService.Split(SelectedSubtitleCue);
+        SubtitleCues[index] = left;
+        SubtitleCues.Insert(index + 1, right);
+        SelectedSubtitleCue = left;
+        SubscribeSubtitleCueChanges();
+        MarkSubtitleDirty();
+    }
+
+    [RelayCommand]
+    private void ExportEditedSubtitles()
+    {
+        SaveEditedSubtitles();
+    }
+
+    [RelayCommand]
+    private void SaveEditedSubtitles()
+    {
+        if (SubtitleCues.Count == 0)
+            return;
+
+        if (!ValidateSubtitleCues())
+            return;
+
+        var path = string.IsNullOrWhiteSpace(EditedSubtitleFilePath)
+            ? Path.Combine(ResolveOutputDirectory(), "subtitles", $"edited_{DateTime.Now:yyyyMMdd_HHmmss}.srt")
+            : EditedSubtitleFilePath;
+
+        SubtitleDocumentService.SaveSrt(path, SubtitleCues);
+        EditedSubtitleFilePath = path;
+        SubtitleFilePath = path;
+        EnableAutoSubtitles = true;
+        EnableAiGeneratedSubtitles = false;
+        GeneratedSubtitleFilePath = string.Empty;
+        if (SelectedTask != null)
+        {
+            SelectedTask.EditedSubtitlePath = path;
+            SelectedTask.IsModified = true;
+            SelectedTask.NeedsPreviewRefresh = true;
+        }
+
+        IsSubtitleDirty = false;
+        Log($"已保存编辑字幕并设为当前任务字幕: {path}");
+    }
+
+    [RelayCommand]
+    private void OffsetSubtitles()
+    {
+        if (SubtitleCues.Count == 0 || Math.Abs(SubtitleTimeOffsetSeconds) <= 0.001)
+            return;
+
+        foreach (var cue in SubtitleCues)
+        {
+            cue.StartSeconds = Math.Max(0, cue.StartSeconds + SubtitleTimeOffsetSeconds);
+            cue.EndSeconds = Math.Max(0, cue.EndSeconds + SubtitleTimeOffsetSeconds);
+        }
+
+        MarkSubtitleDirty();
+    }
+
+    private bool AutoSaveDirtySubtitlesIfNeeded()
+    {
+        if (!IsSubtitleDirty)
+            return true;
+
+        SaveEditedSubtitles();
+        return !IsSubtitleDirty;
+    }
+
+    private void SubscribeSubtitleCueChanges()
+    {
+        foreach (var cue in SubtitleCues)
+        {
+            cue.PropertyChanged -= OnSubtitleCueChanged;
+            cue.PropertyChanged += OnSubtitleCueChanged;
+        }
+    }
+
+    private void OnSubtitleCueChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        MarkSubtitleDirty();
+    }
+
+    private void MarkSubtitleDirty()
+    {
+        IsSubtitleDirty = true;
+        ValidateSubtitleCues();
+    }
+
+    private bool ValidateSubtitleCues()
+    {
+        var issues = new List<string>();
+        var ordered = SubtitleCues.OrderBy(c => c.StartSeconds).ToList();
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var cue = ordered[i];
+            if (string.IsNullOrWhiteSpace(cue.Text))
+                issues.Add($"第 {i + 1} 条为空文本");
+            if (cue.EndSeconds <= cue.StartSeconds)
+                issues.Add($"第 {i + 1} 条结束时间不大于开始时间");
+            if (i > 0 && cue.StartSeconds < ordered[i - 1].EndSeconds)
+                issues.Add($"第 {i} / {i + 1} 条时间重叠");
+        }
+
+        SubtitleValidationText = issues.Count == 0
+            ? (SubtitleCues.Count == 0 ? "暂无字幕" : "字幕时间有效")
+            : string.Join("；", issues.Take(3));
+        return issues.Count == 0;
+    }
+
+    private string? ResolveCurrentSubtitleSourcePath()
+    {
+        if (SelectedTask is { EditedSubtitlePath: { Length: > 0 } taskSubtitle } && File.Exists(taskSubtitle))
+            return taskSubtitle;
+        if (!string.IsNullOrWhiteSpace(EditedSubtitleFilePath) && File.Exists(EditedSubtitleFilePath))
+            return EditedSubtitleFilePath;
+        if (!string.IsNullOrWhiteSpace(GeneratedSubtitleFilePath) && File.Exists(GeneratedSubtitleFilePath))
+            return GeneratedSubtitleFilePath;
+        if (!string.IsNullOrWhiteSpace(SubtitleFilePath) && File.Exists(SubtitleFilePath))
+            return SubtitleFilePath;
+
+        var task = SelectedTask ?? Tasks.FirstOrDefault(t => t.MixPlan?.Segments.Count > 0);
+        var firstSegment = task?.MixPlan?.Segments.FirstOrDefault();
+        if (firstSegment == null)
+            return null;
+
+        var directory = Path.GetDirectoryName(firstSegment.MediaPath);
+        var stem = Path.GetFileNameWithoutExtension(firstSegment.MediaPath);
+        if (string.IsNullOrWhiteSpace(directory) || string.IsNullOrWhiteSpace(stem))
+            return null;
+
+        foreach (var ext in new[] { ".edited.srt", ".ai.srt", ".srt", ".vtt" })
+        {
+            var candidate = Path.Combine(directory, stem + ext);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private string BuildEditedSubtitlePath(string sourcePath)
+    {
+        var directory = Path.Combine(ResolveOutputDirectory(), "subtitles");
+        var stem = Path.GetFileNameWithoutExtension(sourcePath);
+        return Path.Combine(directory, $"{stem}.edited.srt");
+    }
+
+    private void RefreshEditableSegments()
+    {
+        EditableSegments.Clear();
+        var task = SelectedTask;
+        if (task?.MixPlan == null)
+        {
+            OnPropertyChanged(nameof(HasEditableSegments));
+            return;
+        }
+
+        for (var i = 0; i < task.MixPlan.Segments.Count; i++)
+        {
+            var segment = task.MixPlan.Segments[i];
+            var material = ResolveVideoMaterial(segment.MediaPath);
+            EditableSegments.Add(new EditableClipSegmentItem
+            {
+                Index = i + 1,
+                OriginalIndex = i,
+                MediaPath = segment.MediaPath,
+                SourceStartSeconds = segment.SourceStartSeconds,
+                SourceEndSeconds = segment.SourceEndSeconds,
+                SourceDurationSeconds = material?.Duration > 0 ? material.Duration : Math.Max(segment.SourceEndSeconds, segment.SourceStartSeconds),
+                ThumbnailPath = material?.ThumbnailPath ?? string.Empty,
+                Locked = segment.Locked
+            });
+        }
+
+        SelectedEditableSegment = EditableSegments.FirstOrDefault();
+        OnPropertyChanged(nameof(HasEditableSegments));
+    }
+
+    [RelayCommand]
+    private void MoveSegmentUp() => MoveSelectedSegment(-1);
+
+    [RelayCommand]
+    private void MoveSegmentDown() => MoveSelectedSegment(1);
+
+    [RelayCommand]
+    private void DeleteSegment()
+    {
+        if (SelectedEditableSegment == null || SelectedTask?.MixPlan == null)
+            return;
+
+        var index = EditableSegments.IndexOf(SelectedEditableSegment);
+        if (index < 0 || SelectedTask.MixPlan.Segments.Count <= 1)
+            return;
+
+        SelectedTask.MixPlan.Segments.RemoveAt(index);
+        RebuildPlanAfterSegmentEdit(SelectedTask);
+    }
+
+    [RelayCommand]
+    private void ApplySegmentEdits()
+    {
+        if (SelectedTask?.MixPlan == null)
+            return;
+
+        for (var i = 0; i < EditableSegments.Count; i++)
+        {
+            var edit = EditableSegments[i];
+            var segment = SelectedTask.MixPlan.Segments[i];
+            var sourceDuration = edit.SourceDurationSeconds > 0 ? edit.SourceDurationSeconds : double.MaxValue;
+            var start = Math.Clamp(edit.SourceStartSeconds, 0, Math.Max(0, sourceDuration - 0.2));
+            var end = Math.Clamp(edit.SourceEndSeconds, start + 0.2, sourceDuration);
+            segment.SourceStartSeconds = start;
+            segment.SourceEndSeconds = end;
+            segment.Locked = edit.Locked;
+        }
+
+        RebuildPlanAfterSegmentEdit(SelectedTask);
+        Log($"已应用片段微调: {SelectedTask.TaskId}");
+    }
+
+    [RelayCommand]
+    private async Task RegenerateCurrentTaskPreview()
+    {
+        ApplySegmentEdits();
+        await GeneratePreviewCommand.ExecuteAsync(null);
+        if (SelectedTask != null)
+            SelectedTask.NeedsPreviewRefresh = false;
+    }
+
+    private void MoveSelectedSegment(int direction)
+    {
+        if (SelectedEditableSegment == null || SelectedTask?.MixPlan == null)
+            return;
+
+        var index = EditableSegments.IndexOf(SelectedEditableSegment);
+        var target = index + direction;
+        if (index < 0 || target < 0 || target >= EditableSegments.Count)
+            return;
+
+        (SelectedTask.MixPlan.Segments[index], SelectedTask.MixPlan.Segments[target]) =
+            (SelectedTask.MixPlan.Segments[target], SelectedTask.MixPlan.Segments[index]);
+        RebuildPlanAfterSegmentEdit(SelectedTask);
+        SelectedEditableSegment = EditableSegments.ElementAtOrDefault(target);
+    }
+
+    private void RebuildPlanAfterSegmentEdit(MixTask task)
+    {
+        if (task.MixPlan == null)
+            return;
+
+        for (var i = 0; i < task.MixPlan.Segments.Count; i++)
+            task.MixPlan.Segments[i].Order = i;
+
+        task.MixPlan.Transitions = task.MixPlan.Transitions
+            .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < Math.Max(0, task.MixPlan.Segments.Count - 1))
+            .ToList();
+        task.MixPlan.RhythmPoints.Clear();
+        task.PreviewPath = null;
+        task.QualityCheck = null;
+        task.IsModified = true;
+        task.NeedsPreviewRefresh = true;
+        if (!string.IsNullOrWhiteSpace(task.OutputPath))
+            _qualityCheckByOutputPath.Remove(task.OutputPath);
+
+        RefreshEditableSegments();
+        RefreshTimelinePresentation();
+        RefreshTaskDashboard();
+    }
+
+    [RelayCommand]
+    private void GenerateLongVideoCandidates()
+    {
+        var targetDuration = LongVideoTargetDurationIndex switch
+        {
+            0 => 15.0,
+            2 => 60.0,
+            _ => 30.0
+        };
+
+        // 节奏点必须能对应到当前长视频源，否则会把其他任务/BGM 的切点错配到候选评分。
+        var beatPoints = Array.Empty<double>();
+        var candidates = new ShortVideoCandidateService().BuildCandidates(
+            VideoMaterials,
+            _analysisResults,
+            _scoredCandidatePool,
+            SubtitleCues,
+            beatPoints,
+            targetDuration,
+            Math.Max(OutputCount, 8));
+
+        ShortVideoCandidates = new ObservableCollection<ShortVideoCandidate>(candidates);
+        SelectedShortVideoCandidate = ShortVideoCandidates.FirstOrDefault();
+        LongVideoCandidateStatus = ShortVideoCandidates.Count == 0
+            ? "未找到足够长的长视频素材"
+            : $"已生成 {ShortVideoCandidates.Count} 个 {targetDuration:F0}s 分析候选";
+        OnPropertyChanged(nameof(HasShortVideoCandidates));
+    }
+
+    [RelayCommand]
+    private void AddLongVideoCandidatesToTasks()
+    {
+        if (ShortVideoCandidates.Count == 0)
+            return;
+
+        var timestamp = DateTime.Now;
+        foreach (var candidate in ShortVideoCandidates)
+        {
+            var media = ResolveVideoMaterial(candidate.SourcePath);
+            var fileName = $"short_{candidate.DurationSeconds:F0}s_{Tasks.Count + 1:00}_{timestamp:HHmmss}.mp4";
+            Tasks.Add(new MixTask
+            {
+                MixPlan = new MixPlan
+                {
+                    Segments = new List<ClipSegment>
+                    {
+                        new()
+                        {
+                            MediaId = candidate.SourcePath,
+                            MediaPath = candidate.SourcePath,
+                            SourceStartSeconds = candidate.StartSeconds,
+                            SourceEndSeconds = candidate.StartSeconds + candidate.DurationSeconds,
+                            Order = 0,
+                            RenderSeed = BuildSegmentRenderSeed(candidate.SourcePath, candidate.StartSeconds, candidate.DurationSeconds, 0),
+                            HasAudio = media?.HasAudio != false
+                        }
+                    }
+                },
+                AudioSettings = BuildAudioSettings(),
+                OutputPath = Path.GetFullPath(Path.Combine(ResolveOutputDirectory(), fileName)),
+                Status = Core.Enums.TaskStatus.Pending
+            });
+        }
+
+        HasTasks = Tasks.Count > 0;
+        RefreshTaskDashboard();
+        Log($"长视频候选已加入任务队列: {ShortVideoCandidates.Count} 条");
+    }
+
+    private void ApplyPublishingPresetByIndex(int index)
+    {
+        var presets = PlatformPublishingPreset.BuiltIn;
+        var preset = presets[Math.Clamp(index, 0, presets.Count - 1)];
+        PlatformSafeAreaText = $"{preset.Name} {preset.AspectRatioText} {preset.Width}x{preset.Height}。{preset.SafeAreaHint} {preset.CoverHint}";
+        (PlatformSafeAreaPreviewWidth, PlatformSafeAreaPreviewHeight) = ComputeSafeAreaPreviewSize(preset.Width, preset.Height);
+        PlatformSafeAreaOverlays = new ObservableCollection<SafeAreaOverlayItem>(
+            preset.SafeAreas.Select(a => SafeAreaOverlayItem.FromModel(a, PlatformSafeAreaPreviewWidth, PlatformSafeAreaPreviewHeight)));
+        RefreshCoverRiskText();
+        OnPropertyChanged(nameof(HasPlatformSafeAreaOverlays));
+        ApplyPlatformPresetCommand.Execute(preset.Key);
+    }
+
+    private static (double width, double height) ComputeSafeAreaPreviewSize(int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+            return (160, 240);
+
+        const double maxWidth = 180;
+        const double maxHeight = 240;
+        var ratio = width / (double)height;
+        var previewWidth = maxHeight * ratio;
+        var previewHeight = maxHeight;
+        if (previewWidth > maxWidth)
+        {
+            previewWidth = maxWidth;
+            previewHeight = maxWidth / ratio;
+        }
+
+        return (Math.Round(previewWidth, 1), Math.Round(previewHeight, 1));
+    }
+
+    [RelayCommand]
+    private async Task ExtractCoverFrame()
+    {
+        var sourcePath = ResolveCoverSourcePath();
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return;
+
+        var coverDir = Path.Combine(ResolveOutputDirectory(), "covers");
+        var coverPath = Path.Combine(coverDir, $"{Path.GetFileNameWithoutExtension(sourcePath)}_cover.jpg");
+        var at = PositionSeconds > 0 ? PositionSeconds : 1.0;
+        var extracted = await new FfmpegExecutor(_ffEnv).ExtractFrameAsync(sourcePath, coverPath, at);
+        if (string.IsNullOrWhiteSpace(extracted))
+            return;
+
+        CoverImagePath = extracted;
+        SelectedCoverCandidate = new CoverCandidateItem { ImagePath = extracted, TimestampSeconds = at, Score = 80, Reason = "当前预览帧" };
+        Log($"已抽帧封面: {CoverImagePath}");
+    }
+
+    [RelayCommand]
+    private async Task GenerateCoverCandidates()
+    {
+        CoverCandidates.Clear();
+        var sourcePath = ResolveCoverSourcePath();
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+            return;
+
+        var media = ResolveVideoMaterial(sourcePath);
+        var duration = media?.Duration > 0 ? media.Duration : DurationSeconds;
+        if (duration <= 0)
+            duration = 30;
+
+        var coverDir = Path.Combine(ResolveOutputDirectory(), "covers");
+        var executor = new FfmpegExecutor(_ffEnv);
+        var sampleCount = 8;
+        for (var i = 0; i < sampleCount; i++)
+        {
+            var at = Math.Clamp(duration * (i + 1) / (sampleCount + 1), 0.5, Math.Max(0.5, duration - 0.5));
+            var path = Path.Combine(coverDir, $"{Path.GetFileNameWithoutExtension(sourcePath)}_cover_{i + 1:00}.jpg");
+            var extracted = await executor.ExtractFrameAsync(sourcePath, path, at);
+            if (string.IsNullOrWhiteSpace(extracted) || !File.Exists(extracted))
+                continue;
+
+            var score = ScoreCoverFrame(extracted, out var reason);
+            if (score < 35)
+                continue;
+
+            CoverCandidates.Add(new CoverCandidateItem
+            {
+                ImagePath = extracted,
+                TimestampSeconds = at,
+                Score = score,
+                Reason = reason
+            });
+        }
+
+        var ordered = CoverCandidates.OrderByDescending(c => c.Score).Take(8).ToList();
+        CoverCandidates = new ObservableCollection<CoverCandidateItem>(ordered);
+        SelectedCoverCandidate = CoverCandidates.FirstOrDefault();
+        if (SelectedCoverCandidate != null)
+            CoverImagePath = SelectedCoverCandidate.ImagePath;
+        OnPropertyChanged(nameof(HasCoverCandidates));
+        Log($"已生成封面候选: {CoverCandidates.Count} 张");
+    }
+
+    [RelayCommand]
+    private async Task ExportCoverImage()
+    {
+        if (SelectedCoverCandidate != null)
+            CoverImagePath = SelectedCoverCandidate.ImagePath;
+        if (string.IsNullOrWhiteSpace(CoverImagePath) || !File.Exists(CoverImagePath))
+            await ExtractCoverFrame();
+
+        if (string.IsNullOrWhiteSpace(CoverImagePath) || !File.Exists(CoverImagePath))
+            return;
+
+        var preset = PlatformPublishingPreset.BuiltIn[Math.Clamp(PublishingPlatformIndex, 0, PlatformPublishingPreset.BuiltIn.Count - 1)];
+        var output = Path.Combine(
+            ResolveOutputDirectory(),
+            "covers",
+            $"{Path.GetFileNameWithoutExtension(CoverImagePath)}_{preset.Key}_title.jpg");
+        if (string.IsNullOrWhiteSpace(CoverTitleText))
+        {
+            await CoverTitleRenderer.RenderAsync(CoverImagePath, output, string.Empty, preset.Width, preset.Height);
+        }
+        else
+        {
+            await CoverTitleRenderer.RenderAsync(
+                CoverImagePath,
+                output,
+                CoverTitleText,
+                preset.Width,
+                preset.Height,
+                CoverTitlePositionIndex,
+                CoverTitleFontSize,
+                CoverTitleColor,
+                CoverTitleStrokeColor,
+                CoverTitleUseBackgroundBar);
+        }
+
+        CoverImagePath = output;
+        RefreshCoverRiskText();
+        Log($"已导出封面: {output}");
+    }
+
+    partial void OnSelectedCoverCandidateChanged(CoverCandidateItem? value)
+    {
+        if (value != null)
+            CoverImagePath = value.ImagePath;
+    }
+
+    partial void OnCoverTitleTextChanged(string value) => RefreshCoverRiskText();
+
+    partial void OnCoverTitlePositionIndexChanged(int value) => RefreshCoverRiskText();
+
+    private string? ResolveCoverSourcePath()
+    {
+        return ResolvePlayableTaskOutputPath(SelectedTask ?? Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Succeeded) ?? new MixTask())
+               ?? SelectedTask?.MixPlan?.Segments.FirstOrDefault()?.MediaPath
+               ?? VideoMaterials.FirstOrDefault()?.Path;
+    }
+
+    private static double ScoreCoverFrame(string imagePath, out string reason)
+    {
+        reason = "画面稳定";
+        using var bitmap = SKBitmap.Decode(imagePath);
+        if (bitmap == null)
+        {
+            reason = "无法读取";
+            return 0;
+        }
+
+        if (OutputQualityChecker.IsBlackOrSolid(bitmap))
+        {
+            reason = "疑似黑屏/纯色";
+            return 10;
+        }
+
+        var samples = new List<double>();
+        var stepX = Math.Max(1, bitmap.Width / 24);
+        var stepY = Math.Max(1, bitmap.Height / 24);
+        for (var y = 0; y < bitmap.Height; y += stepY)
+        {
+            for (var x = 0; x < bitmap.Width; x += stepX)
+            {
+                var c = bitmap.GetPixel(x, y);
+                samples.Add((c.Red + c.Green + c.Blue) / 3.0);
+            }
+        }
+
+        var avg = samples.Count > 0 ? samples.Average() : 0;
+        var score = 70.0;
+        if (avg is > 45 and < 220)
+            score += 15;
+        reason = avg < 35 ? "偏暗但可用" : "避开黑屏/纯色";
+        return Math.Clamp(score, 0, 100);
+    }
+
+    private void RefreshCoverRiskText()
+    {
+        var preset = PlatformPublishingPreset.BuiltIn[Math.Clamp(PublishingPlatformIndex, 0, PlatformPublishingPreset.BuiltIn.Count - 1)];
+        var titleRisk = !string.IsNullOrWhiteSpace(CoverTitleText) && CoverTitlePositionIndex == 2 &&
+                        preset.SafeAreas.Any(a => a.TopRatio >= 0.75);
+        var subtitleRisk = EnableAutoSubtitles && preset.SafeAreas.Any(a => a.TopRatio >= 0.75);
+        var watermarkRisk = EnableWatermarkText && preset.SafeAreas.Count > 0;
+        var issues = new List<string>();
+        if (titleRisk) issues.Add("封面标题可能进入底部危险区");
+        if (subtitleRisk) issues.Add("字幕可能进入平台底部风险区");
+        if (watermarkRisk) issues.Add("水印请避开半透明安全区");
+        CoverRiskText = issues.Count == 0 ? "安全区未发现明显风险" : string.Join("；", issues);
+    }
+}

@@ -25,6 +25,9 @@ public class ClipSegment
     [JsonPropertyName("render_seed")]
     public int RenderSeed { get; set; }
 
+    [JsonPropertyName("locked")]
+    public bool Locked { get; set; }
+
     /// <summary>源视频是否有音频轨道</summary>
     [JsonIgnore]
     public bool HasAudio { get; set; } = true;

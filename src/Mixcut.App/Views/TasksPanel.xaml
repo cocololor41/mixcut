@@ -65,7 +65,7 @@
             <!-- ===== 第二段：操作按钮 ===== -->
             <Border Grid.Row="1" Background="{StaticResource CardBrush}"
                     CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
-                <UniformGrid Columns="2" Rows="3">
+                <UniformGrid Columns="2" Rows="4">
                     <Button Content="分析素材" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,4,4" Padding="8,5" FontSize="11"
                             Command="{Binding AnalyzeMaterialsCommand}" />
@@ -84,6 +84,12 @@
                     <Button Content="取消全部" Style="{StaticResource DangerButton}"
                             Margin="4,4,0,0" Padding="8,5" FontSize="11"
                             Command="{Binding CancelAllCommand}" />
+                    <Button Content="字幕编辑" Style="{StaticResource ButtonSecondary}"
+                            Margin="0,4,4,0" Padding="8,5" FontSize="11"
+                            Command="{Binding OpenSubtitleEditorCommand}" />
+                    <Button Content="长视频候选" Style="{StaticResource ButtonSecondary}"
+                            Margin="4,4,0,0" Padding="8,5" FontSize="11"
+                            Command="{Binding GenerateLongVideoCandidatesCommand}" />
                 </UniformGrid>
             </Border>
 
@@ -183,6 +189,45 @@
                                 </Style>
                             </Button.Style>
                         </Button>
+                        <Button Content="字幕" Padding="12,4" FontSize="11" Margin="4,0,0,0"
+                                Command="{Binding SwitchTaskTabCommand}" CommandParameter="subtitles">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveTaskTab}" Value="subtitles">
+                                            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="片段" Padding="12,4" FontSize="11" Margin="4,0,0,0"
+                                Command="{Binding SwitchTaskTabCommand}" CommandParameter="segments">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveTaskTab}" Value="segments">
+                                            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="候选" Padding="12,4" FontSize="11" Margin="4,0,0,0"
+                                Command="{Binding SwitchTaskTabCommand}" CommandParameter="candidates">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ActiveTaskTab}" Value="candidates">
+                                            <Setter Property="Background" Value="{StaticResource AccentBrush}" />
+                                            <Setter Property="Foreground" Value="White" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
                     </StackPanel>
 
                     <!-- Tab 内容 -->
@@ -241,6 +286,18 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="质检" Width="74">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel Orientation="Horizontal" ToolTip="{Binding QualityTooltip}">
+                                                    <Ellipse Width="7" Height="7" Fill="{Binding QualityBrushHex}" Margin="0,0,5,0" />
+                                                    <TextBlock Text="{Binding QualityStatusText}" FontSize="10"
+                                                               Foreground="{StaticResource TextSecondary}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="微调" Width="76" Binding="{Binding EditStateText}" />
                                     <DataGridTemplateColumn Header="进度" Width="70">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -287,8 +344,85 @@
                                     <DataGridTextColumn Header="大小" Width="52"
                                                         Binding="{Binding FileSize, Converter={StaticResource FileSizeConverter}}" />
                                     <DataGridTextColumn Header="状态" Width="40" Binding="{Binding Status}" />
+                                    <DataGridTextColumn Header="质检" Width="70" Binding="{Binding QualityStatus}" />
+                                    <DataGridTextColumn Header="摘要" Width="140" Binding="{Binding QualitySummary}" />
                                 </DataGrid.Columns>
                             </DataGrid>
+                        </Grid>
+
+                        <!-- 字幕编辑 -->
+                        <Grid Visibility="{Binding IsSubtitlesTabVisible, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Button Content="打开" Command="{Binding OpenSubtitleEditorCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="合并" Command="{Binding MergeSubtitleCueCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="拆分" Command="{Binding SplitSubtitleCueCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="删除" Command="{Binding DeleteSubtitleCueCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="保存字幕" Command="{Binding SaveEditedSubtitlesCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="导出SRT" Command="{Binding ExportEditedSubtitlesCommand}" Padding="8,3" />
+                            </StackPanel>
+                            <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,6">
+                                <TextBlock Text="偏移(s)" Foreground="{StaticResource TextMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <TextBox Text="{Binding SubtitleTimeOffsetSeconds, UpdateSourceTrigger=PropertyChanged}" Width="46" Margin="0,0,4,0" />
+                                <Button Content="应用偏移" Command="{Binding OffsetSubtitlesCommand}" Padding="8,3" Margin="0,0,8,0" />
+                                <TextBlock Text="{Binding SubtitleValidationText}" Foreground="{StaticResource TextMuted}" FontSize="11"
+                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <DataGrid Grid.Row="2" ItemsSource="{Binding SubtitleCues}" SelectedItem="{Binding SelectedSubtitleCue}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" BorderThickness="0"
+                                      Visibility="{Binding HasSubtitleCues, Converter={StaticResource BoolToVisibility}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="开始" Width="58" Binding="{Binding StartSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
+                                    <DataGridTextColumn Header="结束" Width="58" Binding="{Binding EndSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
+                                    <DataGridTextColumn Header="文本" Width="*" Binding="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <!-- 片段微调 -->
+                        <Grid Visibility="{Binding IsSegmentsTabVisible, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <Button Content="上移" Command="{Binding MoveSegmentUpCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="下移" Command="{Binding MoveSegmentDownCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="删除" Command="{Binding DeleteSegmentCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="应用" Command="{Binding ApplySegmentEditsCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="重生预览" Command="{Binding RegenerateCurrentTaskPreviewCommand}" Padding="8,3" />
+                            </StackPanel>
+                            <DataGrid Grid.Row="1" ItemsSource="{Binding EditableSegments}" SelectedItem="{Binding SelectedEditableSegment}"
+                                      AutoGenerateColumns="False" CanUserAddRows="False" BorderThickness="0"
+                                      Visibility="{Binding HasEditableSegments, Converter={StaticResource BoolToVisibility}}">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="#" Width="32" Binding="{Binding Index}" IsReadOnly="True" />
+                                    <DataGridTextColumn Header="文件" Width="*" Binding="{Binding SourceFileName}" IsReadOnly="True" />
+                                    <DataGridTextColumn Header="开始" Width="54" Binding="{Binding SourceStartSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
+                                    <DataGridTextColumn Header="结束" Width="54" Binding="{Binding SourceEndSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
+                                    <DataGridTextColumn Header="时长" Width="48" Binding="{Binding DurationSeconds, StringFormat={}{0:F1}}" IsReadOnly="True" />
+                                    <DataGridCheckBoxColumn Header="锁" Width="36" Binding="{Binding Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+
+                        <!-- 长视频候选 -->
+                        <Grid Visibility="{Binding IsCandidatesTabVisible, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                <ComboBox ItemsSource="{Binding LongVideoTargetDurationNames}" SelectedIndex="{Binding LongVideoTargetDurationIndex}" Width="72" Margin="0,0,4,0" />
+                                <Button Content="生成候选" Command="{Binding GenerateLongVideoCandidatesCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                <Button Content="加入任务" Command="{Binding AddLongVideoCandidatesToTasksCommand}" Padding="8,3" />
+                            </StackPanel>
+                            <ListBox Grid.Row="1" ItemsSource="{Binding ShortVideoCandidates}" SelectedItem="{Binding SelectedShortVideoCandidate}"
+                                     DisplayMemberPath="DisplayText" Background="Transparent" BorderThickness="0" />
                         </Grid>
 
                         <!-- 日志 -->

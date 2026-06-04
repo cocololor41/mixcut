@@ -12,6 +12,7 @@ using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Dedup;
+using Mixcut.Core.Models.Quality;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Rhythm;
@@ -460,14 +461,18 @@ public partial class MainViewModel
         string status,
         OutputAuditRecord? auditRecord = null,
         double dedupScore = 0,
-        Core.Models.Dedup.DedupRiskLevel dedupRiskLevel = Core.Models.Dedup.DedupRiskLevel.Low)
+        Core.Models.Dedup.DedupRiskLevel dedupRiskLevel = Core.Models.Dedup.DedupRiskLevel.Low,
+        QualityCheckResult? qualityCheck = null)
     {
         var fi = new FileInfo(filePath);
+        qualityCheck ??= _qualityCheckByOutputPath.GetValueOrDefault(filePath);
         OutputResults.Add(new OutputVideoInfo
         {
             FileName = fi.Name,
             FileSize = fi.Exists ? fi.Length : 0,
             Status = status,
+            QualityStatus = qualityCheck?.Status ?? QualityCheckStatus.Pending,
+            QualitySummary = qualityCheck?.Summary ?? string.Empty,
             DedupScore = dedupScore,
             DedupRiskLevel = dedupRiskLevel,
             AuditRecord = auditRecord
@@ -583,6 +588,18 @@ public partial class MainViewModel
     {
         if (VideoMaterials.Count == 0) return;
 
+        var lockedSegmentsByTaskIndex = Tasks
+            .Select((task, index) => new
+            {
+                index,
+                segments = task.MixPlan?.Segments
+                    .Where(s => s.Locked)
+                    .Select(CloneClipSegment)
+                    .ToList() ?? new List<ClipSegment>()
+            })
+            .Where(x => x.segments.Count > 0)
+            .ToDictionary(x => x.index, x => x.segments);
+
         Tasks.Clear();
 
         var userOptions = BuildUserMixOptions();
@@ -662,23 +679,28 @@ public partial class MainViewModel
                 {
                     var plan = finalPlans[index];
                     var outputFileName = BuildOutputFileName(index + 1, generationTimestamp, count);
+                    var planSegments = plan.Segments.Select(s => new ClipSegment
+                    {
+                        MediaId = s.SourceFilePath,
+                        MediaPath = s.SourceFilePath,
+                        SourceStartSeconds = s.StartSeconds,
+                        SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
+                        Order = s.SourceIndex,
+                        RenderSeed = s.RenderSeed != 0
+                            ? s.RenderSeed
+                            : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
+                        HasAudio = s.HasAudio,
+                        Locked = false
+                    }).ToList();
+                    if (lockedSegmentsByTaskIndex.TryGetValue(index, out var lockedSegments))
+                        planSegments = MergeLockedSegmentsInOrder(planSegments, lockedSegments);
+
                     Tasks.Add(new MixTask
                     {
                         TaskId = Guid.NewGuid().ToString("N")[..12],
                         MixPlan = new MixPlan
                         {
-                            Segments = plan.Segments.Select(s => new ClipSegment
-                            {
-                                MediaId = s.SourceFilePath,
-                                MediaPath = s.SourceFilePath,
-                                SourceStartSeconds = s.StartSeconds,
-                                SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
-                                Order = s.SourceIndex,
-                                RenderSeed = s.RenderSeed != 0
-                                    ? s.RenderSeed
-                                    : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
-                                HasAudio = s.HasAudio
-                            }).ToList(),
+                            Segments = planSegments,
                             Transitions = plan.Transitions.Select(t => new TransitionHint
                             {
                                 SegmentIndex = t.SegmentIndex,
@@ -700,6 +722,31 @@ public partial class MainViewModel
                 RefreshTaskDashboard();
             });
         });
+    }
+
+    private static List<ClipSegment> MergeLockedSegmentsInOrder(
+        List<ClipSegment> generatedSegments,
+        List<ClipSegment> lockedSegments)
+    {
+        foreach (var locked in lockedSegments.OrderBy(s => s.Order))
+        {
+            var insertIndex = Math.Clamp(locked.Order, 0, generatedSegments.Count);
+            var duplicateIndex = generatedSegments.FindIndex(s =>
+                string.Equals(s.MediaPath, locked.MediaPath, StringComparison.OrdinalIgnoreCase) &&
+                Math.Abs(s.SourceStartSeconds - locked.SourceStartSeconds) < 0.05 &&
+                Math.Abs(s.SourceEndSeconds - locked.SourceEndSeconds) < 0.05);
+
+            if (duplicateIndex >= 0)
+                generatedSegments[duplicateIndex] = locked;
+            else if (insertIndex < generatedSegments.Count)
+                generatedSegments[insertIndex] = locked;
+            else
+                generatedSegments.Add(locked);
+        }
+
+        for (var i = 0; i < generatedSegments.Count; i++)
+            generatedSegments[i].Order = i;
+        return generatedSegments;
     }
 
     private List<OutputVideoPlan> EnsureRequestedPlanCount(
@@ -833,6 +880,21 @@ public partial class MainViewModel
         };
     }
 
+    private static ClipSegment CloneClipSegment(ClipSegment segment)
+    {
+        return new ClipSegment
+        {
+            MediaId = segment.MediaId,
+            MediaPath = segment.MediaPath,
+            SourceStartSeconds = segment.SourceStartSeconds,
+            SourceEndSeconds = segment.SourceEndSeconds,
+            Order = segment.Order,
+            RenderSeed = segment.RenderSeed,
+            HasAudio = segment.HasAudio,
+            Locked = segment.Locked
+        };
+    }
+
     private static ExportProfile CloneExportProfile(ExportProfile profile)
     {
         return new ExportProfile
@@ -874,6 +936,8 @@ public partial class MainViewModel
 
         _renderCts = new CancellationTokenSource();
         var ct = _renderCts.Token;
+        if (!AutoSaveDirtySubtitlesIfNeeded())
+            return;
         var audioSettings = BuildAudioSettings();
         var advancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
@@ -959,7 +1023,7 @@ public partial class MainViewModel
 
                 RenderResult? failedResult = null;
                 VideoCompressionOptions? failedCompression = null;
-                var successfulResults = new List<(OutputVideoPlan Plan, RenderResult Result)>();
+                var successfulResults = new List<(OutputVideoPlan Plan, RenderResult Result, QualityCheckResult Quality)>();
                 var profileCount = Math.Max(1, renderProfiles.Count);
                 for (var profileIndex = 0; profileIndex < renderProfiles.Count; profileIndex++)
                 {
@@ -983,9 +1047,23 @@ public partial class MainViewModel
 
                     if (result.Success)
                     {
-                        successfulResults.Add((renderPlan, result));
+                        var quality = await RunOutputQualityCheckAsync(task, renderPlan, result, audioSettings, advancedOptions, ct);
+                        task.QualityCheck = quality;
+                        successfulResults.Add((renderPlan, result, quality));
                         task.ProgressPercent = Math.Min(99, (profileIndex + 1) * 100.0 / profileCount);
                         Log($"完成导出规格 {profileIndex + 1}/{profileCount}: {Path.GetFileName(outputPath)}");
+                        if (quality.Status == QualityCheckStatus.Failed)
+                        {
+                            failedResult = new RenderResult
+                            {
+                                Success = false,
+                                ExitCode = 0,
+                                OutputPath = result.OutputPath,
+                                FfmpegLog = quality.Summary
+                            };
+                            break;
+                        }
+
                         continue;
                     }
 
@@ -1037,8 +1115,8 @@ public partial class MainViewModel
                 if (failedResult == null)
                 {
                     var dedupHistory = GetDedupAuditHistory();
-                    foreach (var (renderPlan, result) in successfulResults)
-                        ApplyDedupAudit(task, renderPlan, result, dedupHistory);
+                    foreach (var (renderPlan, result, quality) in successfulResults)
+                        ApplyDedupAudit(task, renderPlan, result, dedupHistory, quality);
                 }
                 else
                 {
@@ -1303,11 +1381,36 @@ public partial class MainViewModel
             .ToList();
     }
 
+    private async Task<QualityCheckResult> RunOutputQualityCheckAsync(
+        MixTask task,
+        OutputVideoPlan plan,
+        RenderResult result,
+        AudioSettings audioSettings,
+        AdvancedRenderOptions advancedOptions,
+        CancellationToken ct)
+    {
+        task.Status = Core.Enums.TaskStatus.Validating;
+        RefreshTaskDashboard();
+
+        var expectAudio = plan.Segments.Any(s => s.HasAudio) ||
+                          audioSettings.Mode == AudioMode.ReplaceWithNewAudio ||
+                          advancedOptions.EnableBgmMix;
+        var quality = await _qualityChecker.CheckAsync(
+            result.OutputPath,
+            Math.Max(plan.TotalDurationSeconds, plan.Segments.Sum(s => s.DurationSeconds)),
+            expectAudio,
+            ct);
+        _qualityCheckByOutputPath[result.OutputPath] = quality;
+        Log($"[质检] {Path.GetFileName(result.OutputPath)} | {quality.Summary}");
+        return quality;
+    }
+
     private void ApplyDedupAudit(
         MixTask task,
         OutputVideoPlan plan,
         RenderResult result,
-        IReadOnlyList<OutputAuditRecord>? historyOverride = null)
+        IReadOnlyList<OutputAuditRecord>? historyOverride = null,
+        QualityCheckResult? qualityCheck = null)
     {
         var dedupService = new DedupScoreService();
         var history = historyOverride ?? GetDedupAuditHistory();
@@ -1380,6 +1483,9 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task GeneratePreview()
     {
+        if (!AutoSaveDirtySubtitlesIfNeeded())
+            return;
+
         // 优先 Pending，兜底任意有 MixPlan 的任务
         var task = Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending && t.MixPlan != null)
                 ?? Tasks.FirstOrDefault(t => t.MixPlan != null);

@@ -260,6 +260,54 @@ public class FfmpegExecutor
         }
     }
 
+    public async Task<string?> ExtractFrameAsync(
+        string videoPath,
+        string outputPath,
+        double atSeconds,
+        CancellationToken ct = default)
+    {
+        if (_env.FfmpegPath == null || !File.Exists(videoPath))
+            return null;
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+            var psi = new ProcessStartInfo
+            {
+                FileName = _env.FfmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in BuildExtractSingleFrameArgs(videoPath, outputPath, atSeconds))
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return null;
+
+            await process.WaitForExitAsync(ct);
+            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static IReadOnlyList<string> BuildExtractSingleFrameArgs(string videoPath, string outputPath, double atSeconds)
+    {
+        return new[]
+        {
+            "-ss", Math.Max(0, atSeconds).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+            "-i", videoPath,
+            "-frames:v", "1",
+            "-q:v", "2",
+            "-y", outputPath
+        };
+    }
+
     public async Task<string?> GenerateWaveformAsync(string audioPath, string waveformsDir)
     {
         if (_env.FfmpegPath == null || !File.Exists(audioPath))

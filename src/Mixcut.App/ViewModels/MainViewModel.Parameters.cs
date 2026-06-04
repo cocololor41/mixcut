@@ -248,6 +248,10 @@ public partial class MainViewModel
     private AdvancedRenderOptions BuildAdvancedRenderOptions()
     {
         var mode = SelectedSubtitleProcessMode?.Mode ?? SubtitleProcessMode.None;
+        var taskSubtitlePath = SelectedTask?.EditedSubtitlePath;
+        var effectiveSubtitlePath = !string.IsNullOrWhiteSpace(taskSubtitlePath) && File.Exists(taskSubtitlePath)
+            ? taskSubtitlePath
+            : SubtitleFilePath;
         return new AdvancedRenderOptions
         {
             EnableWatermarkText = EnableWatermarkText && !string.IsNullOrWhiteSpace(WatermarkText),
@@ -265,7 +269,7 @@ public partial class MainViewModel
             TransitionDurationMax = Math.Clamp(TransitionDurationMax, 0.2, 1.5),
             EnableAutoSubtitles = EnableAutoSubtitles,
             EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
-            SubtitleFilePath = string.IsNullOrWhiteSpace(SubtitleFilePath) ? null : SubtitleFilePath,
+            SubtitleFilePath = string.IsNullOrWhiteSpace(effectiveSubtitlePath) ? null : effectiveSubtitlePath,
             GeneratedSubtitleFilePath = string.IsNullOrWhiteSpace(GeneratedSubtitleFilePath) ? null : GeneratedSubtitleFilePath,
             EnableOcrSubtitleRegionDetection = EnableOcrSubtitleRegionDetection,
             DetectedSubtitleBottomAreaRatio = EnableOcrSubtitleRegionDetection

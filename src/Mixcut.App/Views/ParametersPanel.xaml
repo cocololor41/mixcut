@@ -267,6 +267,115 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
+                                <Border Background="{StaticResource PanelBrush}" CornerRadius="4" Padding="8,6" Margin="0,8,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="平台安全区 / 封面" Foreground="{StaticResource TextSecondary}"
+                                                   FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4" />
+                                        <ComboBox ItemsSource="{Binding PublishingPlatformNames}"
+                                                  SelectedIndex="{Binding PublishingPlatformIndex}"
+                                                  Margin="0,0,0,6" />
+                                        <TextBlock Text="{Binding PlatformSafeAreaText}"
+                                                   Foreground="{StaticResource TextMuted}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,6" />
+                                        <TextBox Text="{Binding CoverTitleText, UpdateSourceTrigger=PropertyChanged}"
+                                                 Margin="0,0,0,6"
+                                                 ToolTip="封面标题文字" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Content="抽帧封面" Command="{Binding ExtractCoverFrameCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                            <Button Content="导出封面" Command="{Binding ExportCoverImageCommand}" Padding="8,3" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CoverImagePath}"
+                                                   Foreground="{StaticResource TextMuted}"
+                                                   FontSize="10"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <Canvas Width="{Binding PlatformSafeAreaPreviewWidth}"
+                                                Height="{Binding PlatformSafeAreaPreviewHeight}"
+                                                Background="#111827" Margin="0,8,0,8"
+                                                HorizontalAlignment="Center">
+                                            <Border Width="{Binding PlatformSafeAreaPreviewWidth}"
+                                                    Height="{Binding PlatformSafeAreaPreviewHeight}"
+                                                    BorderBrush="#334155" BorderThickness="1" />
+                                            <ItemsControl ItemsSource="{Binding PlatformSafeAreaOverlays}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <Canvas />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemContainerStyle>
+                                                    <Style TargetType="ContentPresenter">
+                                                        <Setter Property="Canvas.Left" Value="{Binding CanvasLeft}" />
+                                                        <Setter Property="Canvas.Top" Value="{Binding CanvasTop}" />
+                                                    </Style>
+                                                </ItemsControl.ItemContainerStyle>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}"
+                                                                Background="{Binding FillHex}"
+                                                                BorderBrush="#FCA5A5" BorderThickness="1"
+                                                                ToolTip="{Binding Name}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Canvas>
+                                        <ListBox ItemsSource="{Binding CoverCandidates}"
+                                                 SelectedItem="{Binding SelectedCoverCandidate}"
+                                                 Visibility="{Binding HasCoverCandidates, Converter={StaticResource BoolToVisibility}}"
+                                                 BorderThickness="0"
+                                                 Background="Transparent"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                                 Margin="0,0,0,6">
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Width="82" Margin="0,0,6,0">
+                                                        <Border Width="78" Height="52" Background="#111827"
+                                                                BorderBrush="#334155" BorderThickness="1"
+                                                                CornerRadius="3">
+                                                            <Image Source="{Binding ImagePath}" Stretch="UniformToFill" />
+                                                        </Border>
+                                                        <TextBlock Text="{Binding TimestampSeconds, StringFormat={}{0:F1}s}"
+                                                                   Foreground="{StaticResource TextSecondary}"
+                                                                   FontSize="10"
+                                                                   HorizontalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Reason}"
+                                                                   Foreground="{StaticResource TextMuted}"
+                                                                   FontSize="9"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <ComboBox SelectedIndex="{Binding CoverTitlePositionIndex}" Width="74" Margin="0,0,4,0">
+                                                <ComboBoxItem Content="顶部" />
+                                                <ComboBoxItem Content="居中" />
+                                                <ComboBoxItem Content="底部" />
+                                            </ComboBox>
+                                            <TextBox Text="{Binding CoverTitleFontSize, UpdateSourceTrigger=PropertyChanged}" Width="44" Margin="0,0,4,0" />
+                                            <CheckBox Content="背景条" IsChecked="{Binding CoverTitleUseBackgroundBar}" Foreground="{StaticResource TextSecondary}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                            <Button Content="推荐封面" Command="{Binding GenerateCoverCandidatesCommand}" Padding="8,3" Margin="0,0,4,0" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding CoverRiskText}"
+                                                   Foreground="{StaticResource WarningBrush}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,6" />
+                                        <TextBlock Text="导出前请确认字幕、水印未进入平台危险区域。横屏转竖屏可在画面适配中选择裁剪铺满、模糊背景或等比留边。"
+                                                   Foreground="{StaticResource WarningBrush}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 

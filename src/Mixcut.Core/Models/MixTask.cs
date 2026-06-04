@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using Mixcut.Core.Models.Dedup;
+using Mixcut.Core.Models.Quality;
 using TaskStatus = Mixcut.Core.Enums.TaskStatus;
 
 namespace Mixcut.Core.Models;
@@ -14,6 +15,9 @@ public class MixTask : INotifyPropertyChanged
     private DedupRiskLevel _dedupRiskLevel = DedupRiskLevel.Low;
     private bool _hasDedupScore;
     private string? _errorMessage;
+    private QualityCheckResult? _qualityCheck;
+    private bool _isModified;
+    private bool _needsPreviewRefresh;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -40,6 +44,50 @@ public class MixTask : INotifyPropertyChanged
 
     [JsonPropertyName("preview_path")]
     public string? PreviewPath { get; set; }
+
+    [JsonPropertyName("edited_subtitle_path")]
+    public string? EditedSubtitlePath { get; set; }
+
+    [JsonPropertyName("is_modified")]
+    public bool IsModified
+    {
+        get => _isModified;
+        set
+        {
+            if (_isModified == value) return;
+            _isModified = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(EditStateText));
+        }
+    }
+
+    [JsonPropertyName("needs_preview_refresh")]
+    public bool NeedsPreviewRefresh
+    {
+        get => _needsPreviewRefresh;
+        set
+        {
+            if (_needsPreviewRefresh == value) return;
+            _needsPreviewRefresh = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(EditStateText));
+        }
+    }
+
+    [JsonPropertyName("quality_check")]
+    public QualityCheckResult? QualityCheck
+    {
+        get => _qualityCheck;
+        set
+        {
+            if (_qualityCheck == value) return;
+            _qualityCheck = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(QualityStatusText));
+            OnPropertyChanged(nameof(QualityBrushHex));
+            OnPropertyChanged(nameof(QualityTooltip));
+        }
+    }
 
     [JsonPropertyName("status")]
     public TaskStatus Status
@@ -164,12 +212,34 @@ public class MixTask : INotifyPropertyChanged
     public string ProgressText => $"{ProgressPercent:F0}%";
 
     [JsonIgnore]
+    public string QualityStatusText => QualityCheck?.Status.ToString() ?? "Pending";
+
+    [JsonIgnore]
+    public string QualityBrushHex => QualityCheck?.Status switch
+    {
+        QualityCheckStatus.Passed => "#22C55E",
+        QualityCheckStatus.Warning => "#F59E0B",
+        QualityCheckStatus.Failed => "#EF4444",
+        _ => "#64748B"
+    };
+
+    [JsonIgnore]
+    public string QualityTooltip => QualityCheck?.Summary ?? "导出完成后自动质检";
+
+    [JsonIgnore]
     public string DedupRiskLabel => !HasDedupScore ? "未评分" : DedupRiskLevel switch
     {
         DedupRiskLevel.High => "高风险",
         DedupRiskLevel.Medium => "中风险",
         _ => "低风险"
     };
+
+    [JsonIgnore]
+    public string EditStateText => NeedsPreviewRefresh
+        ? "需重生预览"
+        : IsModified
+            ? "已修改"
+            : "未修改";
 
     [JsonIgnore]
     public string DedupScoreText => HasDedupScore ? $"{DedupScore:P0}" : "--";

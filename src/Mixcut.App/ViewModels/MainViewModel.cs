@@ -15,7 +15,10 @@ using Mixcut.App.Services;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Publishing;
+using Mixcut.Core.Models.Quality;
 using Mixcut.Core.Models.Scoring;
+using Mixcut.Core.Models.Subtitles;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
@@ -44,6 +47,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly SegmentDeduplicator _deduplicator;
     private readonly OutputPlanner _outputPlanner;
     private readonly LicenseTraceService _licenseTraceService;
+    private readonly Mixcut.FFmpeg.Quality.OutputQualityChecker _qualityChecker;
     private readonly DatabaseContext _presetDb;
     private readonly StrategyPresetRepository _strategyPresetRepository;
     private readonly UserSettingsRepository _userSettings;
@@ -61,6 +65,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     // 分析结果缓存（当前会话）
     private List<VideoAnalysisResult> _analysisResults = new();
     private List<VideoSegment> _scoredCandidatePool = new();
+    private readonly Dictionary<string, QualityCheckResult> _qualityCheckByOutputPath = new(StringComparer.OrdinalIgnoreCase);
 
     // ==================== 播放器 ====================
 
@@ -268,13 +273,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool IsErrorsTabVisible => ActiveTaskTab == "errors";
     public bool IsFfmpegTabVisible => ActiveTaskTab == "ffmpeg";
     public bool IsDiagnosticsTabVisible => ActiveTaskTab == "diagnostics";
+    public bool IsSubtitlesTabVisible => ActiveTaskTab == "subtitles";
+    public bool IsSegmentsTabVisible => ActiveTaskTab == "segments";
+    public bool IsCandidatesTabVisible => ActiveTaskTab == "candidates";
     public bool HasOutputResults => OutputResults.Count > 0;
     public bool HasTaskLogs => TaskLogs.Count > 0;
     public bool HasTaskErrors => TaskErrors.Count > 0;
+    public bool HasSubtitleCues => SubtitleCues.Count > 0;
+    public bool HasEditableSegments => EditableSegments.Count > 0;
+    public bool HasShortVideoCandidates => ShortVideoCandidates.Count > 0;
 
     partial void OnSelectedTaskChanged(MixTask? value)
     {
         RefreshSelectedFfmpegLog();
+        RefreshEditableSegments();
         RefreshTimelinePresentation();
     }
 
@@ -288,6 +300,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsErrorsTabVisible));
         OnPropertyChanged(nameof(IsFfmpegTabVisible));
         OnPropertyChanged(nameof(IsDiagnosticsTabVisible));
+        OnPropertyChanged(nameof(IsSubtitlesTabVisible));
+        OnPropertyChanged(nameof(IsSegmentsTabVisible));
+        OnPropertyChanged(nameof(IsCandidatesTabVisible));
     }
 
     [RelayCommand]
@@ -598,6 +613,90 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private double _subtitleCropPercent = 12;
 
     [ObservableProperty]
+    private ObservableCollection<SubtitleCue> _subtitleCues = new();
+
+    [ObservableProperty]
+    private SubtitleCue? _selectedSubtitleCue;
+
+    [ObservableProperty]
+    private string _editedSubtitleFilePath = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSubtitleDirty;
+
+    [ObservableProperty]
+    private string _subtitleValidationText = string.Empty;
+
+    [ObservableProperty]
+    private double _subtitleTimeOffsetSeconds;
+
+    [ObservableProperty]
+    private ObservableCollection<EditableClipSegmentItem> _editableSegments = new();
+
+    [ObservableProperty]
+    private EditableClipSegmentItem? _selectedEditableSegment;
+
+    [ObservableProperty]
+    private ObservableCollection<ShortVideoCandidate> _shortVideoCandidates = new();
+
+    [ObservableProperty]
+    private ShortVideoCandidate? _selectedShortVideoCandidate;
+
+    [ObservableProperty]
+    private int _longVideoTargetDurationIndex = 1;
+
+    [ObservableProperty]
+    private string _longVideoCandidateStatus = "导入长视频后可生成候选短视频";
+
+    [ObservableProperty]
+    private int _publishingPlatformIndex;
+
+    [ObservableProperty]
+    private string _platformSafeAreaText = string.Empty;
+
+    [ObservableProperty]
+    private string _coverImagePath = string.Empty;
+
+    [ObservableProperty]
+    private string _coverTitleText = string.Empty;
+
+    [ObservableProperty]
+    private int _coverTitlePositionIndex = 1;
+
+    [ObservableProperty]
+    private double _coverTitleFontSize = 72;
+
+    [ObservableProperty]
+    private string _coverTitleColor = "#FFFFFF";
+
+    [ObservableProperty]
+    private string _coverTitleStrokeColor = "#111827";
+
+    [ObservableProperty]
+    private bool _coverTitleUseBackgroundBar = true;
+
+    [ObservableProperty]
+    private string _coverRiskText = string.Empty;
+
+    [ObservableProperty]
+    private ObservableCollection<CoverCandidateItem> _coverCandidates = new();
+
+    [ObservableProperty]
+    private CoverCandidateItem? _selectedCoverCandidate;
+
+    [ObservableProperty]
+    private ObservableCollection<SafeAreaOverlayItem> _platformSafeAreaOverlays = new();
+
+    [ObservableProperty]
+    private double _platformSafeAreaPreviewWidth = 135;
+
+    [ObservableProperty]
+    private double _platformSafeAreaPreviewHeight = 240;
+
+    public bool HasCoverCandidates => CoverCandidates.Count > 0;
+    public bool HasPlatformSafeAreaOverlays => PlatformSafeAreaOverlays.Count > 0;
+
+    [ObservableProperty]
     private ObservableCollection<TimelineSegmentItem> _timelineSegments = new();
 
     [ObservableProperty]
@@ -696,6 +795,16 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "M4V"
     };
 
+    public List<string> LongVideoTargetDurationNames { get; } = new()
+    {
+        "15s",
+        "30s",
+        "60s"
+    };
+
+    public List<string> PublishingPlatformNames { get; } =
+        PlatformPublishingPreset.BuiltIn.Select(p => p.Name).ToList();
+
     public List<string> TransitionTypeNames { get; } = new()
     {
         "随机 fade/dissolve",
@@ -772,6 +881,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         RefreshPresetCombination();
         ApplyPresetToParameters(GetSelectedStylePreset());
         NotifyStrategyCapabilityTextChanged();
+    }
+
+    partial void OnPublishingPlatformIndexChanged(int value)
+    {
+        ApplyPublishingPresetByIndex(value);
     }
 
     private static string BuildPresetProbabilityText(string label, double? probability)
@@ -1103,9 +1217,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         CompressionVideoCodecIndex = profile.VideoCodec == VideoCodec.H265 ? 1 : 0;
         CompressionCrf = profile.Crf;
         CompressionFrameRate = profile.FrameRate;
-        CompressionOutputResolutionIndex = profile.OutputWidth == 720 && profile.OutputHeight == 1280
-            ? 2
-            : 1;
+        CompressionOutputResolutionIndex = (profile.OutputWidth, profile.OutputHeight) switch
+        {
+            (1080, 1920) => 1,
+            (720, 1280) => 2,
+            (1920, 1080) => 3,
+            (1280, 720) => 4,
+            (1080, 1080) => 5,
+            _ => 0
+        };
         RefreshCompressionPresentation();
     }
 
@@ -1272,6 +1392,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _deduplicator = new SegmentDeduplicator();
         _outputPlanner = new OutputPlanner(debugLog: Log);
         _licenseTraceService = new LicenseTraceService(Log);
+        _qualityChecker = new Mixcut.FFmpeg.Quality.OutputQualityChecker(_ffEnv);
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
@@ -1281,6 +1402,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         s_taskLogRepository = _taskLogRepository;
 #pragma warning restore CS0618
         LoadPersistedPaths();
+        ApplyPublishingPresetByIndex(PublishingPlatformIndex);
         _licenseTraceService.InitializeAndCheck("1.0.0");
         OnPropertyChanged(nameof(LicenseStatusText));
         OnPropertyChanged(nameof(LicenseBadgeText));

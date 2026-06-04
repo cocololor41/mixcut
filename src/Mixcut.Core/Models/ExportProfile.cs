@@ -13,7 +13,7 @@ public sealed class ExportProfile : INotifyPropertyChanged
     public static List<ExportProfile> BuiltInPresets => new()
     {
         new() { Name = "抖音", FileSuffix = "_douyin", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H264, Crf = 22, FrameRate = 30 },
-        new() { Name = "B站", FileSuffix = "_bilibili", OutputWidth = 1080, OutputHeight = 1920, VideoCodec = VideoCodec.H264, Crf = 20, FrameRate = 30 },
+        new() { Name = "B站", FileSuffix = "_bilibili", OutputWidth = 1920, OutputHeight = 1080, VideoCodec = VideoCodec.H264, Crf = 20, FrameRate = 30 },
         new() { Name = "小红书", FileSuffix = "_redbook", OutputWidth = 1080, OutputHeight = 1440, VideoCodec = VideoCodec.H264, Crf = 22, FrameRate = 30 }
     };
 
