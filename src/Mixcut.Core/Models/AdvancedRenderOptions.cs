@@ -23,8 +23,23 @@ public class AdvancedRenderOptions
     [JsonPropertyName("enable_beat_sync")]
     public bool EnableBeatSync { get; set; }
 
+    [JsonPropertyName("beat_detection_mode")]
+    public int BeatDetectionMode { get; set; }
+
+    [JsonPropertyName("beat_sync_max_offset_seconds")]
+    public double BeatSyncMaxOffsetSeconds { get; set; } = 0.35;
+
+    [JsonPropertyName("beat_rms_sensitivity_db")]
+    public double BeatRmsSensitivityDb { get; set; } = 3;
+
     [JsonPropertyName("transition_probability")]
     public double TransitionProbability { get; set; } = 0.35;
+
+    [JsonPropertyName("transition_type")]
+    public int TransitionType { get; set; }
+
+    [JsonPropertyName("transition_duration_min")]
+    public double TransitionDurationMin { get; set; } = 0.25;
 
     [JsonPropertyName("transition_duration_max")]
     public double TransitionDurationMax { get; set; } = 0.70;
@@ -46,6 +61,9 @@ public class AdvancedRenderOptions
 
     [JsonPropertyName("detected_subtitle_bottom_area_ratio")]
     public double? DetectedSubtitleBottomAreaRatio { get; set; }
+
+    [JsonPropertyName("ocr_subtitle_region_adjust_percent")]
+    public double OcrSubtitleRegionAdjustPercent { get; set; }
 
     // ---- 旧字段，保留兼容，新代码优先用 SubtitleProcess ----
     [JsonPropertyName("remove_original_subtitles")]

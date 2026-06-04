@@ -120,6 +120,76 @@ public class FfmpegExecutor
         };
     }
 
+    public async Task<string?> GenerateFilmstripAsync(
+        string videoPath,
+        string filmstripDir,
+        double durationSeconds,
+        int frameCount = 10,
+        int frameWidth = 96,
+        int frameHeight = 54)
+    {
+        if (_env.FfmpegPath == null || !File.Exists(videoPath))
+            return null;
+
+        try
+        {
+            Directory.CreateDirectory(filmstripDir);
+            var hashInput = $"{videoPath.ToLowerInvariant()}|{Math.Round(durationSeconds, 2):F2}|{frameCount}|{frameWidth}|{frameHeight}";
+            var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
+            var outputPath = Path.Combine(filmstripDir, $"{hash}.png");
+            if (File.Exists(outputPath))
+                return outputPath;
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = _env.FfmpegPath,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true
+            };
+            foreach (var arg in BuildGenerateFilmstripArgs(videoPath, outputPath, durationSeconds, frameCount, frameWidth, frameHeight))
+                psi.ArgumentList.Add(arg);
+
+            using var process = Process.Start(psi);
+            if (process == null)
+                return null;
+
+            await process.WaitForExitAsync();
+            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public static IReadOnlyList<string> BuildGenerateFilmstripArgs(
+        string videoPath,
+        string outputPath,
+        double durationSeconds,
+        int frameCount = 10,
+        int frameWidth = 96,
+        int frameHeight = 54)
+    {
+        var safeFrameCount = Math.Max(2, frameCount);
+        var safeDuration = Math.Max(1, durationSeconds);
+        var fps = safeFrameCount / safeDuration;
+        var filter = string.Join(",",
+            $"fps={fps:0.###}",
+            $"scale={frameWidth}:{frameHeight}:force_original_aspect_ratio=increase",
+            $"crop={frameWidth}:{frameHeight}",
+            $"tile={safeFrameCount}x1:margin=0:padding=0");
+
+        return new[]
+        {
+            "-i", videoPath,
+            "-vf", filter,
+            "-frames:v", "1",
+            "-y", outputPath
+        };
+    }
+
     public async Task<List<GpuEncoder>> QueryEncodersAsync()
     {
         if (_env.FfmpegPath == null)

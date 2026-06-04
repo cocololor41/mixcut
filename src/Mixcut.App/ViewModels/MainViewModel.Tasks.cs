@@ -1,11 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
+using System.Threading;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Mixcut.AI.Ocr;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
+using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Audit;
 using Mixcut.Core.Models.Dedup;
@@ -13,6 +16,7 @@ using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Scoring;
+using Mixcut.Core.Services.Subtitles;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 
@@ -57,61 +61,55 @@ public partial class MainViewModel
 
     private string BuildTaskTimelineHint()
     {
-        if (TryBuildCurrentPreviewSegment(out var currentSegment))
-            return $"当前预览视频：{Path.GetFileName(currentSegment.MediaPath)}";
+        if (!HasPreviewTrackMedia || string.IsNullOrWhiteSpace(_currentMediaPath))
+            return "选择素材、音频或任务开始预览，下方会显示当前媒体的帧轨与音量波形。";
 
-        if (Tasks.Count == 0)
-            return "生成任务后将显示片段顺序和音频轨道";
-
-        var segmentCount = Tasks.FirstOrDefault()?.MixPlan?.Segments.Count ?? 0;
-        return $"已生成 {TotalTaskCount} 个任务，首个任务包含 {segmentCount} 个片段。";
+        return ShowVideoSurface
+            ? $"当前进度 {PositionDisplay} / {FormatPlaybackTime(GetTimelineDisplayDuration())}"
+            : $"当前试听 {PositionDisplay} / {FormatPlaybackTime(GetTimelineDisplayDuration())}";
     }
 
     private string BuildTaskTimelineHeader()
     {
-        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+        if (!HasPreviewTrackMedia || string.IsNullOrWhiteSpace(_currentMediaPath))
+            return "未加载预览媒体";
+
+        var fileName = Path.GetFileName(_currentMediaPath);
+        if (!ShowVideoSurface)
         {
-            var media = ResolveVideoMaterial(currentSegment.MediaPath);
-            var meta = media is { Width: > 0, Height: > 0 }
-                ? $" · {media.Width}x{media.Height} · {media.Fps:F1}fps"
-                : string.Empty;
-            return $"{Path.GetFileName(currentSegment.MediaPath)} · 当前预览 · {FormatPlaybackTime(currentSegment.Duration)}{meta}";
+            var audio = ResolveAudioMaterial(_currentMediaPath);
+            var duration = audio?.Duration > 0 ? audio.Duration : GetTimelineDisplayDuration();
+            return $"{fileName} · 音频预览 · {FormatPlaybackTime(duration)}";
         }
 
-        var task = GetTimelineSourceTask();
-        if (task?.MixPlan == null)
-            return "生成任务后，这里会显示视频片段和音轨布局";
-
-        var outputName = Path.GetFileName(task.OutputPath);
-        return $"{outputName} · {task.MixPlan.Segments.Count} 段 · {FormatPlaybackTime(task.MixPlan.TotalDuration)}";
+        var media = ResolveVideoMaterial(_currentMediaPath);
+        var meta = media is { Width: > 0, Height: > 0 }
+            ? $" · {media.Width}x{media.Height} · {media.Fps:F1}fps"
+            : string.Empty;
+        var audioFlag = media?.HasAudio == false ? " · 无原声" : " · 含原声";
+        return $"{fileName} · 视频预览 · {FormatPlaybackTime(GetTimelineDisplayDuration())}{meta}{audioFlag}";
     }
 
     private string BuildTaskTimelineAudioSummary()
     {
-        if (TryBuildCurrentPreviewSegment(out var currentSegment))
+        if (!HasPreviewTrackMedia)
+            return "波形区域会显示当前预览媒体的音量变化。";
+
+        if (ShowVideoSurface && !string.IsNullOrWhiteSpace(_currentMediaPath))
         {
-            var media = ResolveVideoMaterial(currentSegment.MediaPath);
-            return media?.HasAudio == false
-                ? "音频轨：当前视频未检测到原声"
-                : $"音频轨：当前视频原声 {Path.GetFileName(currentSegment.MediaPath)}";
+            var media = ResolveVideoMaterial(_currentMediaPath);
+            if (media?.HasAudio == false)
+                return "当前预览视频未检测到原声音轨。";
         }
 
-        if (EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath))
-            return $"音频轨：BGM {Path.GetFileName(BgmAudioPath)}";
+        if (!HasPreviewTrackWaveform)
+            return ShowVideoSurface
+                ? "正在生成当前预览视频的音量波形…"
+                : "正在生成当前试听音频的音量波形…";
 
-        var task = GetTimelineSourceTask();
-        var settings = task?.AudioSettings;
-        if (settings == null)
-            return "音频轨：沿用当前参数设置";
-
-        return settings.Mode switch
-        {
-            Core.Enums.AudioMode.RemoveOriginal => "音频轨：已去除原音频",
-            Core.Enums.AudioMode.ReplaceWithNewAudio when !string.IsNullOrWhiteSpace(settings.NewAudioPath)
-                => $"音频轨：替换为 {Path.GetFileName(settings.NewAudioPath)}",
-            Core.Enums.AudioMode.ReplaceWithNewAudio => "音频轨：替换为新音频",
-            _ => $"音频轨：保留原片段音频 · 音量 {settings.VolumePercent:F0}%"
-        };
+        return ShowVideoSurface
+            ? "当前预览视频音轨波形"
+            : "当前试听音频波形";
     }
 
     private MixTask? GetTimelineSourceTask()
@@ -124,55 +122,59 @@ public partial class MainViewModel
         TimelineSegments.Clear();
         TimelineWaveformBars.Clear();
 
-        var segments = TryBuildCurrentPreviewSegment(out var currentSegment)
-            ? new List<ClipSegment> { currentSegment }
-            : GetTimelineSourceTask()?.MixPlan?.Segments;
-        if (segments == null || segments.Count == 0)
+        HasPreviewTrackMedia = HasPreviewMedia && !string.IsNullOrWhiteSpace(_currentMediaPath) && File.Exists(_currentMediaPath);
+        PreviewTrackModeLabel = ShowVideoSurface ? "视频轨" : "音频轨";
+
+        if (!HasPreviewTrackMedia)
         {
-            OnPropertyChanged(nameof(TaskTimelineHint));
-            OnPropertyChanged(nameof(TaskTimelineHeader));
-            OnPropertyChanged(nameof(TaskTimelineAudioSummary));
-            OnPropertyChanged(nameof(TaskTimelineWaveformPath));
-            OnPropertyChanged(nameof(HasTaskTimelineWaveform));
-            OnPropertyChanged(nameof(HasTimelineSegments));
-            OnPropertyChanged(nameof(HasTimelineWaveformBars));
-            NotifyTimelineTicksChanged();
+            PreviewTrackFilmstripPath = string.Empty;
+            PreviewTrackWaveformPath = string.Empty;
+            _previewTrackAssetRequestKey = string.Empty;
+            NotifyPreviewTrackChanged();
             return;
         }
 
-        var totalDuration = Math.Max(segments.Sum(s => s.Duration), 0.001);
-        var elapsed = 0.0;
+        var duration = GetTimelineDisplayDuration();
+        BuildTimelineSegments(duration);
+        foreach (var bar in PreviewTrackLayoutHelper.BuildFallbackWaveformBars(_currentMediaPath!, duration))
+            TimelineWaveformBars.Add(bar);
+
+        NotifyPreviewTrackChanged();
+        EnsurePreviewTrackAssets();
+    }
+
+    private void BuildTimelineSegments(double timelineDuration)
+    {
+        if (!ShowVideoSurface || timelineDuration <= 0)
+            return;
+
+        var task = SelectedTask ?? GetTimelineSourceTask();
+        var segments = task?.MixPlan?.Segments;
+        if (segments == null || segments.Count == 0)
+            return;
+
+        var outputCursor = 0.0;
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
-            var width = Math.Max(56, segment.Duration / totalDuration * 440);
-            var thumbnailPath = ResolveTimelineThumbnailPath(segment);
+            var source = ResolveVideoMaterial(segment.MediaPath);
+            var width = Math.Max(42, segment.Duration / timelineDuration * Math.Max(PreviewTrackContentWidth, 360));
             TimelineSegments.Add(new TimelineSegmentItem
             {
                 Index = i + 1,
                 Title = Path.GetFileName(segment.MediaPath),
                 DurationText = FormatPlaybackTime(segment.Duration),
-                RangeText = $"{FormatPlaybackTime(elapsed)} - {FormatPlaybackTime(elapsed + segment.Duration)}",
+                RangeText = $"{FormatPlaybackTime(outputCursor)} - {FormatPlaybackTime(outputCursor + segment.Duration)}",
                 SourceRangeText = $"{FormatPlaybackTime(segment.SourceStartSeconds)} - {FormatPlaybackTime(segment.SourceEndSeconds)}",
                 SourcePath = segment.MediaPath,
                 SourceStartSeconds = segment.SourceStartSeconds,
-                ThumbnailPath = thumbnailPath,
-                HasThumbnail = !string.IsNullOrWhiteSpace(thumbnailPath),
+                ThumbnailPath = source?.ThumbnailPath ?? string.Empty,
+                HasThumbnail = !string.IsNullOrWhiteSpace(source?.ThumbnailPath),
                 Width = width,
-                FillHex = GetTimelineFillHex(i)
+                FillHex = i % 2 == 0 ? "#2563EB" : "#0D9488"
             });
-            AddTimelineWaveformBars(i, segment, totalDuration);
-            elapsed += segment.Duration;
+            outputCursor += segment.Duration;
         }
-
-        OnPropertyChanged(nameof(TaskTimelineHint));
-        OnPropertyChanged(nameof(TaskTimelineHeader));
-        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
-        OnPropertyChanged(nameof(TaskTimelineWaveformPath));
-        OnPropertyChanged(nameof(HasTaskTimelineWaveform));
-        OnPropertyChanged(nameof(HasTimelineSegments));
-        OnPropertyChanged(nameof(HasTimelineWaveformBars));
-        NotifyTimelineTicksChanged();
     }
 
     private string BuildTimelineTickText(int index)
@@ -186,10 +188,26 @@ public partial class MainViewModel
 
     private double GetTimelineDisplayDuration()
     {
-        if (TryBuildCurrentPreviewSegment(out var currentSegment))
-            return Math.Max(0.001, currentSegment.Duration);
+        if (HasPreviewTrackMedia && !string.IsNullOrWhiteSpace(_currentMediaPath))
+        {
+            if (ShowVideoSurface)
+            {
+                var media = ResolveVideoMaterial(_currentMediaPath);
+                if (media?.Duration > 0)
+                    return Math.Max(0.001, media.Duration);
+            }
+            else
+            {
+                var audio = ResolveAudioMaterial(_currentMediaPath);
+                if (audio?.Duration > 0)
+                    return Math.Max(0.001, audio.Duration);
+            }
 
-        return Math.Max(0.001, GetTimelineSourceTask()?.MixPlan?.TotalDuration ?? 10);
+            if (DurationSeconds > 0)
+                return Math.Max(0.001, DurationSeconds);
+        }
+
+        return 10;
     }
 
     private void NotifyTimelineTicksChanged()
@@ -202,94 +220,85 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(TimelineTick5));
     }
 
-    private string ResolveTimelineThumbnailPath(ClipSegment segment)
-    {
-        return ResolveVideoMaterial(segment.MediaPath)?.ThumbnailPath ?? string.Empty;
-    }
-
-    private string ResolveTimelineWaveformPath()
-    {
-        if (TryBuildCurrentPreviewSegment(out var currentSegment))
-            return ResolveVideoMaterial(currentSegment.MediaPath)?.WaveformPath ?? string.Empty;
-
-        var audioPath = ResolveTimelineAudioPath();
-        if (string.IsNullOrWhiteSpace(audioPath))
-            return string.Empty;
-
-        return AudioMaterials
-            .FirstOrDefault(a => string.Equals(a.LocalPath, audioPath, StringComparison.OrdinalIgnoreCase))
-            ?.WaveformPath ?? string.Empty;
-    }
-
-    private string? ResolveTimelineAudioPath()
-    {
-        if (EnableBgmMix && !string.IsNullOrWhiteSpace(BgmAudioPath))
-            return BgmAudioPath;
-
-        var settings = GetTimelineSourceTask()?.AudioSettings;
-        if (settings?.Mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(settings.NewAudioPath))
-            return settings.NewAudioPath;
-
-        return null;
-    }
-
-    private bool TryBuildCurrentPreviewSegment(out ClipSegment segment)
-    {
-        segment = new ClipSegment();
-        if (!HasPreviewMedia || !ShowVideoSurface || string.IsNullOrWhiteSpace(_currentMediaPath) || !File.Exists(_currentMediaPath))
-            return false;
-
-        var media = ResolveVideoMaterial(_currentMediaPath);
-        var duration = media?.Duration > 0
-            ? media.Duration
-            : DurationSeconds > 0
-                ? DurationSeconds
-                : 0.001;
-        segment = new ClipSegment
-        {
-            MediaId = media?.Id ?? Path.GetFileNameWithoutExtension(_currentMediaPath),
-            MediaPath = _currentMediaPath,
-            SourceStartSeconds = 0,
-            SourceEndSeconds = duration,
-            Order = 0,
-            RenderSeed = HashCode.Combine(_currentMediaPath),
-            HasAudio = media?.HasAudio ?? true
-        };
-        return true;
-    }
-
     private MediaInfo? ResolveVideoMaterial(string path)
     {
         return VideoMaterials.FirstOrDefault(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase));
     }
 
-    private void AddTimelineWaveformBars(int segmentIndex, ClipSegment segment, double totalDuration)
+    private AudioAsset? ResolveAudioMaterial(string path)
     {
-        var count = Math.Clamp((int)Math.Round(segment.Duration / Math.Max(0.001, totalDuration) * 72), 3, 18);
-        var seed = segment.RenderSeed != 0 ? segment.RenderSeed : HashCode.Combine(segment.MediaPath, segmentIndex);
-        var rng = new Random(seed);
-        for (var i = 0; i < count; i++)
-        {
-            var wave = 0.35 + rng.NextDouble() * 0.65;
-            TimelineWaveformBars.Add(new TimelineWaveformBarItem
-            {
-                Height = 8 + wave * 24,
-                Width = Math.Max(3, segment.Duration / Math.Max(0.001, totalDuration) * 10),
-                FillHex = GetTimelineFillHex(segmentIndex),
-                Opacity = 0.55 + wave * 0.35
-            });
-        }
+        return AudioMaterials.FirstOrDefault(a => string.Equals(a.LocalPath, path, StringComparison.OrdinalIgnoreCase));
     }
 
-    private static string GetTimelineFillHex(int index) => (index % 6) switch
+    private string BuildTimelineEmptyHint()
     {
-        0 => "#3B82F6",
-        1 => "#14B8A6",
-        2 => "#F59E0B",
-        3 => "#8B5CF6",
-        4 => "#EF4444",
-        _ => "#22C55E"
-    };
+        if (!HasPreviewTrackMedia)
+            return "选择素材、音频或任务开始预览";
+
+        return ShowVideoSurface
+            ? "正在生成视频帧带…"
+            : "当前为音频预览，帧轨区域仅显示波形和进度。";
+    }
+
+    private void NotifyPreviewTrackChanged()
+    {
+        OnPropertyChanged(nameof(TaskTimelineHint));
+        OnPropertyChanged(nameof(TaskTimelineHeader));
+        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+        OnPropertyChanged(nameof(TaskTimelineWaveformPath));
+        OnPropertyChanged(nameof(HasTaskTimelineWaveform));
+        OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(HasTimelineWaveformBars));
+        OnPropertyChanged(nameof(TimelineEmptyHint));
+        OnPropertyChanged(nameof(PreviewTrackProgressRatio));
+        OnPropertyChanged(nameof(PreviewTrackProgressText));
+        NotifyTimelineTicksChanged();
+    }
+
+    private void EnsurePreviewTrackAssets()
+    {
+        if (!HasPreviewTrackMedia || string.IsNullOrWhiteSpace(_currentMediaPath))
+            return;
+
+        var duration = GetTimelineDisplayDuration();
+        var shouldGenerateFilmstrip = ShowVideoSurface && duration > 0.1;
+        var zoomFactor = shouldGenerateFilmstrip ? PreviewTrackZoomFactor : 1.0;
+        var contentWidth = shouldGenerateFilmstrip ? PreviewTrackContentWidth : 0;
+        var frameCount = PreviewTrackLayoutHelper.ComputeFilmstripFrameCount(duration, PreviewTrackFrameDensityFactor, zoomFactor, contentWidth);
+        var requestKey = PreviewTrackLayoutHelper.BuildPreviewTrackRequestKey(_currentMediaPath, ShowVideoSurface, duration, PreviewTrackFrameDensityFactor, zoomFactor, contentWidth);
+        if (string.Equals(_previewTrackAssetRequestKey, requestKey, StringComparison.Ordinal))
+            return;
+
+        _previewTrackAssetRequestKey = requestKey;
+        PreviewTrackFilmstripPath = string.Empty;
+        PreviewTrackWaveformPath = string.Empty;
+        NotifyPreviewTrackChanged();
+        var version = Interlocked.Increment(ref _previewTrackAssetVersion);
+        _ = LoadPreviewTrackAssetsAsync(_currentMediaPath, shouldGenerateFilmstrip, duration, frameCount, version);
+    }
+
+    private async Task LoadPreviewTrackAssetsAsync(string mediaPath, bool generateFilmstrip, double duration, int frameCount, int version)
+    {
+        var executor = new FfmpegExecutor(_ffEnv);
+        var filmstripPath = generateFilmstrip
+            ? await executor.GenerateFilmstripAsync(mediaPath, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "filmstrips"), duration, frameCount)
+            : null;
+        var waveformPath = await executor.GenerateWaveformAsync(mediaPath, Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "waveforms"));
+
+        PostToUi(() =>
+        {
+            if (_disposed ||
+                version != _previewTrackAssetVersion ||
+                !string.Equals(_currentMediaPath, mediaPath, StringComparison.OrdinalIgnoreCase))
+            {
+                return;
+            }
+
+            PreviewTrackFilmstripPath = filmstripPath ?? string.Empty;
+            PreviewTrackWaveformPath = waveformPath ?? string.Empty;
+            NotifyPreviewTrackChanged();
+        });
+    }
 
     /// <summary>
     /// VLC 事件线程不要同步阻塞 UI 线程，否则切换素材时 Stop/事件回调容易互相等待卡死。
@@ -921,6 +930,7 @@ public partial class MainViewModel
 
             try
             {
+                _licenseTraceService.LogSnapshot($"render-start:{task.TaskId}");
                 // 记录渲染参数用于排查
                 Log($"开始渲染 {Path.GetFileName(task.OutputPath)}: {plan.Segments.Count}个片段 总{plan.TotalDurationSeconds:F1}s");
                 for (int si = 0; si < plan.Segments.Count; si++)
@@ -930,6 +940,7 @@ public partial class MainViewModel
                 }
 
                 Directory.CreateDirectory(Path.GetDirectoryName(task.OutputPath)!);
+                await ApplyOcrSubtitleRegionDetectionAsync(plan.Segments, advancedOptions, ct);
                 await ApplyBeatSyncAsync(plan, advancedOptions, ct);
                 if (task.MixPlan != null && plan.RhythmPoints.Count > 0)
                 {
@@ -1124,7 +1135,12 @@ public partial class MainViewModel
 
         if (plan.RhythmPoints.Count == 0)
         {
-            var detection = await BeatDetector.DetectBeatsAsync(_ffEnv, advancedOptions.BgmAudioPath, ct);
+            var detection = await BeatDetector.DetectBeatsAsync(
+                _ffEnv,
+                advancedOptions.BgmAudioPath,
+                ct,
+                advancedOptions.BeatDetectionMode,
+                advancedOptions.BeatRmsSensitivityDb);
             plan.Bpm = detection.Bpm;
             plan.BeatQuality = detection.Quality;
             BeatQualityText = BuildBeatQualityText(detection.Beats.Count, detection.Bpm, detection.Quality);
@@ -1134,7 +1150,10 @@ public partial class MainViewModel
                 return;
             }
 
-            plan.RhythmPoints = new AudioBeatPlanner().BuildAlignedRhythmPoints(detection.Beats, plan.Segments);
+            plan.RhythmPoints = new AudioBeatPlanner().BuildAlignedRhythmPoints(
+                detection.Beats,
+                plan.Segments,
+                advancedOptions.BeatSyncMaxOffsetSeconds);
         }
 
         if (plan.RhythmPoints.Count == 0)
@@ -1143,6 +1162,120 @@ public partial class MainViewModel
         BeatQualityText = BuildBeatQualityText(plan.RhythmPoints.Count, plan.Bpm, plan.BeatQuality);
         plan.TotalDurationSeconds = EstimateBeatSyncedTotalDuration(plan.Segments, plan.RhythmPoints);
         Log($"BGM 卡点启用：生成 {plan.RhythmPoints.Count} 个节奏切点，预计时长 {plan.TotalDurationSeconds:F2}s。");
+    }
+
+    private void ScheduleBeatDetectionForCurrentBgm()
+    {
+        _beatDetectionCts?.Cancel();
+        _beatDetectionCts?.Dispose();
+        _beatDetectionCts = null;
+
+        if (!EnableBgmMix || string.IsNullOrWhiteSpace(BgmAudioPath))
+        {
+            BeatQualityText = "未检测";
+            return;
+        }
+
+        if (!File.Exists(BgmAudioPath))
+        {
+            BeatQualityText = "BGM 文件不存在";
+            Log($"BGM 卡点检测跳过：文件不存在 {BgmAudioPath}");
+            return;
+        }
+
+        if (!EnableBeatSync)
+        {
+            BeatQualityText = "已选择 BGM，未启用卡点";
+            return;
+        }
+
+        var path = BgmAudioPath;
+        var cts = new CancellationTokenSource();
+        _beatDetectionCts = cts;
+        BeatQualityText = "正在检测拍点...";
+
+        _ = DetectBeatQualityForCurrentBgmAsync(path, cts);
+    }
+
+    private async Task DetectBeatQualityForCurrentBgmAsync(string path, CancellationTokenSource cts)
+    {
+        try
+        {
+            var detection = await BeatDetector.DetectBeatsAsync(
+                _ffEnv,
+                path,
+                cts.Token,
+                BeatDetectionModeIndex,
+                BeatRmsSensitivityDb);
+            if (cts.IsCancellationRequested || !string.Equals(path, BgmAudioPath, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            PostToUi(() =>
+            {
+                BeatQualityText = BuildBeatQualityText(detection.Beats.Count, detection.Bpm, detection.Quality);
+                Log($"BGM 卡点预检测：{Path.GetFileName(path)} | beats={detection.Beats.Count} | bpm={detection.Bpm:F0} | quality={detection.Quality}");
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (cts.IsCancellationRequested)
+                return;
+
+            PostToUi(() =>
+            {
+                BeatQualityText = "拍点检测失败";
+                Log($"BGM 卡点预检测失败：{Path.GetFileName(path)} | {ex.GetType().Name}: {ex.Message}");
+            });
+        }
+    }
+
+    private async Task ApplyOcrSubtitleRegionDetectionAsync(
+        IReadOnlyList<VideoSegment> segments,
+        AdvancedRenderOptions advancedOptions,
+        CancellationToken ct)
+    {
+        if (!advancedOptions.EnableOcrSubtitleRegionDetection || segments.Count == 0)
+            return;
+
+        var sourcePath = segments
+            .Select(s => s.SourceFilePath)
+            .FirstOrDefault(p => !string.IsNullOrWhiteSpace(p) && File.Exists(p));
+        if (string.IsNullOrWhiteSpace(sourcePath))
+        {
+            Log("[OCR] 未找到可用于字幕区域检测的源视频，使用当前手动裁切比例。");
+            return;
+        }
+
+        try
+        {
+            var blocks = await WindowsOcrEngine.ExtractSubtitlesAsync(sourcePath, _ffEnv, ct);
+            var detection = new OcrSubtitleRegionDetector().Detect(new AiAnalysisResult
+            {
+                FilePath = sourcePath,
+                OcrBlocks = blocks
+            });
+
+            if (!detection.IsDetected)
+            {
+                Log($"[OCR] 未检测到字幕区域：{detection.Reason}，使用当前比例 {advancedOptions.DetectedSubtitleBottomAreaRatio:P0}。");
+                return;
+            }
+
+            var adjustedRatio = Math.Clamp(
+                detection.BottomAreaRatio + advancedOptions.OcrSubtitleRegionAdjustPercent / 100.0,
+                0.05,
+                0.35);
+            advancedOptions.DetectedSubtitleBottomAreaRatio = adjustedRatio;
+            DetectedSubtitleBottomAreaPercent = detection.BottomAreaRatio * 100.0;
+            Log($"[OCR] 检测到字幕裁切区：底部 {detection.BottomAreaRatio:P0}，文本块 {detection.MatchedBlockCount}，置信度 {detection.Confidence:P0}。");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log($"[OCR] 字幕区域检测失败：{ex.GetType().Name} - {ex.Message}，使用当前手动裁切比例。");
+        }
     }
 
     private static string BuildBeatQualityText(int beatCount, double bpm, BeatQuality quality)
@@ -1284,6 +1417,7 @@ public partial class MainViewModel
         var previewAdvancedOptions = BuildAdvancedRenderOptions();
         if (!await EnsureAdvancedRenderOptionsReadyAsync(plan.Segments, previewAdvancedOptions))
             return;
+        await ApplyOcrSubtitleRegionDetectionAsync(plan.Segments, previewAdvancedOptions, CancellationToken.None);
         await ApplyBeatSyncAsync(plan, previewAdvancedOptions, CancellationToken.None);
 
         // 低清预览压缩参数

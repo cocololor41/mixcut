@@ -1,6 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\License.Foundation\managed\License.Managed\License.Managed.csproj" />
     <ProjectReference Include="..\Mixcut.AI\Mixcut.AI.csproj" />
     <ProjectReference Include="..\Mixcut.Core\Mixcut.Core.csproj" />
     <ProjectReference Include="..\Mixcut.FFmpeg\Mixcut.FFmpeg.csproj" />
@@ -30,6 +31,15 @@
 
   <ItemGroup>
     <Resource Include="mixcut.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\tools\openssl\firedaemon-3.6.2\x64\bin\libcrypto-3-x64.dll"
+          Condition="Exists('..\..\tools\openssl\firedaemon-3.6.2\x64\bin\libcrypto-3-x64.dll')"
+          CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\tools\openssl\firedaemon-3.6.2\x64\bin\libssl-3-x64.dll"
+          Condition="Exists('..\..\tools\openssl\firedaemon-3.6.2\x64\bin\libssl-3-x64.dll')"
+          CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <PropertyGroup>

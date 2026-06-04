@@ -12,6 +12,7 @@ public class MixTask : INotifyPropertyChanged
     private double _progressPercent;
     private double _dedupScore;
     private DedupRiskLevel _dedupRiskLevel = DedupRiskLevel.Low;
+    private bool _hasDedupScore;
     private string? _errorMessage;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -87,9 +88,27 @@ public class MixTask : INotifyPropertyChanged
         {
             if (Math.Abs(_dedupScore - value) <= 0.0001) return;
             _dedupScore = Math.Clamp(value, 0, 1);
+            HasDedupScore = true;
             OnPropertyChanged();
             OnPropertyChanged(nameof(DedupRiskText));
             OnPropertyChanged(nameof(DedupScoreText));
+            OnPropertyChanged(nameof(DedupRiskTooltip));
+        }
+    }
+
+    [JsonPropertyName("has_dedup_score")]
+    public bool HasDedupScore
+    {
+        get => _hasDedupScore;
+        set
+        {
+            if (_hasDedupScore == value) return;
+            _hasDedupScore = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(DedupRiskText));
+            OnPropertyChanged(nameof(DedupRiskLabel));
+            OnPropertyChanged(nameof(DedupScoreText));
+            OnPropertyChanged(nameof(DedupRiskBrushHex));
             OnPropertyChanged(nameof(DedupRiskTooltip));
         }
     }
@@ -145,7 +164,7 @@ public class MixTask : INotifyPropertyChanged
     public string ProgressText => $"{ProgressPercent:F0}%";
 
     [JsonIgnore]
-    public string DedupRiskLabel => DedupRiskLevel switch
+    public string DedupRiskLabel => !HasDedupScore ? "未评分" : DedupRiskLevel switch
     {
         DedupRiskLevel.High => "高风险",
         DedupRiskLevel.Medium => "中风险",
@@ -153,10 +172,10 @@ public class MixTask : INotifyPropertyChanged
     };
 
     [JsonIgnore]
-    public string DedupScoreText => $"{DedupScore:P0}";
+    public string DedupScoreText => HasDedupScore ? $"{DedupScore:P0}" : "--";
 
     [JsonIgnore]
-    public string DedupRiskBrushHex => DedupRiskLevel switch
+    public string DedupRiskBrushHex => !HasDedupScore ? "#64748B" : DedupRiskLevel switch
     {
         DedupRiskLevel.High => "#EF4444",
         DedupRiskLevel.Medium => "#F59E0B",
@@ -167,7 +186,9 @@ public class MixTask : INotifyPropertyChanged
     public string DedupRiskText => $"{DedupRiskLabel} {DedupScoreText}";
 
     [JsonIgnore]
-    public string DedupRiskTooltip => $"成片去重评分 {DedupScoreText}；评分越高，说明当前输出与历史输出越相似。";
+    public string DedupRiskTooltip => HasDedupScore
+        ? $"成片去重评分 {DedupScoreText}；评分越高，说明当前输出与历史输出越相似。"
+        : "任务完成后才会计算成片去重评分。";
 
     [JsonPropertyName("retry_count")]
     public int RetryCount { get; set; }

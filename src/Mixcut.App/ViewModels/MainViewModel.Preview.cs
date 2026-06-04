@@ -30,6 +30,28 @@ public partial class MainViewModel
         PreviewTitle = $"音频试听 — {audio.Title}";
     }
 
+    /// <summary>双击任务队列中的已完成任务时，将成片加载到右侧预览区。</summary>
+    public void PlayCompletedTaskOutput(MixTask? task)
+    {
+        if (VideoView == null || task == null)
+            return;
+
+        if (task.Status != Core.Enums.TaskStatus.Succeeded)
+            return;
+
+        var outputPath = ResolvePlayableTaskOutputPath(task);
+        if (string.IsNullOrWhiteSpace(outputPath))
+        {
+            Log($"任务输出文件不存在，无法预览: {task.OutputPath}");
+            return;
+        }
+
+        ShowVideoSurface = true;
+        SelectedTask = task;
+        PlayMedia(outputPath);
+        PreviewTitle = $"成片预览 - {Path.GetFileName(outputPath)}";
+    }
+
     /// <summary>播放/暂停切换。播放完毕后再按从头重播。</summary>
     [RelayCommand]
     private void PlayPause()
@@ -78,6 +100,9 @@ public partial class MainViewModel
     partial void OnPositionSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(PositionDisplay));
+        OnPropertyChanged(nameof(PreviewTrackProgressRatio));
+        OnPropertyChanged(nameof(PreviewTrackProgressText));
+        OnPropertyChanged(nameof(TaskTimelineHint));
         if (_syncingPositionFromPlayer)
             return;
         // VLC 播放过程中自行更新进度条，拖拽时 _isUserSeeking 阻止 TimeChanged 回写。
@@ -87,6 +112,7 @@ public partial class MainViewModel
     partial void OnDurationSecondsChanged(double value)
     {
         OnPropertyChanged(nameof(DurationDisplay));
+        OnPropertyChanged(nameof(PreviewTrackProgressRatio));
         RefreshTimelinePresentation();
     }
 
@@ -105,6 +131,69 @@ public partial class MainViewModel
     partial void OnShowVideoSurfaceChanged(bool value)
     {
         OnPropertyChanged(nameof(PreviewHintText));
+        OnPropertyChanged(nameof(PreviewTrackModeDetail));
+        OnPropertyChanged(nameof(CanAdjustPreviewTrackDensity));
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnPreviewTrackFilmstripPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasPreviewTrackFilmstrip));
+        OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(TimelineEmptyHint));
+    }
+
+    partial void OnPreviewTrackWaveformPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasPreviewTrackWaveform));
+        OnPropertyChanged(nameof(HasTaskTimelineWaveform));
+        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+    }
+
+    partial void OnHasPreviewTrackMediaChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TimelineEmptyHint));
+        OnPropertyChanged(nameof(TaskTimelineHint));
+        OnPropertyChanged(nameof(TaskTimelineHeader));
+        OnPropertyChanged(nameof(TaskTimelineAudioSummary));
+        OnPropertyChanged(nameof(CanAdjustPreviewTrackDensity));
+        OnPropertyChanged(nameof(PreviewTrackZoomText));
+    }
+
+    partial void OnPreviewTrackFrameDensityFactorChanged(double value)
+    {
+        var normalized = PreviewTrackLayoutHelper.NormalizeFrameDensityFactor(value);
+        if (Math.Abs(normalized - value) > 0.0001)
+        {
+            PreviewTrackFrameDensityFactor = normalized;
+            return;
+        }
+
+        OnPropertyChanged(nameof(PreviewTrackFrameDensityText));
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnPreviewTrackZoomFactorChanged(double value)
+    {
+        var normalized = PreviewTrackLayoutHelper.NormalizeTimelineZoomFactor(value);
+        if (Math.Abs(normalized - value) > 0.0001)
+        {
+            PreviewTrackZoomFactor = normalized;
+            return;
+        }
+
+        OnPropertyChanged(nameof(PreviewTrackZoomText));
+        RefreshTimelinePresentation();
+    }
+
+    partial void OnPreviewTrackContentWidthChanged(double value)
+    {
+        if (value < 0)
+        {
+            PreviewTrackContentWidth = 0;
+            return;
+        }
+
         RefreshTimelinePresentation();
     }
 
@@ -290,6 +379,22 @@ public partial class MainViewModel
         {
             _syncingPositionFromPlayer = false;
         }
+    }
+
+    private static string? ResolvePlayableTaskOutputPath(MixTask task)
+    {
+        if (!string.IsNullOrWhiteSpace(task.OutputPath) && File.Exists(task.OutputPath))
+            return task.OutputPath;
+
+        var appendProfileSuffix = task.ExportProfiles.Count > 1;
+        foreach (var profile in task.ExportProfiles.Where(p => p.Enabled))
+        {
+            var candidate = ExportProfile.BuildOutputPath(task.OutputPath, profile, appendProfileSuffix);
+            if (File.Exists(candidate))
+                return candidate;
+        }
+
+        return null;
     }
 
     private static string FormatPlaybackTime(double seconds)

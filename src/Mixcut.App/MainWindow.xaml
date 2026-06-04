@@ -70,7 +70,7 @@
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Border Background="{StaticResource BgCard}" CornerRadius="10"
                             Padding="10,4" Margin="0,0,12,0">
-                        <TextBlock Text="体验版" Foreground="{StaticResource TextSecondary}" FontSize="12" />
+                        <TextBlock Text="{Binding LicenseBadgeText}" Foreground="{StaticResource TextSecondary}" FontSize="12" />
                     </Border>
                     <Button Content="设置" Style="{StaticResource ButtonGhost}" Margin="0,0,4,0"
                             Command="{Binding OpenSettingsCommand}" />

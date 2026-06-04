@@ -141,7 +141,7 @@
                                 Command="{Binding AddAudioFolderCommand}" />
                         <Button Content="清空无效" Style="{StaticResource ButtonSecondary}"
                                 Foreground="{StaticResource ErrorBrush}" Padding="10,5"
-                                Command="{Binding ClearAudioCommand}" />
+                                Command="{Binding ClearInvalidAudioCommand}" />
                     </WrapPanel>
 
                     <StackPanel Grid.Row="2" VerticalAlignment="Center" x:Name="AudioEmptyGuide">

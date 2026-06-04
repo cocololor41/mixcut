@@ -78,7 +78,7 @@
                     <Button Content="开始生成" Style="{StaticResource SuccessButton}"
                             Margin="4,4,0,4" Padding="8,5" FontSize="11"
                             Command="{Binding StartBatchRenderCommand}" />
-                    <Button Content="暂停" Style="{StaticResource WarningButton}"
+                    <Button Content="停止当前" Style="{StaticResource WarningButton}"
                             Margin="0,4,4,0" Padding="8,5" FontSize="11"
                             Command="{Binding PauseQueueCommand}" />
                     <Button Content="取消全部" Style="{StaticResource DangerButton}"
@@ -199,6 +199,7 @@
                                       SelectionMode="Single" GridLinesVisibility="None"
                                       BorderThickness="0" Background="Transparent"
                                       RowBackground="Transparent" AlternatingRowBackground="#0F172A"
+                                      MouseDoubleClick="QueueGrid_MouseDoubleClick"
                                       Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}}">
                                 <DataGrid.Columns>
                                     <DataGridTemplateColumn Header="文件" Width="*">

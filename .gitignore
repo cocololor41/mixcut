@@ -21,6 +21,9 @@ Thumbs.db
 ## Build
 TestResults/
 *.log
+temp_build/
+test-assets/
+test-output/
 
 ## Mixcut
 output/
@@ -36,11 +39,14 @@ deploy/
 tools/ffmpeg/
 tools/whisper/
 tools/yolo/
+tools/downloads/
+tools/openssl/
 
 ## 本地测试项目（不入仓库）
 test-pipeline/
 subtitle-test/
 _verify/
+temp-license-*/
 HANDOFF.md
 
 ## Claude Code 工作目录

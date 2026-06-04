@@ -12,11 +12,13 @@ using Mixcut.Core.Services;
 using Mixcut.AI;
 using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
+using Mixcut.App.Services;
 using Mixcut.App.ViewModels;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 using Mixcut.Infrastructure.Logging;
 using Mixcut.Infrastructure.Persistence;
+using License.Managed;
 using System.Reflection;
 
 namespace Mixcut.Tests;
@@ -578,6 +580,21 @@ public class MixTaskTests
         Assert.Contains("低风险", text);
         Assert.Contains("10%", text);
         Assert.Equal("#22C55E", task.DedupRiskBrushHex);
+    }
+
+    [Fact]
+    public void MixTask_DedupRiskText_DefaultShowsUnscored()
+    {
+        // Arrange
+        var task = new MixTask();
+
+        // Act
+        var text = task.DedupRiskText;
+
+        // Assert
+        Assert.Contains("未评分", text);
+        Assert.Contains("--", text);
+        Assert.Equal("#64748B", task.DedupRiskBrushHex);
     }
 }
 
@@ -2054,6 +2071,40 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void UseAudioAsReplacement_WhenBeatSyncOff_ShowsExplicitBeatStatus()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+        var audio = new AudioAsset { Title = "beat", LocalPath = Assembly.GetExecutingAssembly().Location };
+        vm.EnableBeatSync = false;
+
+        // Act
+        vm.UseAudioAsReplacementCommand.Execute(audio);
+
+        // Assert
+        Assert.Equal("已选择 BGM，未启用卡点", vm.BeatQualityText);
+    }
+
+    [Fact]
+    public void ClearInvalidAudio_RemovesOnlyMissingFiles()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+        var existingPath = Assembly.GetExecutingAssembly().Location;
+        vm.AudioMaterials.Add(new AudioAsset { Title = "valid", LocalPath = existingPath });
+        vm.AudioMaterials.Add(new AudioAsset { Title = "missing", LocalPath = @"C:\__mixcut_missing_audio__.mp3" });
+        vm.HasAudioMaterials = true;
+
+        // Act
+        vm.ClearInvalidAudioCommand.Execute(null);
+
+        // Assert
+        Assert.Single(vm.AudioMaterials);
+        Assert.Equal(existingPath, vm.AudioMaterials[0].LocalPath);
+        Assert.True(vm.HasAudioMaterials);
+    }
+
+    [Fact]
     public void OpenAbout_ContainsVersionInfo()
     {
         // Arrange
@@ -2079,6 +2130,97 @@ public class P0P1CleanupTests
 
         // Assert
         Assert.Equal("[YOLO] ok", captured);
+    }
+
+    [Fact]
+    public void LicenseTraceService_FormatTraceLine_IncludesTraceFields()
+    {
+        // Arrange
+        var snapshot = LicenseTraceSnapshot.Unavailable(@"C:\app\License.Native.dll", "Native DLL missing", "DllNotFoundException");
+
+        // Act
+        var line = LicenseTraceService.FormatTraceLine("trace001", "license.check", "startup", snapshot);
+
+        // Assert
+        Assert.Contains("[License]", line);
+        Assert.Contains("traceId=trace001", line);
+        Assert.Contains("event=license.check", line);
+        Assert.Contains("stage=startup", line);
+        Assert.Contains("success=False", line);
+        Assert.Contains("featureMask=0x1", line);
+        Assert.Contains("nativeDllPath=", line);
+        Assert.Contains("exceptionType=\"DllNotFoundException\"", line);
+    }
+
+    [Fact]
+    public void LicenseTraceService_InitializeAndCheck_WhenRuntimeThrows_LogsAndDowngrades()
+    {
+        // Arrange
+        var logs = new List<string>();
+        var service = new LicenseTraceService(logs.Add, new ThrowingLicenseRuntime(), () => "trace002");
+
+        // Act
+        var snapshot = service.InitializeAndCheck("1.0.0");
+
+        // Assert
+        Assert.False(snapshot.Success);
+        Assert.Equal("Free", snapshot.EditionName);
+        Assert.Equal("DllNotFoundException", snapshot.ExceptionType);
+        Assert.Contains(logs, line => line.Contains("traceId=trace002") && line.Contains("exceptionType=\"DllNotFoundException\""));
+    }
+
+    [Fact]
+    public void LicenseTraceService_BuildStatusText_IncludesLicenseSummary()
+    {
+        // Arrange
+        var service = new LicenseTraceService(_ => { }, new SuccessfulLicenseRuntime(), () => "trace003");
+        service.InitializeAndCheck("1.0.0");
+
+        // Act
+        var text = service.BuildStatusText();
+
+        // Assert
+        Assert.Contains("授权:", text);
+        Assert.Contains("Pro", text);
+        Assert.Contains("featureMask=0x3F", text);
+    }
+
+    [Fact]
+    public void LicenseTraceService_RealRuntime_LogsTraceableState()
+    {
+        // Arrange
+        var logs = new List<string>();
+        var service = new LicenseTraceService(logs.Add, traceIdFactory: () => "real001");
+
+        // Act
+        var snapshot = service.InitializeAndCheck("1.0.0");
+        var activationPath = Path.Combine(Path.GetTempPath(), $"mixcut_activation_{Guid.NewGuid():N}.bin");
+        var activationResult = service.CreateActivationRequest(activationPath);
+        var importSnapshot = service.ImportLicense(Path.Combine(Path.GetTempPath(), "missing-license.bin"));
+
+        // Assert
+        Assert.Contains(logs, line => line.Contains("event=license.check") && line.Contains("stage=startup"));
+        Assert.Contains(logs, line => line.Contains("event=license.activation-request") && line.Contains("stage=create"));
+        Assert.Contains(logs, line => line.Contains("event=license.import") && line.Contains("stage=import-file"));
+        Assert.Contains(logs, line => line.Contains("nativeDllPath="));
+        Assert.False(snapshot.Success);
+        Assert.Equal("Free", snapshot.EditionName);
+        Assert.False(importSnapshot.Success);
+
+        if (!File.Exists(service.NativeDllPath))
+        {
+            Assert.Contains("License.Native", snapshot.Reason);
+            Assert.Equal("Not initialized", activationResult);
+            Assert.Contains(logs, line =>
+                line.Contains("Native DLL missing", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("DllNotFoundException", StringComparison.OrdinalIgnoreCase) ||
+                line.Contains("Unable to load DLL", StringComparison.OrdinalIgnoreCase));
+        }
+        else
+        {
+            Assert.Contains(logs, line => line.Contains("traceId=real001") && line.Contains("event=license.init"));
+            Assert.NotEmpty(activationResult);
+        }
     }
 
     [Fact]
@@ -2494,3 +2636,58 @@ public class DatabaseContextTests
         return Convert.ToInt32(cmd.ExecuteScalar()) == 1;
     }
 }
+
+internal sealed class ThrowingLicenseRuntime : ILicenseRuntime
+{
+    public void Initialize(string? appVersion)
+    {
+        throw new DllNotFoundException("License.Native missing");
+    }
+
+    public LicenseCheckResult Check()
+    {
+        return LicenseCheckResult.Free("not reached");
+    }
+
+    public LicenseCheckResult ImportLicense(string filePath)
+    {
+        return LicenseCheckResult.Free("not reached");
+    }
+
+    public string CreateActivationRequest(string outputPath)
+    {
+        return "not reached";
+    }
+}
+
+internal sealed class SuccessfulLicenseRuntime : ILicenseRuntime
+{
+    public void Initialize(string? appVersion)
+    {
+    }
+
+    public LicenseCheckResult Check()
+    {
+        return new LicenseCheckResult
+        {
+            Success = true,
+            Edition = LicenseEdition.Pro,
+            EditionName = "Pro",
+            DurationType = LicenseDurationType.Perpetual,
+            ExpireAt = 0,
+            FeatureMask = 0x3F,
+            Reason = "OK"
+        };
+    }
+
+    public LicenseCheckResult ImportLicense(string filePath)
+    {
+        return Check();
+    }
+
+    public string CreateActivationRequest(string outputPath)
+    {
+        return outputPath;
+    }
+}
+

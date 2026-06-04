@@ -16,19 +16,24 @@ public static class BeatDetector
     public static async Task<BeatDetectionResult> DetectBeatsAsync(
         FfmpegEnvironment env,
         string audioPath,
-        CancellationToken ct)
+        CancellationToken ct,
+        int detectionMode = 0,
+        double rmsSensitivityDb = 3)
     {
         if (env.FfmpegPath == null || string.IsNullOrWhiteSpace(audioPath) || !File.Exists(audioPath))
             return BeatDetectionResult.Empty;
 
-        var aubioBeats = await DetectAubioOnsetsAsync(env, audioPath, ct);
-        if (aubioBeats.Count > 0)
+        if (detectionMode != 2)
         {
-            var quality = AudioBeatPlanner.ClassifyBeatQuality(aubioBeats, highPrecisionDetector: true);
-            return new BeatDetectionResult(aubioBeats, AudioBeatPlanner.EstimateBpm(aubioBeats), quality);
+            var aubioBeats = await DetectAubioOnsetsAsync(env, audioPath, ct);
+            if (aubioBeats.Count > 0 || detectionMode == 1)
+            {
+                var quality = AudioBeatPlanner.ClassifyBeatQuality(aubioBeats, highPrecisionDetector: true);
+                return new BeatDetectionResult(aubioBeats, AudioBeatPlanner.EstimateBpm(aubioBeats), quality);
+            }
         }
 
-        var rmsBeats = await DetectRmsPeaksAsync(env, audioPath, ct);
+        var rmsBeats = await DetectRmsPeaksAsync(env, audioPath, ct, rmsSensitivityDb);
         if (rmsBeats.Count == 0)
             return BeatDetectionResult.Empty;
 
@@ -47,7 +52,11 @@ public static class BeatDetector
         return string.IsNullOrWhiteSpace(output) ? new List<double>() : ExtractOnsetTimes(output);
     }
 
-    private static async Task<List<double>> DetectRmsPeaksAsync(FfmpegEnvironment env, string audioPath, CancellationToken ct)
+    private static async Task<List<double>> DetectRmsPeaksAsync(
+        FfmpegEnvironment env,
+        string audioPath,
+        CancellationToken ct,
+        double sensitivityDb)
     {
         var output = await RunFfmpegAsync(env, new[]
         {
@@ -55,7 +64,7 @@ public static class BeatDetector
             "-filter_complex", "aformat=sample_rates=44100,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level",
             "-f", "null", "-"
         }, ct);
-        return string.IsNullOrWhiteSpace(output) ? new List<double>() : ExtractPeakTimes(output);
+        return string.IsNullOrWhiteSpace(output) ? new List<double>() : ExtractPeakTimes(output, sensitivityDb);
     }
 
     private static async Task<string> RunFfmpegAsync(FfmpegEnvironment env, IEnumerable<string> args, CancellationToken ct)
@@ -114,7 +123,7 @@ public static class BeatDetector
     }
 
     /// <summary>从 FFmpeg 元数据输出中提取 RMS 局部峰值对应的时间戳。</summary>
-    private static List<double> ExtractPeakTimes(string output)
+    private static List<double> ExtractPeakTimes(string output, double sensitivityDb)
     {
         var frames = new List<(double time, double rms)>();
         double? currentTime = null;
@@ -136,7 +145,7 @@ public static class BeatDetector
             return new List<double>();
 
         // RMS_level 是负 dB 值，阈值取平均值上浮 3dB，并用 -35dB 兜底过滤弱信号。
-        var threshold = Math.Max(-35, frames.Average(f => f.rms) + 3);
+        var threshold = Math.Max(-35, frames.Average(f => f.rms) + Math.Clamp(sensitivityDb, 0, 12));
         var peaks = new List<double>();
         for (var i = 1; i < frames.Count - 1; i++)
         {

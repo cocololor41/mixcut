@@ -204,11 +204,18 @@ public class OutputPlanner
             plan.Transitions.Add(new TransitionHint
             {
                 SegmentIndex = i,
-                TransitionType = _rng.Next(2) == 0 ? "fade" : "dissolve",
+                TransitionType = ResolveTransitionType(options?.TransitionType ?? 0),
                 DurationSeconds = minDuration + _rng.NextDouble() * (maxDuration - minDuration)
             });
         }
     }
+
+    private string ResolveTransitionType(int transitionType) => transitionType switch
+    {
+        1 => "fade",
+        2 => "dissolve",
+        _ => _rng.Next(2) == 0 ? "fade" : "dissolve"
+    };
 
     /// <summary>结合基础评分、新鲜度和多样性奖励计算当前选择轮次的动态分数。</summary>
     private double ComputeDynamicScore(

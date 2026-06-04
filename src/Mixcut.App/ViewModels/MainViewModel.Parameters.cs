@@ -107,11 +107,13 @@ public partial class MainViewModel
     partial void OnEnableBgmMixChanged(bool value)
     {
         RefreshTimelinePresentation();
+        ScheduleBeatDetectionForCurrentBgm();
     }
 
     partial void OnBgmAudioPathChanged(string value)
     {
         RefreshTimelinePresentation();
+        ScheduleBeatDetectionForCurrentBgm();
     }
 
     partial void OnAudioModeIndexChanged(int value)
@@ -254,7 +256,12 @@ public partial class MainViewModel
             BgmAudioPath = string.IsNullOrWhiteSpace(BgmAudioPath) ? null : BgmAudioPath,
             BgmVolumePercent = Math.Clamp(BgmVolume, 0, 200),
             EnableBeatSync = EnableBeatSync,
+            BeatDetectionMode = BeatDetectionModeIndex,
+            BeatSyncMaxOffsetSeconds = Math.Clamp(BeatSyncMaxOffsetSeconds, 0.05, 1.5),
+            BeatRmsSensitivityDb = Math.Clamp(BeatRmsSensitivityDb, 0, 12),
             TransitionProbability = Math.Clamp(TransitionProbability, 0, 1),
+            TransitionType = TransitionTypeIndex,
+            TransitionDurationMin = Math.Clamp(TransitionDurationMin, 0.05, Math.Max(0.05, TransitionDurationMax)),
             TransitionDurationMax = Math.Clamp(TransitionDurationMax, 0.2, 1.5),
             EnableAutoSubtitles = EnableAutoSubtitles,
             EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
@@ -264,6 +271,7 @@ public partial class MainViewModel
             DetectedSubtitleBottomAreaRatio = EnableOcrSubtitleRegionDetection
                 ? Math.Clamp(DetectedSubtitleBottomAreaPercent / 100.0, 0.05, 0.35)
                 : null,
+            OcrSubtitleRegionAdjustPercent = Math.Clamp(OcrSubtitleRegionAdjustPercent, -10, 10),
             RemoveOriginalSubtitles = RemoveOriginalSubtitles,
             SubtitleCropPercent = Math.Clamp(SubtitleCropPercent, 0, 30),
             SubtitleProcess = mode != SubtitleProcessMode.None
@@ -311,7 +319,7 @@ public partial class MainViewModel
 
         BgmAudioPath = dlg.FileName;
         EnableBgmMix = true;
-        BeatQualityText = "等待检测";
+        ScheduleBeatDetectionForCurrentBgm();
     }
 
     [RelayCommand]
@@ -496,12 +504,18 @@ public partial class MainViewModel
             EnableBgmMix = EnableBgmMix,
             BgmAudioPath = BgmAudioPath,
             BgmVolume = BgmVolume,
+            BeatDetectionModeIndex = BeatDetectionModeIndex,
+            BeatSyncMaxOffsetSeconds = BeatSyncMaxOffsetSeconds,
+            BeatRmsSensitivityDb = BeatRmsSensitivityDb,
+            TransitionTypeIndex = TransitionTypeIndex,
+            TransitionDurationMin = TransitionDurationMin,
             EnableAutoSubtitles = EnableAutoSubtitles,
             EnableAiGeneratedSubtitles = EnableAiGeneratedSubtitles,
             SubtitleFilePath = SubtitleFilePath,
             GeneratedSubtitleFilePath = GeneratedSubtitleFilePath,
             EnableOcrSubtitleRegionDetection = EnableOcrSubtitleRegionDetection,
             DetectedSubtitleBottomAreaPercent = DetectedSubtitleBottomAreaPercent,
+            OcrSubtitleRegionAdjustPercent = OcrSubtitleRegionAdjustPercent,
             RemoveOriginalSubtitles = RemoveOriginalSubtitles,
             SubtitleCropPercent = SubtitleCropPercent
         };
@@ -517,12 +531,18 @@ public partial class MainViewModel
         EnableBgmMix = snapshot.EnableBgmMix;
         BgmAudioPath = snapshot.BgmAudioPath;
         BgmVolume = snapshot.BgmVolume;
+        BeatDetectionModeIndex = snapshot.BeatDetectionModeIndex;
+        BeatSyncMaxOffsetSeconds = snapshot.BeatSyncMaxOffsetSeconds;
+        BeatRmsSensitivityDb = snapshot.BeatRmsSensitivityDb;
+        TransitionTypeIndex = snapshot.TransitionTypeIndex;
+        TransitionDurationMin = snapshot.TransitionDurationMin;
         EnableAutoSubtitles = snapshot.EnableAutoSubtitles;
         EnableAiGeneratedSubtitles = snapshot.EnableAiGeneratedSubtitles;
         SubtitleFilePath = snapshot.SubtitleFilePath;
         GeneratedSubtitleFilePath = snapshot.GeneratedSubtitleFilePath;
         EnableOcrSubtitleRegionDetection = snapshot.EnableOcrSubtitleRegionDetection;
         DetectedSubtitleBottomAreaPercent = snapshot.DetectedSubtitleBottomAreaPercent;
+        OcrSubtitleRegionAdjustPercent = snapshot.OcrSubtitleRegionAdjustPercent;
         RemoveOriginalSubtitles = snapshot.RemoveOriginalSubtitles;
         SubtitleCropPercent = snapshot.SubtitleCropPercent;
     }
@@ -682,12 +702,18 @@ internal sealed class StrategyPresetSnapshot
     public bool EnableBgmMix { get; set; }
     public string BgmAudioPath { get; set; } = string.Empty;
     public double BgmVolume { get; set; } = 35;
+    public int BeatDetectionModeIndex { get; set; }
+    public double BeatSyncMaxOffsetSeconds { get; set; } = 0.35;
+    public double BeatRmsSensitivityDb { get; set; } = 3;
+    public int TransitionTypeIndex { get; set; }
+    public double TransitionDurationMin { get; set; } = 0.25;
     public bool EnableAutoSubtitles { get; set; }
     public bool EnableAiGeneratedSubtitles { get; set; }
     public string SubtitleFilePath { get; set; } = string.Empty;
     public string GeneratedSubtitleFilePath { get; set; } = string.Empty;
     public bool EnableOcrSubtitleRegionDetection { get; set; }
     public double DetectedSubtitleBottomAreaPercent { get; set; } = 18;
+    public double OcrSubtitleRegionAdjustPercent { get; set; }
     public bool RemoveOriginalSubtitles { get; set; }
     public double SubtitleCropPercent { get; set; } = 12;
 }

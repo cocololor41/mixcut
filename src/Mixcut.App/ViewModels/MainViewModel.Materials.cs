@@ -122,6 +122,20 @@ public partial class MainViewModel
         HasAudioMaterials = false;
     }
 
+    [RelayCommand]
+    private void ClearInvalidAudio()
+    {
+        var invalidItems = AudioMaterials
+            .Where(a => string.IsNullOrWhiteSpace(a.LocalPath) || !File.Exists(a.LocalPath))
+            .ToList();
+
+        foreach (var item in invalidItems)
+            AudioMaterials.Remove(item);
+
+        HasAudioMaterials = AudioMaterials.Count > 0;
+        Log($"已清理无效音频 {invalidItems.Count} 首，剩余 {AudioMaterials.Count} 首");
+    }
+
     /// <summary>统一音频导入 + ffprobe 解析</summary>
     private async void ImportAudioFiles(IEnumerable<string> paths)
     {

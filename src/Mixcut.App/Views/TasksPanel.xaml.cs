@@ -1,6 +1,8 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using Mixcut.App.ViewModels;
+using Mixcut.Core.Models;
 
 namespace Mixcut.App.Views;
 
@@ -24,5 +26,10 @@ public partial class TasksPanel : UserControl
                 }
             };
         }
+    }
+    private void QueueGrid_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGrid { SelectedItem: MixTask task } && DataContext is MainViewModel vm)
+            vm.PlayCompletedTaskOutput(task);
     }
 }

@@ -11,6 +11,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using LibVLCSharp.Shared;
 using Microsoft.Win32;
+using Mixcut.App.Services;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
@@ -42,6 +43,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly SegmentScorer _scorer;
     private readonly SegmentDeduplicator _deduplicator;
     private readonly OutputPlanner _outputPlanner;
+    private readonly LicenseTraceService _licenseTraceService;
     private readonly DatabaseContext _presetDb;
     private readonly StrategyPresetRepository _strategyPresetRepository;
     private readonly UserSettingsRepository _userSettings;
@@ -50,6 +52,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private static TaskLogRepository? s_taskLogRepository;
 #pragma warning restore CS0618
     private CancellationTokenSource? _renderCts;
+    private CancellationTokenSource? _beatDetectionCts;
 
     // 持久化：记住用户上一次选择的目录
     private string _lastVideoDir = string.Empty;
@@ -68,6 +71,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private long _latestPlayerTimeMs;
     private long _latestPlayerLengthMs;
     private long _lastPlayPauseCommandAtMs = -PlayPauseDebounceMilliseconds;
+    private int _previewTrackAssetVersion;
+    private string _previewTrackAssetRequestKey = string.Empty;
     /// <summary>用户正在拖拽进度条，此时禁止 VLC TimeChanged 回写 PositionSeconds</summary>
     private bool _isUserSeeking;
     /// <summary>当前正在播放的文件路径（EndReached 后仍在，用于重新播放）</summary>
@@ -122,6 +127,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _renderCts?.Cancel();
         try { _renderCts?.Dispose(); } catch { }
         _renderCts = null;
+        _beatDetectionCts?.Cancel();
+        try { _beatDetectionCts?.Dispose(); } catch { }
+        _beatDetectionCts = null;
 
         // 1) 断开 VideoView ↔ MediaPlayer，停止 WPF 渲染线程访问
         try
@@ -172,9 +180,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string TaskTimelineAudioSummary => BuildTaskTimelineAudioSummary();
 
-    public string TaskTimelineWaveformPath => ResolveTimelineWaveformPath();
+    public string TaskTimelineWaveformPath => PreviewTrackWaveformPath;
 
-    public bool HasTaskTimelineWaveform => !string.IsNullOrWhiteSpace(TaskTimelineWaveformPath);
+    public bool HasTaskTimelineWaveform => HasPreviewTrackWaveform;
 
     public bool HasTimelineSegments => TimelineSegments.Count > 0;
 
@@ -187,9 +195,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public string TimelineTick4 => BuildTimelineTickText(4);
     public string TimelineTick5 => BuildTimelineTickText(5);
 
-    public string TimelineEmptyHint => HasTimelineSegments
-        ? string.Empty
-        : "暂无片段 — 生成任务后此处将显示视频/音频片段轨道";
+    public string TimelineEmptyHint => BuildTimelineEmptyHint();
+
+    public bool HasPreviewTrackFilmstrip => !string.IsNullOrWhiteSpace(PreviewTrackFilmstripPath);
+
+    public bool HasPreviewTrackWaveform => !string.IsNullOrWhiteSpace(PreviewTrackWaveformPath);
+
+    public double PreviewTrackProgressRatio => PreviewTrackLayoutHelper.ComputeProgressRatio(PositionSeconds, GetTimelineDisplayDuration());
+
+    public string PreviewTrackProgressText => PositionDisplay;
+
+    public string PreviewTrackModeDetail => ShowVideoSurface ? "帧轨" : "波形";
+
+    public bool CanAdjustPreviewTrackDensity => HasPreviewTrackMedia && ShowVideoSurface;
+
+    public string PreviewTrackFrameDensityText => $"{PreviewTrackFrameDensityFactor:F1}x";
+
+    public string PreviewTrackZoomText => $"Zoom {PreviewTrackZoomFactor:F1}x";
 
     /// <summary>FFprobe 是否可用</summary>
     [ObservableProperty]
@@ -270,7 +292,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void OpenSettings() =>
-        MessageBox.Show("设置功能将在后续版本中开放。", "设置");
+        MessageBox.Show(
+            $"{_licenseTraceService.BuildStatusText()}\n日志目录: {Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs")}",
+            "设置");
 
     [RelayCommand]
     private void OpenHelp()
@@ -286,7 +310,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         MessageBox.Show(BuildAboutText(), "关于");
 
     public string BuildAboutText() =>
-        $"Mixcut Market Edition 1.0\n.NET {Environment.Version}\nFFmpeg: {_ffEnv.FfmpegPath ?? "未检测到"}";
+        $"Mixcut Market Edition 1.0\n.NET {Environment.Version}\nFFmpeg: {_ffEnv.FfmpegPath ?? "未检测到"}\n{_licenseTraceService.BuildStatusText()}";
+
+    public string LicenseStatusText => _licenseTraceService.BuildStatusText();
+
+    public string LicenseBadgeText => _licenseTraceService.Current.Success
+        ? _licenseTraceService.Current.EditionName
+        : "体验版";
+
+    public string CropStrategyText => BuildPresetProbabilityText("裁剪缩放", GetSelectedStylePreset()?.CropProbability);
+
+    public string ColorStrategyText => BuildPresetProbabilityText("颜色微调", GetSelectedStylePreset()?.ColorAdjustProbability);
+
+    public string SpeedStrategyText => BuildPresetProbabilityText("轻微变速", GetSelectedStylePreset()?.SpeedProbability);
+
+    public string BlurStrategyText => BuildPresetProbabilityText("模糊背景", GetSelectedStylePreset()?.BlurBorderProbability);
+
+    public string MirrorStrategyText => BuildPresetProbabilityText("镜像翻转", GetSelectedStylePreset()?.HFlipProbability);
 
     // 组片评估信息
     [ObservableProperty]
@@ -492,10 +532,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string _watermarkText = "Mixcut";
 
     [ObservableProperty]
+    private int _transitionTypeIndex;
+
+    [ObservableProperty]
+    private double _transitionDurationMin = 0.25;
+
+    [ObservableProperty]
     private bool _enableBgmMix;
 
     [ObservableProperty]
     private bool _enableBeatSync;
+
+    [ObservableProperty]
+    private int _beatDetectionModeIndex;
+
+    [ObservableProperty]
+    private double _beatSyncMaxOffsetSeconds = 0.35;
+
+    [ObservableProperty]
+    private double _beatRmsSensitivityDb = 3;
 
     [ObservableProperty]
     private string _beatQualityText = "未检测";
@@ -534,6 +589,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private double _detectedSubtitleBottomAreaPercent = 18;
 
     [ObservableProperty]
+    private double _ocrSubtitleRegionAdjustPercent;
+
+    [ObservableProperty]
     private bool _removeOriginalSubtitles;
 
     [ObservableProperty]
@@ -544,6 +602,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<TimelineWaveformBarItem> _timelineWaveformBars = new();
+
+    [ObservableProperty]
+    private string _previewTrackFilmstripPath = string.Empty;
+
+    [ObservableProperty]
+    private string _previewTrackWaveformPath = string.Empty;
+
+    [ObservableProperty]
+    private string _previewTrackModeLabel = "视频轨";
+
+    [ObservableProperty]
+    private bool _hasPreviewTrackMedia;
+
+    [ObservableProperty]
+    private double _previewTrackFrameDensityFactor = 1.0;
+
+    [ObservableProperty]
+    private double _previewTrackZoomFactor = 1.0;
+
+    [ObservableProperty]
+    private double _previewTrackContentWidth;
 
     // ---- 新字幕处理系统 ----
 
@@ -617,6 +696,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "M4V"
     };
 
+    public List<string> TransitionTypeNames { get; } = new()
+    {
+        "随机 fade/dissolve",
+        "仅 fade",
+        "仅 dissolve"
+    };
+
+    public List<string> BeatDetectionModeNames { get; } = new()
+    {
+        "自动检测",
+        "Aubio 起音",
+        "RMS 峰值"
+    };
+
     /// <summary>获取当前选中的内容模板</summary>
     private MixcutContentTemplate? GetSelectedContentTemplate()
     {
@@ -678,6 +771,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         RefreshPresetCombination();
         ApplyPresetToParameters(GetSelectedStylePreset());
+        NotifyStrategyCapabilityTextChanged();
+    }
+
+    private static string BuildPresetProbabilityText(string label, double? probability)
+    {
+        var value = Math.Clamp(probability ?? 0, 0, 1);
+        return $"{label}：{value:P0}";
+    }
+
+    private void NotifyStrategyCapabilityTextChanged()
+    {
+        OnPropertyChanged(nameof(CropStrategyText));
+        OnPropertyChanged(nameof(ColorStrategyText));
+        OnPropertyChanged(nameof(SpeedStrategyText));
+        OnPropertyChanged(nameof(BlurStrategyText));
+        OnPropertyChanged(nameof(MirrorStrategyText));
     }
 
     private void ApplyPresetToParameters(MixcutStylePreset? preset)
@@ -686,6 +795,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             return;
 
         TransitionProbability = Math.Clamp(preset.TransitionProbability, 0, 1);
+        TransitionDurationMin = Math.Clamp(preset.TransitionDurationMin, 0.05, 1.5);
         TransitionDurationMax = Math.Clamp(preset.TransitionDurationMax, 0.2, 1.5);
     }
 
@@ -696,6 +806,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var sp = GetSelectedStylePreset();
         var resolved = MixcutPresetResolver.Resolve(ct, sp, baseOptions, IntensityToMultiplier(IntensityLevel));
         resolved.TransitionProbability = Math.Clamp(TransitionProbability, 0, 1);
+        resolved.TransitionType = TransitionTypeIndex;
+        resolved.TransitionDurationMin = Math.Clamp(TransitionDurationMin, 0.05, Math.Max(0.05, TransitionDurationMax));
         resolved.TransitionDurationMax = Math.Clamp(TransitionDurationMax, resolved.TransitionDurationMin, 1.5);
 
         // 记录当前使用的关键参数到日志，方便验证
@@ -1159,6 +1271,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _scorer = new SegmentScorer();
         _deduplicator = new SegmentDeduplicator();
         _outputPlanner = new OutputPlanner(debugLog: Log);
+        _licenseTraceService = new LicenseTraceService(Log);
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
@@ -1168,6 +1281,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         s_taskLogRepository = _taskLogRepository;
 #pragma warning restore CS0618
         LoadPersistedPaths();
+        _licenseTraceService.InitializeAndCheck("1.0.0");
+        OnPropertyChanged(nameof(LicenseStatusText));
+        OnPropertyChanged(nameof(LicenseBadgeText));
         CapacityStatusText = IsFfprobeReady ? "FFprobe 就绪，请分析素材" : "FFprobe 未找到";
 
         // 默认选中"通用混剪"+"自然清晰"

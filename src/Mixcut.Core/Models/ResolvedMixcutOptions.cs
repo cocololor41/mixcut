@@ -45,6 +45,7 @@ public sealed class ResolvedMixcutOptions
     public double HFlipProbability { get; set; }
     public double BlurBorderProbability { get; set; }
     public double TransitionProbability { get; set; } = 0.35;
+    public int TransitionType { get; set; }
     public double TransitionDurationMin { get; set; } = 0.25;
     public double TransitionDurationMax { get; set; } = 0.70;
 
