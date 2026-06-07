@@ -11,8 +11,17 @@ public sealed class SegmentSemanticInfo
     [JsonPropertyName("cluster_id")]
     public int ClusterId { get; set; } = -1;
 
+    [JsonPropertyName("cluster_distance")]
+    public double ClusterDistance { get; set; }
+
     [JsonPropertyName("energy")]
     public string Energy { get; set; } = "Medium";
+
+    [JsonPropertyName("has_speech")]
+    public bool HasSpeech { get; set; }
+
+    [JsonPropertyName("speech_overlap_seconds")]
+    public double SpeechOverlapSeconds { get; set; }
 
     [JsonPropertyName("shot_scale")]
     public string ShotScale { get; set; } = "Unknown";

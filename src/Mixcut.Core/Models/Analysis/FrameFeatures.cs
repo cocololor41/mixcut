@@ -11,4 +11,6 @@ public class FrameFeatures
     public double ColorVariance { get; set; }
     public double EdgeDensity { get; set; }
     public ulong AverageHash { get; set; }
+    public ulong PerceptualHash { get; set; }
+    public List<double> ColorHistogram { get; set; } = new();
 }

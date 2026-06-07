@@ -25,7 +25,7 @@ public sealed class AnalysisVersionInfo
 {
     public const string DefaultAnalyzerVersion = "basic-video-analysis-v1";
     public const string DefaultRuleVersion = "rule-fallback-v1";
-    public const string DefaultFeatureVersion = "segment-feature-v1";
+    public const string DefaultFeatureVersion = "segment-feature-v2";
     public const string DefaultModelVersion = "none";
 
     [JsonPropertyName("analyzer_version")]

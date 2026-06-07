@@ -960,7 +960,7 @@ public partial class MainViewModel
         var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
         LogOptionalAnalyzer("YoloAnalyzer", "YOLO", "model-missing-or-disabled", modelStatuses, context);
         LogOptionalAnalyzer("OcrAnalyzer", "OCR", "windows-ocr-not-in-analysis-queue", modelStatuses, context);
-        LogOptionalAnalyzer("VadAnalyzer", "VAD", "not-wired-in-first-phase", modelStatuses, context);
+        LogOptionalAnalyzer("VadAnalyzer", "VAD", "ffmpeg-silencedetect-lightweight-vad", modelStatuses, context, success: true);
         LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", "model-missing-or-disabled", modelStatuses, context);
         LogOptionalAnalyzer("EmbeddingExtractor", "Embedding", "rule-feature-fallback", modelStatuses, context);
         LogOptionalAnalyzer("Clusterer", "Clusterer", "lightweight-rule-cluster", modelStatuses, context, success: true);

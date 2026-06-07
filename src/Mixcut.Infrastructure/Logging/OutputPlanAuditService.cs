@@ -63,6 +63,7 @@ public sealed class OutputPlanAuditService
             SourcePath = source.FilePath,
             SourceId = sourceRef.SourceId,
             PathHash = sourceRef.PathHash,
+            QuickHash = sourceRef.QuickHash,
             FileHash = sourceRef.FileHash,
             FileName = source.FileName,
             DurationSeconds = source.DurationSeconds,
@@ -117,7 +118,11 @@ public sealed class OutputPlanAuditService
             DurationSeconds = segment.DurationSeconds,
             Category = segment.SemanticInfo?.Category ?? "Unknown",
             ClusterId = segment.SemanticInfo?.ClusterId ?? -1,
+            ClusterDistance = segment.SemanticInfo?.ClusterDistance ?? 0,
             Energy = segment.SemanticInfo?.Energy ?? "Medium",
+            HasSpeech = segment.SemanticInfo?.HasSpeech ?? false,
+            SpeechOverlapSeconds = segment.SemanticInfo?.SpeechOverlapSeconds ?? 0,
+            KeyFrameCount = segment.Features?.KeyFrames.Count ?? 0,
             QualityScore = segment.SemanticInfo?.QualityScore ?? segment.Score,
             FinalScore = segment.Score,
             SelectionReason = "TopCandidateByScore",
@@ -136,7 +141,11 @@ public sealed class OutputPlanAuditService
             DurationSeconds = segment.DurationSeconds,
             Category = segment.SemanticInfo?.Category ?? "Unknown",
             ClusterId = segment.SemanticInfo?.ClusterId ?? -1,
+            ClusterDistance = segment.SemanticInfo?.ClusterDistance ?? 0,
             Energy = segment.SemanticInfo?.Energy ?? "Medium",
+            HasSpeech = segment.SemanticInfo?.HasSpeech ?? false,
+            SpeechOverlapSeconds = segment.SemanticInfo?.SpeechOverlapSeconds ?? 0,
+            KeyFrameCount = segment.Features?.KeyFrames.Count ?? 0,
             QualityScore = segment.SemanticInfo?.QualityScore ?? segment.Score,
             FinalScore = segment.Score,
             SelectionReason = "SelectedByOutputPlanner",
@@ -217,6 +226,9 @@ public sealed class SourceAuditItem
     [JsonPropertyName("path_hash")]
     public string PathHash { get; set; } = string.Empty;
 
+    [JsonPropertyName("quick_hash")]
+    public string QuickHash { get; set; } = string.Empty;
+
     [JsonPropertyName("file_hash")]
     public string FileHash { get; set; } = string.Empty;
 
@@ -280,8 +292,20 @@ public class CandidateAuditItem
     [JsonPropertyName("cluster_id")]
     public int ClusterId { get; set; } = -1;
 
+    [JsonPropertyName("cluster_distance")]
+    public double ClusterDistance { get; set; }
+
     [JsonPropertyName("energy")]
     public string Energy { get; set; } = "Medium";
+
+    [JsonPropertyName("has_speech")]
+    public bool HasSpeech { get; set; }
+
+    [JsonPropertyName("speech_overlap_seconds")]
+    public double SpeechOverlapSeconds { get; set; }
+
+    [JsonPropertyName("key_frame_count")]
+    public int KeyFrameCount { get; set; }
 
     [JsonPropertyName("quality_score")]
     public double QualityScore { get; set; }

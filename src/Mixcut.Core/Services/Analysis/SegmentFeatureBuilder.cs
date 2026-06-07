@@ -23,6 +23,7 @@ public class SegmentFeatureBuilder
                     Category = InferCategoryFromPath(seg.SourceFilePath),
                     ClusterId = -1,
                     Energy = "Medium",
+                    HasSpeech = false,
                     FallbackReason = "NoFrameAnalysis"
                 };
                 continue;
@@ -41,6 +42,8 @@ public class SegmentFeatureBuilder
                     Category = InferCategoryFromPath(seg.SourceFilePath),
                     ClusterId = -1,
                     Energy = "Medium",
+                    HasSpeech = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime) > 0,
+                    SpeechOverlapSeconds = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime),
                     FallbackReason = "NoFramesInSegment"
                 };
                 continue;
@@ -79,13 +82,24 @@ public class SegmentFeatureBuilder
             // 代表性哈希（取中间帧）
             var midFrame = frames[frames.Count / 2];
             features.RepresentativeHash = midFrame.AverageHash;
+            features.RepresentativePerceptualHash = midFrame.PerceptualHash != 0
+                ? midFrame.PerceptualHash
+                : midFrame.AverageHash;
+            features.MeanColorHistogram = BuildMeanColorHistogram(frames);
+            features.KeyFrames = SelectKeyFrames(frames, analysis, seg.StartSeconds, endTime);
 
             seg.Features = features;
-            seg.SemanticInfo = BuildRuleBasedSemanticInfo(seg, features);
+            var speechOverlap = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime);
+            seg.SemanticInfo = BuildRuleBasedSemanticInfo(seg, features, speechOverlap);
         }
+
+        LightweightSegmentClusterer.AssignClusters(segments);
     }
 
-    private static SegmentSemanticInfo BuildRuleBasedSemanticInfo(VideoSegment segment, SegmentFeatures features)
+    private static SegmentSemanticInfo BuildRuleBasedSemanticInfo(
+        VideoSegment segment,
+        SegmentFeatures features,
+        double speechOverlapSeconds)
     {
         var category = InferCategoryFromPath(segment.SourceFilePath);
         var energy = features.MeanMotion switch
@@ -98,10 +112,10 @@ public class SegmentFeatureBuilder
         return new SegmentSemanticInfo
         {
             Category = category,
-            ClusterId = features.RepresentativeHash == 0
-                ? -1
-                : Math.Abs(features.RepresentativeHash.GetHashCode()) % 64,
+            ClusterId = -1,
             Energy = energy,
+            HasSpeech = speechOverlapSeconds > 0.2,
+            SpeechOverlapSeconds = speechOverlapSeconds,
             MotionIntensity = features.MeanMotion,
             QualityScore = Math.Clamp(features.MeanSharpness * 0.7 + (1 - features.BlackFrameRatio) * 0.3, 0, 1),
             FallbackReason = "RuleBasedFeatureFallback"
@@ -149,5 +163,181 @@ public class SegmentFeatureBuilder
             result.Add(analysis.FrameDifferences[i]);
 
         return result;
+    }
+
+    private static List<double> BuildMeanColorHistogram(List<FrameFeatures> frames)
+    {
+        var length = frames.Select(f => f.ColorHistogram.Count).DefaultIfEmpty(0).Max();
+        if (length <= 0)
+            return new List<double>();
+
+        var histogram = new double[length];
+        var count = 0;
+        foreach (var frame in frames.Where(f => f.ColorHistogram.Count == length))
+        {
+            for (var i = 0; i < length; i++)
+                histogram[i] += frame.ColorHistogram[i];
+            count++;
+        }
+
+        if (count == 0)
+            return histogram.ToList();
+
+        for (var i = 0; i < histogram.Length; i++)
+            histogram[i] /= count;
+        return histogram.ToList();
+    }
+
+    private static List<KeyFrameFeature> SelectKeyFrames(
+        List<FrameFeatures> frames,
+        VideoAnalysisResult analysis,
+        double start,
+        double end)
+    {
+        var targetCount = frames.Count switch
+        {
+            <= 1 => 1,
+            <= 4 => 2,
+            _ => 3
+        };
+
+        var selected = new List<FrameFeatures>();
+        foreach (var ratio in targetCount == 1 ? new[] { 0.5 } : targetCount == 2 ? new[] { 0.25, 0.75 } : new[] { 0.15, 0.5, 0.85 })
+        {
+            var timestamp = start + (end - start) * ratio;
+            var frame = frames.OrderBy(f => Math.Abs(f.Timestamp - timestamp)).First();
+            if (!selected.Any(f => Math.Abs(f.Timestamp - frame.Timestamp) < 0.001))
+                selected.Add(frame);
+        }
+
+        return selected
+            .OrderBy(f => f.Timestamp)
+            .Select(f => new KeyFrameFeature
+            {
+                Timestamp = f.Timestamp,
+                Brightness = f.Brightness,
+                Sharpness = f.Sharpness,
+                MotionBefore = GetMotionBefore(analysis, f.Timestamp),
+                PerceptualHash = f.PerceptualHash != 0 ? f.PerceptualHash : f.AverageHash,
+                ColorHistogram = f.ColorHistogram.ToList()
+            })
+            .ToList();
+    }
+
+    private static double GetMotionBefore(VideoAnalysisResult analysis, double timestamp)
+    {
+        if (analysis.FrameInterval <= 0 || analysis.FrameDifferences.Count == 0)
+            return 0;
+
+        var index = Math.Clamp((int)Math.Floor(timestamp / analysis.FrameInterval) - 1, 0, analysis.FrameDifferences.Count - 1);
+        return analysis.FrameDifferences[index];
+    }
+
+    private static double ComputeSpeechOverlap(VideoAnalysisResult analysis, double start, double end)
+    {
+        var overlap = 0.0;
+        foreach (var speech in analysis.SpeechSegments)
+        {
+            var overlapStart = Math.Max(start, speech.StartSeconds);
+            var overlapEnd = Math.Min(end, speech.EndSeconds);
+            overlap += Math.Max(0, overlapEnd - overlapStart);
+        }
+
+        return overlap;
+    }
+}
+
+internal static class LightweightSegmentClusterer
+{
+    private const double ClusterThreshold = 0.22;
+
+    public static void AssignClusters(List<VideoSegment> segments)
+    {
+        var centroids = new List<ClusterCentroid>();
+        var nextId = 0;
+
+        foreach (var segment in segments.Where(s => s.Features != null))
+        {
+            var vector = BuildVector(segment.Features!);
+            if (vector.Count == 0)
+                continue;
+
+            var best = centroids
+                .Select(c => (centroid: c, distance: Distance(vector, c.Vector)))
+                .OrderBy(x => x.distance)
+                .FirstOrDefault();
+
+            if (best.centroid == null || best.distance > ClusterThreshold)
+            {
+                var cluster = new ClusterCentroid(nextId++, vector);
+                centroids.Add(cluster);
+                SetCluster(segment, cluster.Id, 0);
+            }
+            else
+            {
+                best.centroid.Absorb(vector);
+                SetCluster(segment, best.centroid.Id, best.distance);
+            }
+        }
+    }
+
+    private static void SetCluster(VideoSegment segment, int clusterId, double distance)
+    {
+        segment.SemanticInfo ??= new SegmentSemanticInfo();
+        segment.SemanticInfo.ClusterId = clusterId;
+        segment.SemanticInfo.ClusterDistance = distance;
+    }
+
+    private static List<double> BuildVector(SegmentFeatures features)
+    {
+        var vector = new List<double>
+        {
+            Math.Clamp(features.MeanBrightness, 0, 1),
+            Math.Clamp(features.MeanSharpness, 0, 1),
+            Math.Clamp(features.MeanMotion, 0, 1),
+            Math.Clamp(features.MeanColorVariance * 4, 0, 1),
+            Math.Clamp(features.MeanEdgeDensity, 0, 1)
+        };
+        vector.AddRange(features.MeanColorHistogram.Take(12));
+        return vector;
+    }
+
+    private static double Distance(IReadOnlyList<double> left, IReadOnlyList<double> right)
+    {
+        var length = Math.Min(left.Count, right.Count);
+        if (length == 0)
+            return 1;
+
+        var sum = 0.0;
+        for (var i = 0; i < length; i++)
+        {
+            var delta = left[i] - right[i];
+            sum += delta * delta;
+        }
+
+        return Math.Sqrt(sum / length);
+    }
+
+    private sealed class ClusterCentroid
+    {
+        private int _count = 1;
+
+        public ClusterCentroid(int id, List<double> vector)
+        {
+            Id = id;
+            Vector = vector;
+        }
+
+        public int Id { get; }
+
+        public List<double> Vector { get; }
+
+        public void Absorb(IReadOnlyList<double> vector)
+        {
+            var length = Math.Min(Vector.Count, vector.Count);
+            for (var i = 0; i < length; i++)
+                Vector[i] = (Vector[i] * _count + vector[i]) / (_count + 1);
+            _count++;
+        }
     }
 }

@@ -210,8 +210,18 @@ public sealed class SourceReference
     [JsonPropertyName("path_hash")]
     public string PathHash { get; set; } = string.Empty;
 
+    [JsonPropertyName("quick_hash")]
+    public string QuickHash { get; set; } = string.Empty;
+
     [JsonPropertyName("file_hash")]
-    public string FileHash { get; set; } = string.Empty;
+    public string FileHash
+    {
+        get => QuickHash;
+        set => QuickHash = value;
+    }
+
+    [JsonPropertyName("full_sha256")]
+    public string? FullSha256 { get; set; }
 
     [JsonPropertyName("extension")]
     public string Extension { get; set; } = string.Empty;
@@ -294,9 +304,12 @@ public static class DiagnosticBuildInfoProvider
 
 public static class PathPrivacySanitizer
 {
-    private static readonly Regex WindowsPathRegex = new(@"[A-Za-z]:\\[^\s""'<>|]+", RegexOptions.Compiled);
+    private const int QuickHashBytesPerEdge = 1024 * 1024;
+    private static readonly Regex PathRegex = new(
+        @"(?i)(file:///[^\s""'<>|]+|\\\\\?\\UNC\\[^\s""'<>|]+|\\\\\?\\[A-Za-z]:\\[^\s""'<>|]+|\\\\[^\\/\s""'<>|]+\\[^\s""'<>|]+|[A-Za-z]:\\[^\s""'<>|]+)",
+        RegexOptions.Compiled);
 
-    public static SourceReference CreateSourceReference(string path)
+    public static SourceReference CreateSourceReference(string path, bool includeFullSha256 = false)
     {
         var fullPath = SafeFullPath(path);
         var pathHash = HashString(fullPath.ToLowerInvariant());
@@ -304,7 +317,8 @@ public static class PathPrivacySanitizer
         {
             SourceId = pathHash[..12],
             PathHash = pathHash,
-            FileHash = ComputeFileHash(fullPath),
+            QuickHash = ComputeQuickFileHash(fullPath),
+            FullSha256 = includeFullSha256 ? ComputeFullSha256(fullPath) : null,
             Extension = Path.GetExtension(fullPath)
         };
     }
@@ -324,7 +338,11 @@ public static class PathPrivacySanitizer
         if (string.IsNullOrEmpty(text))
             return text;
 
-        return WindowsPathRegex.Replace(text, match => SanitizePath(match.Value.TrimEnd('.', ',', ';', ')', ']')));
+        return PathRegex.Replace(text, match =>
+        {
+            var raw = match.Value.TrimEnd('.', ',', ';', ')', ']');
+            return SanitizePath(raw) + match.Value[raw.Length..];
+        });
     }
 
     public static string HashString(string value)
@@ -333,7 +351,38 @@ public static class PathPrivacySanitizer
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
 
-    public static string ComputeFileHash(string path)
+    public static string ComputeQuickFileHash(string path)
+    {
+        try
+        {
+            if (!File.Exists(path))
+                return "missing";
+
+            var info = new FileInfo(path);
+            using var sha = SHA256.Create();
+            using var stream = File.OpenRead(path);
+            var buffer = new byte[QuickHashBytesPerEdge];
+            var firstRead = stream.Read(buffer, 0, (int)Math.Min(buffer.Length, stream.Length));
+            sha.TransformBlock(buffer, 0, firstRead, null, 0);
+
+            if (stream.Length > QuickHashBytesPerEdge)
+            {
+                stream.Seek(Math.Max(0, stream.Length - QuickHashBytesPerEdge), SeekOrigin.Begin);
+                var lastRead = stream.Read(buffer, 0, buffer.Length);
+                sha.TransformBlock(buffer, 0, lastRead, null, 0);
+            }
+
+            var metadata = Encoding.UTF8.GetBytes($"{info.Length}|{info.LastWriteTimeUtc.Ticks}|{Path.GetExtension(path).ToLowerInvariant()}");
+            sha.TransformFinalBlock(metadata, 0, metadata.Length);
+            return Convert.ToHexString(sha.Hash ?? Array.Empty<byte>()).ToLowerInvariant();
+        }
+        catch
+        {
+            return "unavailable";
+        }
+    }
+
+    public static string ComputeFullSha256(string path)
     {
         try
         {
@@ -350,10 +399,30 @@ public static class PathPrivacySanitizer
         }
     }
 
+    public static string ComputeFileHash(string path) => ComputeFullSha256(path);
+
     private static string SafeFullPath(string path)
     {
-        try { return Path.GetFullPath(path); }
-        catch { return path; }
+        try
+        {
+            var normalized = NormalizeFileUri(path);
+            return Path.GetFullPath(normalized);
+        }
+        catch { return NormalizeFileUri(path); }
+    }
+
+    private static string NormalizeFileUri(string path)
+    {
+        if (Uri.TryCreate(path, UriKind.Absolute, out var uri) && uri.IsFile)
+            return uri.LocalPath;
+
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            return @"\\" + path[8..];
+
+        if (path.StartsWith(@"\\?\", StringComparison.OrdinalIgnoreCase))
+            return path[4..];
+
+        return path;
     }
 }
 

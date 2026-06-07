@@ -44,6 +44,8 @@ public class FrameAnalyzer
         double sharpness = ComputeSharpness(bitmap);
         double edgeDensity = ComputeEdgeDensity(bitmap);
         ulong hash = ComputeAverageHash(bitmap);
+        ulong perceptualHash = ComputePerceptualHash(bitmap);
+        var histogram = ComputeColorHistogram(bitmap);
 
         return new FrameFeatures
         {
@@ -54,7 +56,9 @@ public class FrameAnalyzer
             IsWhiteFrame = brightness > 0.95,
             ColorVariance = colorVariance,
             EdgeDensity = edgeDensity,
-            AverageHash = hash
+            AverageHash = hash,
+            PerceptualHash = perceptualHash,
+            ColorHistogram = histogram
         };
     }
 
@@ -145,6 +149,81 @@ public class FrameAnalyzer
                 hash |= (1UL << i);
         }
         return hash;
+    }
+
+    private static ulong ComputePerceptualHash(SKBitmap bitmap)
+    {
+        using var resized = bitmap.Resize(new SKImageInfo(32, 32), SKFilterQuality.Low);
+        if (resized == null) return 0;
+
+        var pixels = resized.Pixels;
+        var gray = new double[32, 32];
+        for (var y = 0; y < 32; y++)
+        {
+            for (var x = 0; x < 32; x++)
+                gray[x, y] = Lum(pixels[y * 32 + x]);
+        }
+
+        var lowFreq = new double[64];
+        var index = 0;
+        for (var v = 0; v < 8; v++)
+        {
+            for (var u = 0; u < 8; u++)
+                lowFreq[index++] = ComputeDctCoefficient(gray, u, v);
+        }
+
+        var median = lowFreq.Skip(1).OrderBy(v => v).ElementAt(31);
+        ulong hash = 0;
+        for (var i = 1; i < lowFreq.Length; i++)
+        {
+            if (lowFreq[i] >= median)
+                hash |= 1UL << (i - 1);
+        }
+
+        return hash;
+    }
+
+    private static double ComputeDctCoefficient(double[,] values, int u, int v)
+    {
+        double sum = 0;
+        for (var y = 0; y < 32; y++)
+        {
+            for (var x = 0; x < 32; x++)
+            {
+                sum += values[x, y]
+                    * Math.Cos(((2 * x + 1) * u * Math.PI) / 64.0)
+                    * Math.Cos(((2 * y + 1) * v * Math.PI) / 64.0);
+            }
+        }
+
+        var cu = u == 0 ? 1 / Math.Sqrt(2) : 1;
+        var cv = v == 0 ? 1 / Math.Sqrt(2) : 1;
+        return 0.25 * cu * cv * sum;
+    }
+
+    private static List<double> ComputeColorHistogram(SKBitmap bitmap)
+    {
+        var histogram = new double[12];
+        var step = Math.Max(1, Math.Min(bitmap.Width, bitmap.Height) / 96);
+        var samples = 0;
+        for (var y = 0; y < bitmap.Height; y += step)
+        {
+            for (var x = 0; x < bitmap.Width; x += step)
+            {
+                var c = bitmap.GetPixel(x, y);
+                histogram[c.Red / 64]++;
+                histogram[4 + c.Green / 64]++;
+                histogram[8 + c.Blue / 64]++;
+                samples++;
+            }
+        }
+
+        if (samples == 0)
+            return histogram.ToList();
+
+        for (var i = 0; i < histogram.Length; i++)
+            histogram[i] /= samples * 3.0;
+        return histogram.ToList();
     }
 
     private static double Lum(SKColor c) =>

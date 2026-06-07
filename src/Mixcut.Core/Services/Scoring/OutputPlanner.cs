@@ -235,7 +235,7 @@ public class OutputPlanner
         return (baseScore * baseWeight + freshness * freshnessWeight + diversityBonus * diversityWeight) / total;
     }
 
-    /// <summary>根据同源重复和近邻视觉相似度计算候选片段的多样性奖励。</summary>
+    /// <summary>根据同源、视觉、聚类和类别重复计算候选片段的多样性奖励。</summary>
     private double ComputeDiversityBonus(VideoSegment candidate, List<VideoSegment> selected, ScoringWeights weights)
     {
         if (selected.Count == 0) return 1.0;
@@ -244,6 +244,8 @@ public class OutputPlanner
         int sameSourceCount = selected.Count(s => s.SourceIndex == candidate.SourceIndex);
         var sameSourcePenalty = 0.10 + weights.DiversityWeight * 0.35;
         var visualPenalty = 0.12 + weights.DiversityWeight * 0.35;
+        var clusterPenalty = 0.10 + weights.DiversityWeight * 0.30;
+        var categoryPenalty = 0.08 + weights.DiversityWeight * 0.25;
         var newSourceBonus = 0.05 + weights.DiversityWeight * 0.25;
 
         if (sameSourceCount == 0)
@@ -251,16 +253,33 @@ public class OutputPlanner
         else
             score -= sameSourceCount * sameSourcePenalty;
 
-        if (candidate.Features is { RepresentativeHash: not 0 } candidateFeatures)
+        if (candidate.Features is { } candidateFeatures)
         {
             foreach (var s in selected.TakeLast(3))
             {
-                if (s.Features is { RepresentativeHash: not 0 } selectedFeatures)
+                if (s.Features is not { } selectedFeatures)
+                    continue;
+
+                var candidateHash = candidateFeatures.RepresentativePerceptualHash != 0
+                    ? candidateFeatures.RepresentativePerceptualHash
+                    : candidateFeatures.RepresentativeHash;
+                var selectedHash = selectedFeatures.RepresentativePerceptualHash != 0
+                    ? selectedFeatures.RepresentativePerceptualHash
+                    : selectedFeatures.RepresentativeHash;
+                if (candidateHash != 0 && selectedHash != 0)
                 {
-                    int dist = SegmentDeduplicator.HammingDistance(
-                        selectedFeatures.RepresentativeHash, candidateFeatures.RepresentativeHash);
+                    int dist = SegmentDeduplicator.HammingDistance(selectedHash, candidateHash);
                     if (dist < 8) score -= visualPenalty;
                 }
+
+                if (candidate.SemanticInfo?.ClusterId >= 0 &&
+                    s.SemanticInfo?.ClusterId == candidate.SemanticInfo.ClusterId)
+                    score -= clusterPenalty;
+
+                if (!string.IsNullOrWhiteSpace(candidate.SemanticInfo?.Category) &&
+                    !string.Equals(candidate.SemanticInfo.Category, "Unknown", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(s.SemanticInfo?.Category, candidate.SemanticInfo.Category, StringComparison.OrdinalIgnoreCase))
+                    score -= categoryPenalty;
             }
         }
 

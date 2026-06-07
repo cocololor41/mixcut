@@ -1279,10 +1279,32 @@ public class OutputPlannerCoreTests
         var pool = new List<VideoSegment> { MakeSegment("a", "a.mp4", 1, 0, 2) };
 
         // Act
-        var result = InvokeBuildSingleOutput(planner, pool, minSegments: 2);
+        var result = InvokeBuildSingleOutput(planner, pool, minSegments: 2, maxSegments: 2);
 
         // Assert
         Assert.Null(result);
+    }
+
+    [Fact]
+    public void BuildSingleOutput_PenalizesRepeatedClusterAndCategory()
+    {
+        // Arrange
+        var planner = new OutputPlanner(new Random(1));
+        var pool = new List<VideoSegment>
+        {
+            MakeSegment("a", "a.mp4", 1, 0, 2, 0.95, "Nature", 1),
+            MakeSegment("b", "b.mp4", 2, 0, 2, 0.94, "Nature", 1),
+            MakeSegment("c", "c.mp4", 3, 0, 2, 0.93, "Water", 2)
+        };
+
+        // Act
+        var result = InvokeBuildSingleOutput(planner, pool, minSegments: 2, maxSegments: 2);
+
+        // Assert
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.Segments.Count);
+        Assert.Contains(result.Segments, s => s.SegmentId == "c");
+        Assert.DoesNotContain(result.Segments, s => s.SegmentId == "b");
     }
 
     private static bool InvokeIsSourceAllowed(VideoSegment candidate, List<VideoSegment> selected, int maxSegments, int gap)
@@ -1303,7 +1325,11 @@ public class OutputPlannerCoreTests
         method.Invoke(planner, new object?[] { plan, options });
     }
 
-    private static OutputVideoPlan? InvokeBuildSingleOutput(OutputPlanner planner, List<VideoSegment> pool, int minSegments)
+    private static OutputVideoPlan? InvokeBuildSingleOutput(
+        OutputPlanner planner,
+        List<VideoSegment> pool,
+        int minSegments,
+        int maxSegments = 4)
     {
         var method = typeof(OutputPlanner).GetMethod("BuildSingleOutput", BindingFlags.NonPublic | BindingFlags.Instance)!;
         return (OutputVideoPlan?)method.Invoke(planner, new object?[]
@@ -1314,7 +1340,7 @@ public class OutputPlannerCoreTests
             5.0,
             5.0,
             minSegments,
-            4,
+            maxSegments,
             3,
             true,
             1,
@@ -1324,7 +1350,15 @@ public class OutputPlannerCoreTests
         });
     }
 
-    private static VideoSegment MakeSegment(string id, string path, int srcIdx, double start, double dur, double score = 5)
+    private static VideoSegment MakeSegment(
+        string id,
+        string path,
+        int srcIdx,
+        double start,
+        double dur,
+        double score = 5,
+        string category = "Unknown",
+        int clusterId = -1)
     {
         return new VideoSegment
         {
@@ -1333,7 +1367,21 @@ public class OutputPlannerCoreTests
             SourceIndex = srcIdx,
             StartSeconds = start,
             DurationSeconds = dur,
-            Score = score
+            Score = score,
+            Features = new SegmentFeatures
+            {
+                TotalFrameCount = 1,
+                MeanBrightness = 0.5,
+                MeanSharpness = 0.8,
+                RepresentativeHash = (ulong)(srcIdx + 10),
+                RepresentativePerceptualHash = (ulong)(srcIdx + 100)
+            },
+            SemanticInfo = new SegmentSemanticInfo
+            {
+                Category = category,
+                ClusterId = clusterId,
+                Energy = "Medium"
+            }
         };
     }
 }
@@ -2461,6 +2509,113 @@ public class CompressionCommandBuilderGpuTests
 public class HardwareInfoCollectorTests
 {
     [Fact]
+    public void PathPrivacySanitizer_CreateSourceReference_UsesQuickHashByDefault()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var sourcePath = Path.Combine(root, "clip.mp4");
+            File.WriteAllBytes(sourcePath, Enumerable.Range(0, 4096).Select(i => (byte)(i % 251)).ToArray());
+
+            var source = PathPrivacySanitizer.CreateSourceReference(sourcePath);
+            var deep = PathPrivacySanitizer.CreateSourceReference(sourcePath, includeFullSha256: true);
+
+            Assert.Equal(source.QuickHash, source.FileHash);
+            Assert.Null(source.FullSha256);
+            Assert.NotNull(deep.FullSha256);
+            Assert.Equal(PathPrivacySanitizer.ComputeFullSha256(sourcePath), deep.FullSha256);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void PathPrivacySanitizer_SanitizeText_CoversUncLongPathAndFileUri()
+    {
+        var text = @"unc=\\server\share\素材\clip.mp4 long=\\?\C:\private\video.mov uri=file:///C:/Users/GSH/Desktop/a.mp4";
+
+        var sanitized = PathPrivacySanitizer.SanitizeText(text);
+
+        Assert.DoesNotContain(@"\\server\share", sanitized);
+        Assert.DoesNotContain(@"\\?\C:\private", sanitized);
+        Assert.DoesNotContain("file:///C:/Users/GSH", sanitized);
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(sanitized, "<path:").Count);
+    }
+
+    [Fact]
+    public void SegmentFeatureBuilder_ComputesKeyFramesSpeechAndClusters()
+    {
+        var analysis = new VideoAnalysisResult
+        {
+            VideoPath = @"C:\media\forest-a.mp4",
+            FrameInterval = 1,
+            SpeechSegments = new List<SpeechSegment>
+            {
+                new() { StartSeconds = 1.2, EndSeconds = 2.8 }
+            },
+            SceneChangeTimestamps = new List<double> { 2.0 },
+            FrameDifferences = new List<double> { 0.1, 0.2, 0.3, 0.4 }
+        };
+        for (var i = 0; i < 5; i++)
+        {
+            analysis.Frames.Add(new FrameFeatures
+            {
+                Timestamp = i,
+                Brightness = 0.4 + i * 0.02,
+                Sharpness = 0.7,
+                ColorVariance = 0.2,
+                EdgeDensity = 0.3,
+                AverageHash = (ulong)(100 + i),
+                PerceptualHash = (ulong)(200 + i),
+                ColorHistogram = Enumerable.Repeat(1.0 / 12.0, 12).ToList()
+            });
+        }
+
+        var segments = new List<VideoSegment>
+        {
+            new()
+            {
+                SourceFilePath = analysis.VideoPath,
+                SourceIndex = 1,
+                StartSeconds = 0,
+                DurationSeconds = 4
+            }
+        };
+
+        new SegmentFeatureBuilder().ComputeFeatures(segments, new List<VideoAnalysisResult> { analysis });
+
+        var segment = segments.Single();
+        Assert.NotNull(segment.Features);
+        Assert.InRange(segment.Features!.KeyFrames.Count, 1, 3);
+        Assert.Equal(12, segment.Features.MeanColorHistogram.Count);
+        Assert.NotEqual(0UL, segment.Features.RepresentativePerceptualHash);
+        Assert.True(segment.SemanticInfo!.HasSpeech);
+        Assert.True(segment.SemanticInfo.SpeechOverlapSeconds > 0);
+        Assert.True(segment.SemanticInfo.ClusterId >= 0);
+    }
+
+    [Fact]
+    public void VideoAnalysisService_ParseSilenceRanges_ProducesExpectedRanges()
+    {
+        var stderr = "[silencedetect] silence_start: 1.25\n[silencedetect] silence_end: 2.5 | silence_duration: 1.25";
+
+        var ranges = VideoAnalysisService.ParseSilenceRanges(stderr, durationSeconds: 5);
+
+        var range = Assert.Single(ranges);
+        Assert.Equal(1.25, range.Start, precision: 3);
+        Assert.Equal(2.5, range.End, precision: 3);
+    }
+
+    private static string CreateTempDirectory()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"mixcut_test_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(path);
+        return path;
+    }
+
+    [Fact]
     public void HardwareInfoCollector_Collect_ContainsOsAndDotNetLines()
     {
         // Arrange
@@ -2722,7 +2877,22 @@ public class DiagnosticsCollectorTests
                     StartSeconds = i,
                     DurationSeconds = 1,
                     Score = i / 35.0,
-                    SemanticInfo = new SegmentSemanticInfo { Category = "Test", ClusterId = i % 3, Energy = "Medium" }
+                    Features = new SegmentFeatures
+                    {
+                        KeyFrames = new List<KeyFrameFeature>
+                        {
+                            new() { Timestamp = i, Brightness = 0.5, Sharpness = 0.8, PerceptualHash = (ulong)(100 + i) }
+                        }
+                    },
+                    SemanticInfo = new SegmentSemanticInfo
+                    {
+                        Category = "Test",
+                        ClusterId = i % 3,
+                        ClusterDistance = 0.12,
+                        Energy = "Medium",
+                        HasSpeech = i % 2 == 0,
+                        SpeechOverlapSeconds = 0.5
+                    }
                 })
                 .ToList();
             var plan = new OutputVideoPlan
@@ -2751,6 +2921,12 @@ public class DiagnosticsCollectorTests
             Assert.Equal(35, doc.CandidateSummary.TotalCount);
             Assert.Equal(30, doc.CandidateSummary.TopCandidates.Count);
             Assert.False(doc.CandidateSummary.IncludesAllCandidates);
+            Assert.NotEmpty(doc.InputSources.Single().QuickHash);
+            Assert.Equal(doc.InputSources.Single().QuickHash, doc.InputSources.Single().FileHash);
+            Assert.Equal(0.12, doc.CandidateSummary.TopCandidates[0].ClusterDistance, precision: 3);
+            Assert.True(doc.CandidateSummary.TopCandidates[0].KeyFrameCount > 0);
+            Assert.True(doc.SelectedPlans.Single().Segments[0].HasSpeech);
+            Assert.True(doc.SelectedPlans.Single().Segments[0].SpeechOverlapSeconds > 0);
         }
         finally
         {
