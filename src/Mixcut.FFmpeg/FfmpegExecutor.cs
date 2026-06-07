@@ -46,8 +46,8 @@ public class FfmpegExecutor
         var readOutput = ReadStreamAsync(process.StandardOutput, progress, cancellationToken);
         var readError = ReadStreamAsync(process.StandardError, progress, cancellationToken);
 
-        await Task.WhenAll(readOutput, readError);
-        await process.WaitForExitAsync(cancellationToken);
+        await Task.WhenAll(readOutput, readError).ConfigureAwait(false);
+        await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
         task.CompletedAt = DateTime.UtcNow;
         return process;
@@ -63,7 +63,7 @@ public class FfmpegExecutor
             while (!reader.EndOfStream)
             {
                 ct.ThrowIfCancellationRequested();
-                var line = await reader.ReadLineAsync(ct);
+                var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
                 if (line != null)
                     progress?.Report(line);
             }
@@ -71,9 +71,49 @@ public class FfmpegExecutor
         catch (OperationCanceledException) { }
     }
 
+    private static async Task<int> WaitForProcessAndDrainAsync(
+        Process process,
+        CancellationToken ct = default,
+        string? operation = null,
+        string? inputPath = null,
+        string? outputPath = null)
+    {
+        // FFmpeg/ffprobe 会持续写 stderr；如果只 WaitForExit，管道满时子进程会阻塞，预览抽帧也会跟着卡住。
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        var startedAt = DateTimeOffset.Now;
+        if (!string.IsNullOrWhiteSpace(operation))
+        {
+            VideoPipelineLog.Write(
+                $"FFmpegExecutor.{operation}.process-start",
+                $"pid={SafeProcessId(process)} input={Path.GetFileName(inputPath ?? string.Empty)} output={outputPath}");
+        }
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(operation))
+        {
+            VideoPipelineLog.Write(
+                $"FFmpegExecutor.{operation}.process-exit",
+                $"pid={SafeProcessId(process)} exit={process.ExitCode} elapsed={(DateTimeOffset.Now - startedAt).TotalSeconds:F2}s input={Path.GetFileName(inputPath ?? string.Empty)} output={outputPath}");
+        }
+        return process.ExitCode;
+    }
+
     public void Cancel(MixTask task)
     {
         task.CancellationTokenSource?.Cancel();
+    }
+
+    private static int SafeProcessId(Process process)
+    {
+        try
+        {
+            return process.Id;
+        }
+        catch
+        {
+            return -1;
+        }
     }
 
     public async Task<List<string>> ExtractKeyFramesAsync(
@@ -83,7 +123,10 @@ public class FfmpegExecutor
         CancellationToken ct)
     {
         if (_env.FfmpegPath == null || !File.Exists(videoPath))
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractKeyFrames.skip", $"ffmpegReady={_env.FfmpegPath != null} exists={File.Exists(videoPath)} input={videoPath}");
             return new List<string>();
+        }
 
         Directory.CreateDirectory(outputDir);
         var pattern = Path.Combine(outputDir, "frame_%04d.jpg");
@@ -100,10 +143,13 @@ public class FfmpegExecutor
 
         using var process = Process.Start(psi);
         if (process == null)
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractKeyFrames.start-failed", $"input={videoPath} output={pattern}");
             return new List<string>();
+        }
 
-        await process.WaitForExitAsync(ct);
-        return process.ExitCode == 0
+        var exitCode = await WaitForProcessAndDrainAsync(process, ct, "ExtractKeyFrames", videoPath, pattern);
+        return exitCode == 0
             ? Directory.EnumerateFiles(outputDir, "frame_*.jpg").OrderBy(p => p).ToList()
             : new List<string>();
     }
@@ -126,10 +172,14 @@ public class FfmpegExecutor
         double durationSeconds,
         int frameCount = 10,
         int frameWidth = 96,
-        int frameHeight = 54)
+        int frameHeight = 54,
+        CancellationToken ct = default)
     {
         if (_env.FfmpegPath == null || !File.Exists(videoPath))
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.GenerateFilmstrip.skip", $"ffmpegReady={_env.FfmpegPath != null} exists={File.Exists(videoPath)} input={videoPath}");
             return null;
+        }
 
         try
         {
@@ -138,7 +188,10 @@ public class FfmpegExecutor
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
             var outputPath = Path.Combine(filmstripDir, $"{hash}.png");
             if (File.Exists(outputPath))
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.GenerateFilmstrip.cache-hit", $"input={Path.GetFileName(videoPath)} output={outputPath} frames={frameCount}");
                 return outputPath;
+            }
 
             var psi = new ProcessStartInfo
             {
@@ -153,13 +206,17 @@ public class FfmpegExecutor
 
             using var process = Process.Start(psi);
             if (process == null)
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.GenerateFilmstrip.start-failed", $"input={videoPath} output={outputPath}");
                 return null;
+            }
 
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+            var exitCode = await WaitForProcessAndDrainAsync(process, ct, "GenerateFilmstrip", videoPath, outputPath);
+            return exitCode == 0 && File.Exists(outputPath) ? outputPath : null;
         }
-        catch
+        catch (Exception ex)
         {
+            VideoPipelineLog.Write("FFmpegExecutor.GenerateFilmstrip.error", $"{ex.GetType().Name}: {ex.Message} input={videoPath}");
             return null;
         }
     }
@@ -226,7 +283,10 @@ public class FfmpegExecutor
     public async Task<string?> ExtractThumbnailAsync(string videoPath, string thumbnailsDir)
     {
         if (_env.FfmpegPath == null || !File.Exists(videoPath))
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractThumbnail.skip", $"ffmpegReady={_env.FfmpegPath != null} exists={File.Exists(videoPath)} input={videoPath}");
             return null;
+        }
 
         try
         {
@@ -234,7 +294,10 @@ public class FfmpegExecutor
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(videoPath.ToLowerInvariant())))[..16];
             var outputPath = Path.Combine(thumbnailsDir, $"{hash}.jpg");
             if (File.Exists(outputPath))
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.ExtractThumbnail.cache-hit", $"input={Path.GetFileName(videoPath)} output={outputPath}");
                 return outputPath;
+            }
 
             var psi = new ProcessStartInfo
             {
@@ -249,13 +312,17 @@ public class FfmpegExecutor
 
             using var process = Process.Start(psi);
             if (process == null)
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.ExtractThumbnail.start-failed", $"input={videoPath} output={outputPath}");
                 return null;
+            }
 
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+            var exitCode = await WaitForProcessAndDrainAsync(process, operation: "ExtractThumbnail", inputPath: videoPath, outputPath: outputPath);
+            return exitCode == 0 && File.Exists(outputPath) ? outputPath : null;
         }
-        catch
+        catch (Exception ex)
         {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractThumbnail.error", $"{ex.GetType().Name}: {ex.Message} input={videoPath}");
             return null;
         }
     }
@@ -267,7 +334,10 @@ public class FfmpegExecutor
         CancellationToken ct = default)
     {
         if (_env.FfmpegPath == null || !File.Exists(videoPath))
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractFrame.skip", $"ffmpegReady={_env.FfmpegPath != null} exists={File.Exists(videoPath)} input={videoPath} output={outputPath} at={atSeconds:F2}");
             return null;
+        }
 
         try
         {
@@ -285,13 +355,17 @@ public class FfmpegExecutor
 
             using var process = Process.Start(psi);
             if (process == null)
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.ExtractFrame.start-failed", $"input={videoPath} output={outputPath} at={atSeconds:F2}");
                 return null;
+            }
 
-            await process.WaitForExitAsync(ct);
-            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+            var exitCode = await WaitForProcessAndDrainAsync(process, ct, "ExtractFrame", videoPath, outputPath);
+            return exitCode == 0 && File.Exists(outputPath) ? outputPath : null;
         }
-        catch
+        catch (Exception ex)
         {
+            VideoPipelineLog.Write("FFmpegExecutor.ExtractFrame.error", $"{ex.GetType().Name}: {ex.Message} input={videoPath} output={outputPath} at={atSeconds:F2}");
             return null;
         }
     }
@@ -308,10 +382,13 @@ public class FfmpegExecutor
         };
     }
 
-    public async Task<string?> GenerateWaveformAsync(string audioPath, string waveformsDir)
+    public async Task<string?> GenerateWaveformAsync(string audioPath, string waveformsDir, CancellationToken ct = default)
     {
         if (_env.FfmpegPath == null || !File.Exists(audioPath))
+        {
+            VideoPipelineLog.Write("FFmpegExecutor.GenerateWaveform.skip", $"ffmpegReady={_env.FfmpegPath != null} exists={File.Exists(audioPath)} input={audioPath}");
             return null;
+        }
 
         try
         {
@@ -319,7 +396,10 @@ public class FfmpegExecutor
             var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(audioPath.ToLowerInvariant())))[..16];
             var outputPath = Path.Combine(waveformsDir, $"{hash}.png");
             if (File.Exists(outputPath))
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.GenerateWaveform.cache-hit", $"input={Path.GetFileName(audioPath)} output={outputPath}");
                 return outputPath;
+            }
 
             var psi = new ProcessStartInfo
             {
@@ -340,13 +420,17 @@ public class FfmpegExecutor
 
             using var process = Process.Start(psi);
             if (process == null)
+            {
+                VideoPipelineLog.Write("FFmpegExecutor.GenerateWaveform.start-failed", $"input={audioPath} output={outputPath}");
                 return null;
+            }
 
-            await process.WaitForExitAsync();
-            return process.ExitCode == 0 && File.Exists(outputPath) ? outputPath : null;
+            var exitCode = await WaitForProcessAndDrainAsync(process, ct, "GenerateWaveform", audioPath, outputPath);
+            return exitCode == 0 && File.Exists(outputPath) ? outputPath : null;
         }
-        catch
+        catch (Exception ex)
         {
+            VideoPipelineLog.Write("FFmpegExecutor.GenerateWaveform.error", $"{ex.GetType().Name}: {ex.Message} input={audioPath}");
             return null;
         }
     }

@@ -11,6 +11,9 @@ namespace Mixcut.FFmpeg;
 /// </summary>
 public class VideoRenderer
 {
+    private static readonly TimeSpan ProcessDrainTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan RenderProcessTimeout = TimeSpan.FromMinutes(20);
+    private static readonly TimeSpan ProcessPollInterval = TimeSpan.FromMilliseconds(500);
     private readonly FfmpegEnvironment _env;
 
     public VideoRenderer(FfmpegEnvironment env)
@@ -822,7 +825,23 @@ public class VideoRenderer
         };
     }
 
-    public async Task<RenderResult> RenderAsync(
+    public Task<RenderResult> RenderAsync(
+        OutputVideoPlan plan,
+        string outputPath,
+        CancellationToken ct = default,
+        IProgress<string>? progress = null,
+        VideoCompressionOptions? compression = null,
+        AudioSettings? audioSettings = null,
+        ResolvedMixcutOptions? resolvedOptions = null,
+        AdvancedRenderOptions? advancedOptions = null)
+    {
+        // 渲染命令构建、进程启动和管道读取都不能占用 WPF 主线程。
+        return Task.Run(
+            () => RenderCoreAsync(plan, outputPath, ct, progress, compression, audioSettings, resolvedOptions, advancedOptions),
+            ct);
+    }
+
+    private async Task<RenderResult> RenderCoreAsync(
         OutputVideoPlan plan,
         string outputPath,
         CancellationToken ct = default,
@@ -834,46 +853,170 @@ public class VideoRenderer
     {
         var psi = BuildRenderProcess(plan, outputPath, compression, audioSettings, resolvedOptions, advancedOptions);
         var process = new Process { StartInfo = psi };
+        var startedAt = DateTimeOffset.Now;
 
         WriteDebugLog("FFmpeg 命令", $"{psi.FileName} {psi.Arguments}");
 
-        var stderr = new StringBuilder();
-        process.ErrorDataReceived += (_, e) =>
-        {
-            if (e.Data == null)
-                return;
-
-            stderr.AppendLine(e.Data);
-            progress?.Report(e.Data);
-        };
-
+        VideoPipelineLog.Write("VideoRenderer.Render.process-create", $"output={outputPath} segments={plan.Segments.Count} duration={plan.TotalDurationSeconds:F2}");
         process.Start();
-        process.BeginErrorReadLine();
+        WriteDebugLog("FFmpeg render started", $"pid={SafeProcessId(process)} output={outputPath}");
+        VideoPipelineLog.Write("VideoRenderer.Render.process-start", $"pid={SafeProcessId(process)} output={outputPath}");
+        var stderrTask = ReadStreamToEndAsync(process.StandardError, progress, ct);
+        var stdoutDrainTask = process.StandardOutput.ReadToEndAsync(ct);
 
         try
         {
-            await process.WaitForExitAsync(ct);
+            var exited = await WaitForExitByPollingAsync(process, RenderProcessTimeout, ct).ConfigureAwait(false);
+            if (!exited)
+            {
+                WriteDebugLog("FFmpeg render timeout", $"pid={SafeProcessId(process)} timeout={RenderProcessTimeout.TotalMinutes:F0}m output={outputPath}");
+                VideoPipelineLog.Write("VideoRenderer.Render.timeout", $"pid={SafeProcessId(process)} timeout={RenderProcessTimeout.TotalMinutes:F0}m output={outputPath}");
+                TryKillProcessTree(process);
+                var timeoutLog = await DrainCompletedOrPartialAsync(stdoutDrainTask, stderrTask).ConfigureAwait(false);
+                return new RenderResult
+                {
+                    Success = false,
+                    ExitCode = -2,
+                    OutputPath = outputPath,
+                    FfmpegLog = $"FFmpeg render timeout after {RenderProcessTimeout.TotalMinutes:F0} minutes.\n{timeoutLog}"
+                };
+            }
+
+            WriteDebugLog("FFmpeg process exited", $"pid={SafeProcessId(process)} exit={process.ExitCode} elapsed={(DateTimeOffset.Now - startedAt).TotalSeconds:F1}s output={outputPath}");
+            VideoPipelineLog.Write("VideoRenderer.Render.process-exit", $"pid={SafeProcessId(process)} exit={process.ExitCode} elapsed={(DateTimeOffset.Now - startedAt).TotalSeconds:F1}s output={outputPath}");
+            var drainTask = Task.WhenAll(stdoutDrainTask, stderrTask);
+            var completedTask = await Task.WhenAny(drainTask, Task.Delay(ProcessDrainTimeout)).ConfigureAwait(false);
+            var stderr = completedTask == drainTask
+                ? await TryReadCompletedStderrAsync(stderrTask).ConfigureAwait(false)
+                : await DrainCompletedOrPartialAsync(stdoutDrainTask, stderrTask).ConfigureAwait(false);
+            WriteDebugLog(
+                completedTask == drainTask ? "FFmpeg drain completed" : "FFmpeg drain timeout",
+                $"pid={SafeProcessId(process)} exit={process.ExitCode} stderrChars={stderr.Length} output={outputPath}");
+            VideoPipelineLog.Write(
+                completedTask == drainTask ? "VideoRenderer.Render.drain-done" : "VideoRenderer.Render.drain-timeout",
+                $"pid={SafeProcessId(process)} exit={process.ExitCode} stderrChars={stderr.Length} output={outputPath}");
             return new RenderResult
             {
                 Success = process.ExitCode == 0,
                 ExitCode = process.ExitCode,
                 OutputPath = outputPath,
-                FfmpegLog = stderr.ToString()
+                FfmpegLog = stderr
             };
         }
         catch (OperationCanceledException)
         {
-            if (!process.HasExited)
-                process.Kill(entireProcessTree: true);
+            WriteDebugLog("FFmpeg render cancelled", $"pid={SafeProcessId(process)} output={outputPath}");
+            VideoPipelineLog.Write("VideoRenderer.Render.cancelled", $"pid={SafeProcessId(process)} output={outputPath}");
+            TryKillProcessTree(process);
 
+            var stderr = await TryReadCompletedStderrAsync(stderrTask).ConfigureAwait(false);
             return new RenderResult
             {
                 Success = false,
                 ExitCode = -1,
                 OutputPath = outputPath,
-                FfmpegLog = stderr.ToString(),
+                FfmpegLog = stderr,
                 Cancelled = true
             };
+        }
+        catch (Exception ex)
+        {
+            WriteDebugLog("FFmpeg render exception", $"{ex.GetType().Name}: {ex.Message} output={outputPath}");
+            VideoPipelineLog.Write("VideoRenderer.Render.exception", $"{ex.GetType().Name}: {ex.Message} output={outputPath}");
+            TryKillProcessTree(process);
+            var stderr = await TryReadCompletedStderrAsync(stderrTask).ConfigureAwait(false);
+            return new RenderResult
+            {
+                Success = false,
+                ExitCode = -3,
+                OutputPath = outputPath,
+                FfmpegLog = $"{ex.GetType().Name}: {ex.Message}\n{stderr}"
+            };
+        }
+    }
+
+    private static async Task<string> ReadStreamToEndAsync(
+        StreamReader reader,
+        IProgress<string>? progress,
+        CancellationToken ct)
+    {
+        var buffer = new StringBuilder();
+        while (true)
+        {
+            var line = await reader.ReadLineAsync(ct).ConfigureAwait(false);
+            if (line == null)
+                break;
+
+            buffer.AppendLine(line);
+            progress?.Report(line);
+        }
+
+        return buffer.ToString();
+    }
+
+    private static async Task<bool> WaitForExitByPollingAsync(Process process, TimeSpan timeout, CancellationToken ct)
+    {
+        var startedAt = Environment.TickCount64;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (process.HasExited)
+                return true;
+
+            if (Environment.TickCount64 - startedAt > timeout.TotalMilliseconds)
+                return false;
+
+            await Task.Delay(ProcessPollInterval, ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task<string> TryReadCompletedStderrAsync(Task<string> stderrTask)
+    {
+        try
+        {
+            return stderrTask.IsCompleted ? await stderrTask.ConfigureAwait(false) : string.Empty;
+        }
+        catch
+        {
+            return string.Empty;
+        }
+    }
+
+    private static async Task<string> DrainCompletedOrPartialAsync(Task<string> stdoutTask, Task<string> stderrTask)
+    {
+        try
+        {
+            await Task.WhenAny(Task.WhenAll(stdoutTask, stderrTask), Task.Delay(ProcessDrainTimeout)).ConfigureAwait(false);
+            return stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
+        }
+        catch
+        {
+            return stderrTask.IsCompletedSuccessfully ? stderrTask.Result : string.Empty;
+        }
+    }
+
+    private static int SafeProcessId(Process process)
+    {
+        try
+        {
+            return process.Id;
+        }
+        catch
+        {
+            return -1;
+        }
+    }
+
+    private static void TryKillProcessTree(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(entireProcessTree: true);
+        }
+        catch
+        {
+            // ignore
         }
     }
 

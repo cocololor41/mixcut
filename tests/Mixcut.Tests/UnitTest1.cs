@@ -2120,6 +2120,22 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void ExportProfile_WhenOnlyPlatformProfileSelected_CanBeUnchecked()
+    {
+        // Arrange
+        using var vm = new MainViewModel();
+        vm.ApplyPlatformPresetCommand.Execute("bilibili");
+        var profile = Assert.Single(vm.ExportProfiles);
+
+        // Act
+        profile.Enabled = false;
+
+        // Assert
+        Assert.False(profile.Enabled);
+        Assert.All(vm.ExportProfiles, p => Assert.False(p.Enabled));
+    }
+
+    [Fact]
     public void YoloTagger_AcceptsDebugLogAndInvokesIt()
     {
         // Arrange

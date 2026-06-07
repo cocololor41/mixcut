@@ -22,11 +22,68 @@ public partial class MainViewModel
     partial void OnMinOutputDurationSecondsChanged(double value)
     {
         RefreshCompressionPresentation();
+        RefreshCapacityEstimate();
     }
 
     partial void OnMaxOutputDurationSecondsChanged(double value)
     {
         RefreshCompressionPresentation();
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnOutputCountChanged(int value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnMinSegmentDurationSecondsChanged(double value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnMaxSegmentDurationSecondsChanged(double value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnMinSegmentsPerOutputChanged(int value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnMaxSegmentsPerOutputChanged(int value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnSourceUsageStrategyIndexChanged(int value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnAllowSameSourceAcrossOutputsChanged(bool value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnAllowSameSegmentReuseChanged(bool value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnPreventSameSourceAdjacentChanged(bool value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnReuseLevelIndexChanged(int value)
+    {
+        RefreshCapacityEstimate();
+    }
+
+    partial void OnRandomizeSegmentOrderChanged(bool value)
+    {
+        RefreshCapacityEstimate();
     }
 
     partial void OnCompressionVideoCodecIndexChanged(int value)
@@ -113,6 +170,21 @@ public partial class MainViewModel
     partial void OnBgmAudioPathChanged(string value)
     {
         RefreshTimelinePresentation();
+        ScheduleBeatDetectionForCurrentBgm();
+    }
+
+    partial void OnEnableBeatSyncChanged(bool value)
+    {
+        ScheduleBeatDetectionForCurrentBgm();
+    }
+
+    partial void OnBeatDetectionModeIndexChanged(int value)
+    {
+        ScheduleBeatDetectionForCurrentBgm();
+    }
+
+    partial void OnBeatRmsSensitivityDbChanged(double value)
+    {
         ScheduleBeatDetectionForCurrentBgm();
     }
 
@@ -331,6 +403,23 @@ public partial class MainViewModel
     {
         BgmAudioPath = string.Empty;
         BeatQualityText = "未检测";
+    }
+
+    [RelayCommand]
+    private void DetectBeatQuality()
+    {
+        if (!EnableBgmMix)
+            EnableBgmMix = true;
+        if (!EnableBeatSync)
+            EnableBeatSync = true;
+
+        if (string.IsNullOrWhiteSpace(BgmAudioPath))
+        {
+            BeatQualityText = "请先选择 BGM";
+            return;
+        }
+
+        ScheduleBeatDetectionForCurrentBgm();
     }
 
     [RelayCommand]
@@ -609,11 +698,8 @@ public partial class MainViewModel
         if (HasAvailableSubtitleSource(segments, advancedOptions))
             return true;
 
-        MessageBox.Show(
-            "当前未找到可用字幕来源。请手动选择 .srt/.vtt 字幕文件、放置同名字幕文件，或先通过 AI 转写生成字幕缓存后再生成。",
-            "字幕提示",
-            MessageBoxButton.OK,
-            MessageBoxImage.Information);
+        CapacityStatusText = "字幕不可用：未找到 .srt/.vtt、同名字幕或 AI 字幕缓存，已停止当前生成/预览。";
+        Log("字幕不可用：未找到可用字幕来源。请手动选择 .srt/.vtt、放置同名字幕，或先生成 AI 字幕缓存。");
         return false;
     }
 

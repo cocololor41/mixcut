@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace Mixcut.FFmpeg.Analysis;
 
-/// <summary>使用 FFmpeg 从视频中提取低分辨率帧到临时目录</summary>
+/// <summary>Use FFmpeg to extract low-resolution frames into a temporary directory.</summary>
 public class FrameExtractor
 {
     private readonly FfmpegEnvironment _env;
@@ -21,9 +21,10 @@ public class FrameExtractor
         IProgress<double>? progress = null)
     {
         if (_env.FfmpegPath == null)
-            return new FrameExtractionResult { ErrorMessage = "FFmpeg 未找到" };
+            return new FrameExtractionResult { ErrorMessage = "FFmpeg not found" };
 
         Directory.CreateDirectory(outputDir);
+        VideoPipelineLog.Write("FrameExtractor.ExtractFrames.start", $"input={videoPath} outputDir={outputDir} fps={fps:F2} width={width}");
 
         var pattern = Path.Combine(outputDir, "frame_%06d.jpg");
         var psi = new ProcessStartInfo
@@ -35,33 +36,66 @@ public class FrameExtractor
             CreateNoWindow = true
         };
 
-        var process = new Process { StartInfo = psi };
+        using var process = new Process { StartInfo = psi };
+        var errorReadCompleted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        process.ErrorDataReceived += (_, e) =>
+        {
+            if (e.Data == null)
+                errorReadCompleted.TrySetResult();
+        };
+
         process.Start();
+        var startedAt = DateTimeOffset.Now;
+        VideoPipelineLog.Write("FrameExtractor.ExtractFrames.process-start", $"pid={SafeProcessId(process)} input={videoPath}");
         process.BeginErrorReadLine();
 
         try
         {
-            await process.WaitForExitAsync(ct);
+            await process.WaitForExitAsync(ct).ConfigureAwait(false);
+            VideoPipelineLog.Write(
+                "FrameExtractor.ExtractFrames.process-exit",
+                $"pid={SafeProcessId(process)} exit={process.ExitCode} elapsed={(DateTimeOffset.Now - startedAt).TotalSeconds:F2}s input={videoPath}");
+            await errorReadCompleted.Task.WaitAsync(ct).ConfigureAwait(false);
+            VideoPipelineLog.Write("FrameExtractor.ExtractFrames.stderr-drained", $"pid={SafeProcessId(process)} input={videoPath}");
         }
         catch (OperationCanceledException)
         {
-            if (!process.HasExited) process.Kill(true);
-            return new FrameExtractionResult { ErrorMessage = "已取消" };
+            if (!process.HasExited)
+                process.Kill(true);
+
+            VideoPipelineLog.Write("FrameExtractor.ExtractFrames.cancelled", $"pid={SafeProcessId(process)} input={videoPath}");
+            return new FrameExtractionResult { ErrorMessage = "Cancelled" };
         }
 
         if (process.ExitCode != 0)
-            return new FrameExtractionResult { ErrorMessage = $"FFmpeg 退出码 {process.ExitCode}" };
+        {
+            VideoPipelineLog.Write("FrameExtractor.ExtractFrames.failed", $"pid={SafeProcessId(process)} exit={process.ExitCode} input={videoPath}");
+            return new FrameExtractionResult { ErrorMessage = $"FFmpeg exit code {process.ExitCode}" };
+        }
 
         var frames = Directory.GetFiles(outputDir, "frame_*.jpg")
             .OrderBy(f => f)
             .ToList();
 
+        VideoPipelineLog.Write("FrameExtractor.ExtractFrames.done", $"frames={frames.Count} input={videoPath} outputDir={outputDir}");
         return new FrameExtractionResult
         {
             Success = true,
             FramePaths = frames,
             FrameInterval = 1.0 / fps
         };
+    }
+
+    private static int SafeProcessId(Process process)
+    {
+        try
+        {
+            return process.Id;
+        }
+        catch
+        {
+            return -1;
+        }
     }
 }
 

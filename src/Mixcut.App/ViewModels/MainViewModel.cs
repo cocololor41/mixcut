@@ -57,6 +57,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 #pragma warning restore CS0618
     private CancellationTokenSource? _renderCts;
     private CancellationTokenSource? _beatDetectionCts;
+    private CancellationTokenSource? _uiWatchdogCts;
 
     // 持久化：记住用户上一次选择的目录
     private string _lastVideoDir = string.Empty;
@@ -71,11 +72,27 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private readonly LibVLC? _libVlc;
     private readonly MediaPlayer? _mediaPlayer;
+    private Media? _currentMedia;
     private bool _syncingPositionFromPlayer;
     private int _pendingProgressUiUpdate;
     private long _latestPlayerTimeMs;
     private long _latestPlayerLengthMs;
+    private long _knownPlayerLengthMs;
+    private long _lastProgressUiFlushMs;
+    private long _lastUiWatchdogPongMs = Environment.TickCount64;
+    private long _lastUiWatchdogLogMs;
+    private long _lastLibVlcTimeLogMs;
+    private long _uiWatchdogPingVersion;
+    private long _uiWatchdogPongVersion;
+    private long _playbackCommandRequestVersion;
+    private string _lastUiActivity = "startup";
+    private string _lastPlaybackCommand = "none";
     private long _lastPlayPauseCommandAtMs = -PlayPauseDebounceMilliseconds;
+    private int _playMediaRequestVersion;
+    private readonly SemaphoreSlim _playbackCommandGate = new(1, 1);
+    private readonly SemaphoreSlim _materialAssetGenerationGate = new(2, 2);
+    private CancellationTokenSource? _playbackCts;
+    private CancellationTokenSource? _previewTrackAssetCts;
     private int _previewTrackAssetVersion;
     private string _previewTrackAssetRequestKey = string.Empty;
     /// <summary>用户正在拖拽进度条，此时禁止 VLC TimeChanged 回写 PositionSeconds</summary>
@@ -135,6 +152,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _beatDetectionCts?.Cancel();
         try { _beatDetectionCts?.Dispose(); } catch { }
         _beatDetectionCts = null;
+        _uiWatchdogCts?.Cancel();
+        try { _uiWatchdogCts?.Dispose(); } catch { }
+        _uiWatchdogCts = null;
+        _playbackCts?.Cancel();
+        try { _playbackCts?.Dispose(); } catch { }
+        _playbackCts = null;
+        _previewTrackAssetCts?.Cancel();
+        try { _previewTrackAssetCts?.Dispose(); } catch { }
+        _previewTrackAssetCts = null;
 
         // 1) 断开 VideoView ↔ MediaPlayer，停止 WPF 渲染线程访问
         try
@@ -148,6 +174,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_mediaPlayer != null)
         {
             try { _mediaPlayer.Stop(); } catch { }
+            try { _currentMedia?.Dispose(); } catch { }
+            _currentMedia = null;
             try { _mediaPlayer.Dispose(); } catch { }
         }
 
@@ -155,6 +183,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { _libVlc?.Dispose(); } catch { }
 
         try { _presetDb?.Dispose(); } catch { }
+        try { _playbackCommandGate.Dispose(); } catch { }
+        try { _materialAssetGenerationGate.Dispose(); } catch { }
 
         Log("MainViewModel 已释放所有资源");
     }
@@ -333,15 +363,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         ? _licenseTraceService.Current.EditionName
         : "体验版";
 
-    public string CropStrategyText => BuildPresetProbabilityText("裁剪缩放", GetSelectedStylePreset()?.CropProbability);
+    public string CropStrategyText => BuildResolvedProbabilityText("裁剪缩放", options => options.CropProbability);
 
-    public string ColorStrategyText => BuildPresetProbabilityText("颜色微调", GetSelectedStylePreset()?.ColorAdjustProbability);
+    public string ColorStrategyText => BuildResolvedProbabilityText("颜色微调", options => options.ColorAdjustProbability);
 
-    public string SpeedStrategyText => BuildPresetProbabilityText("轻微变速", GetSelectedStylePreset()?.SpeedProbability);
+    public string SpeedStrategyText => BuildResolvedProbabilityText("轻微变速", options => options.SpeedProbability);
 
-    public string BlurStrategyText => BuildPresetProbabilityText("模糊背景", GetSelectedStylePreset()?.BlurBorderProbability);
+    public string BlurStrategyText => BuildResolvedProbabilityText("模糊背景", options => options.BlurBorderProbability);
 
-    public string MirrorStrategyText => BuildPresetProbabilityText("镜像翻转", GetSelectedStylePreset()?.HFlipProbability);
+    public string MirrorStrategyText => BuildResolvedProbabilityText("镜像翻转", options => options.HFlipProbability);
 
     // 组片评估信息
     [ObservableProperty]
@@ -695,6 +725,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasCoverCandidates => CoverCandidates.Count > 0;
     public bool HasPlatformSafeAreaOverlays => PlatformSafeAreaOverlays.Count > 0;
+    public bool HasCoverImage => !string.IsNullOrWhiteSpace(CoverImagePath);
+    public string CoverPreviewStatusText => HasCoverImage
+        ? Path.GetFileName(CoverImagePath)
+        : "暂无封面，点击抽帧封面或推荐封面";
+    public string SelectedCoverCandidateInfo => SelectedCoverCandidate == null
+        ? "当前封面：未选择候选"
+        : $"当前封面：{SelectedCoverCandidate.TimestampSeconds:F1}s，评分 {SelectedCoverCandidate.Score:F0}，{SelectedCoverCandidate.Reason}";
 
     [ObservableProperty]
     private ObservableCollection<TimelineSegmentItem> _timelineSegments = new();
@@ -807,9 +844,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public List<string> TransitionTypeNames { get; } = new()
     {
-        "随机 fade/dissolve",
-        "仅 fade",
-        "仅 dissolve"
+        "随机 渐隐/溶解",
+        "仅 渐隐",
+        "仅 溶解"
     };
 
     public List<string> BeatDetectionModeNames { get; } = new()
@@ -892,6 +929,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var value = Math.Clamp(probability ?? 0, 0, 1);
         return $"{label}：{value:P0}";
+    }
+
+    private string BuildResolvedProbabilityText(string label, Func<ResolvedMixcutOptions, double> selector)
+    {
+        var ct = GetSelectedContentTemplate();
+        var sp = GetSelectedStylePreset();
+        if (ct == null || sp == null)
+            return BuildPresetProbabilityText(label, null);
+
+        var resolved = MixcutPresetResolver.Resolve(ct, sp, null, IntensityToMultiplier(IntensityLevel));
+        return BuildPresetProbabilityText(label, selector(resolved));
     }
 
     private void NotifyStrategyCapabilityTextChanged()
@@ -1231,11 +1279,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnExportProfileChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(ExportProfile.Enabled) || ExportProfiles.Count == 0)
-            return;
-
-        if (ExportProfiles.All(p => !p.Enabled) && sender is ExportProfile profile)
-            profile.Enabled = true;
+        if (e.PropertyName == nameof(ExportProfile.Enabled))
+            OnPropertyChanged(nameof(ExportProfiles));
     }
 
     [RelayCommand]
@@ -1420,10 +1465,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             LibVLCSharp.Shared.Core.Initialize();
-            _libVlc = new LibVLC();
+            _libVlc = new LibVLC("--avcodec-hw=none", "--no-video-title-show");
             _mediaPlayer = new MediaPlayer(_libVlc);
-            _mediaPlayer.EnableHardwareDecoding = true;
+            _mediaPlayer.EnableHardwareDecoding = false;
             _mediaPlayer.Volume = Volume;
+            VideoPipelineLog.Write("LibVLC.init.done", "args=--avcodec-hw=none --no-video-title-show hardwareDecoding=false");
             Log("LibVLC 初始化成功");
         }
         catch (Exception ex)
@@ -1434,16 +1480,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (_mediaPlayer == null)
             return;
 
+        StartUiWatchdog();
+
         _mediaPlayer.Playing += (_, _) =>
         {
+            VideoPipelineLog.Write("LibVLC.Playing", $"media={Path.GetFileName(_currentMediaPath ?? string.Empty)} time={_mediaPlayer.Time} length={_mediaPlayer.Length}");
             PostToUi(() => IsPlaying = true);
         };
         _mediaPlayer.Paused += (_, _) =>
         {
+            VideoPipelineLog.Write("LibVLC.Paused", $"media={Path.GetFileName(_currentMediaPath ?? string.Empty)} time={_mediaPlayer.Time} length={_mediaPlayer.Length}");
             PostToUi(() => IsPlaying = false);
         };
         _mediaPlayer.Stopped += (_, _) =>
         {
+            VideoPipelineLog.Write("LibVLC.Stopped", $"media={Path.GetFileName(_currentMediaPath ?? string.Empty)} time={_mediaPlayer.Time} length={_mediaPlayer.Length}");
             PostToUi(() =>
             {
                 if (_disposed) return;
@@ -1453,6 +1504,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
         _mediaPlayer.EndReached += (_, _) =>
         {
+            VideoPipelineLog.Write("LibVLC.EndReached", $"media={Path.GetFileName(_currentMediaPath ?? string.Empty)} time={_mediaPlayer.Time} length={_mediaPlayer.Length}");
             PostToUi(() =>
             {
                 if (_disposed) return;
@@ -1463,7 +1515,29 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
         _mediaPlayer.TimeChanged += (_, e) =>
         {
-            QueueProgressUpdateFromPlayer(e.Time, _mediaPlayer.Length);
+            var now = Environment.TickCount64;
+            if (now - Interlocked.Read(ref _lastLibVlcTimeLogMs) >= 1000)
+            {
+                Interlocked.Exchange(ref _lastLibVlcTimeLogMs, now);
+                VideoPipelineLog.Write("LibVLC.TimeChanged", $"time={e.Time} length={Interlocked.Read(ref _knownPlayerLengthMs)} media={Path.GetFileName(_currentMediaPath ?? string.Empty)}");
+            }
+            QueueProgressUpdateFromPlayer(e.Time, Interlocked.Read(ref _knownPlayerLengthMs));
+        };
+        _mediaPlayer.LengthChanged += (_, e) =>
+        {
+            VideoPipelineLog.Write("LibVLC.LengthChanged", $"length={e.Length} media={Path.GetFileName(_currentMediaPath ?? string.Empty)}");
+            Interlocked.Exchange(ref _knownPlayerLengthMs, e.Length);
+            QueueProgressUpdateFromPlayer(Interlocked.Read(ref _latestPlayerTimeMs), e.Length);
+        };
+        _mediaPlayer.EncounteredError += (_, _) =>
+        {
+            VideoPipelineLog.Write("LibVLC.EncounteredError", $"media={Path.GetFileName(_currentMediaPath ?? string.Empty)} time={_mediaPlayer.Time} length={_mediaPlayer.Length}");
+            Log("Playback encountered LibVLC error.");
+            PostToUi(() =>
+            {
+                if (_disposed) return;
+                IsPlaying = false;
+            });
         };
     }
 

@@ -14,7 +14,9 @@ public partial class PreviewPanel : UserControl
     private MainViewModel? _vm;
     private HwndSource? _hwndSource;
     private PropertyChangedEventHandler? _vmPropertyChangedHandler;
-
+    private Visibility _lastPlayerVisibility = Visibility.Hidden;
+    private Visibility _lastGuideVisibility = Visibility.Visible;
+    private long _lastSizeLogMs;
     private const int WM_LBUTTONDOWN = 0x0201;
 
     public PreviewPanel()
@@ -27,8 +29,10 @@ public partial class PreviewPanel : UserControl
     private void OnLoaded(object sender, RoutedEventArgs e)
     {
         // HwndHost 的原生窗口吞噬所有 WPF 鼠标事件，只能用 Win32 消息钩子拦截
-        _hwndSource = PresentationSource.FromVisual(this) as HwndSource;
-        _hwndSource?.AddHook(WndProc);
+        Mixcut.FFmpeg.VideoPipelineLog.Write(
+            "PreviewPanel.Loaded",
+            $"player={PlayerView.ActualWidth:F0}x{PlayerView.ActualHeight:F0} panel={ActualWidth:F0}x{ActualHeight:F0}");
+        _hwndSource = null;
         UpdatePreviewTrackZoomLayout();
         UpdatePreviewTrackProgressIndicator();
     }
@@ -67,7 +71,9 @@ public partial class PreviewPanel : UserControl
             vm.VideoView = PlayerView;
             PlayerView.Background = Brushes.Black;
             PlayerView.Visibility = Visibility.Hidden;
+            Mixcut.FFmpeg.VideoPipelineLog.Write("PreviewPanel.MediaPlayer.attach.start", $"hasMediaPlayer={vm.MediaPlayer != null}");
             PlayerView.MediaPlayer = vm.MediaPlayer;
+            Mixcut.FFmpeg.VideoPipelineLog.Write("PreviewPanel.MediaPlayer.attach.done", $"hasMediaPlayer={PlayerView.MediaPlayer != null}");
             _vmPropertyChangedHandler = (_, args) => OnViewModelPropertyChanged(vm, args);
             vm.PropertyChanged += _vmPropertyChangedHandler;
             SyncPreviewSurfaceVisibility(vm);
@@ -89,7 +95,7 @@ public partial class PreviewPanel : UserControl
             args.PropertyName == nameof(MainViewModel.DurationSeconds) ||
             args.PropertyName == nameof(MainViewModel.HasPreviewTrackMedia))
         {
-            UpdatePreviewTrackZoomLayout();
+            UpdatePreviewTrackZoomLayout(scrollToPosition: true);
         }
 
         if (args.PropertyName == nameof(MainViewModel.PositionSeconds) ||
@@ -107,6 +113,14 @@ public partial class PreviewPanel : UserControl
         var shouldShowVideoSurface = vm.HasPreviewMedia && vm.ShowVideoSurface;
         PlayerView.Visibility = shouldShowVideoSurface ? Visibility.Visible : Visibility.Hidden;
         PreviewEmptyGuide.Visibility = shouldShowVideoSurface ? Visibility.Collapsed : Visibility.Visible;
+        if (PlayerView.Visibility != _lastPlayerVisibility || PreviewEmptyGuide.Visibility != _lastGuideVisibility)
+        {
+            _lastPlayerVisibility = PlayerView.Visibility;
+            _lastGuideVisibility = PreviewEmptyGuide.Visibility;
+            Mixcut.FFmpeg.VideoPipelineLog.Write(
+                "PreviewPanel.SurfaceVisibility.changed",
+                $"player={PlayerView.Visibility} guide={PreviewEmptyGuide.Visibility} hasPreview={vm.HasPreviewMedia} showVideo={vm.ShowVideoSurface}");
+        }
     }
 
     /// <summary>Win32 消息钩子已处理点击事件，此方法不再需要但保留以备他用</summary>
@@ -198,6 +212,14 @@ public partial class PreviewPanel : UserControl
 
     private void PreviewTrackViewport_SizeChanged(object sender, SizeChangedEventArgs e)
     {
+        var now = Environment.TickCount64;
+        if (now - _lastSizeLogMs >= 1000)
+        {
+            _lastSizeLogMs = now;
+            Mixcut.FFmpeg.VideoPipelineLog.Write(
+                "PreviewPanel.TrackViewport.size",
+                $"old={e.PreviousSize.Width:F0}x{e.PreviousSize.Height:F0} new={e.NewSize.Width:F0}x{e.NewSize.Height:F0}");
+        }
         UpdatePreviewTrackZoomLayout();
         UpdatePreviewTrackProgressIndicator();
     }
@@ -219,8 +241,12 @@ public partial class PreviewPanel : UserControl
         var ratio = Math.Clamp(pos.X / Math.Max(1, PreviewTrackViewport.ActualWidth), 0, 1);
         var targetSeconds = ratio * _vm.DurationSeconds;
 
+        Mixcut.FFmpeg.VideoPipelineLog.Write(
+            "PreviewPanel.TrackViewport.seek-click",
+            $"x={pos.X:F0} width={PreviewTrackViewport.ActualWidth:F0} target={targetSeconds:F2} duration={_vm.DurationSeconds:F2}");
         _vm.PositionSeconds = targetSeconds;
         _vm.Seek(targetSeconds);
+        e.Handled = true;
     }
 
     private void PreviewTrackViewport_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
@@ -264,13 +290,12 @@ public partial class PreviewPanel : UserControl
         Canvas.SetLeft(PreviewProgressHandle, Math.Clamp(x - PreviewProgressHandle.Width / 2, 0, Math.Max(0, width - PreviewProgressHandle.Width)));
         Canvas.SetTop(PreviewProgressHandle, 2);
 
-        PreviewProgressLabel.UpdateLayout();
         var labelWidth = Math.Max(PreviewProgressLabel.ActualWidth, 44);
         Canvas.SetLeft(PreviewProgressLabel, Math.Clamp(x - labelWidth / 2, 0, Math.Max(0, width - labelWidth)));
         Canvas.SetTop(PreviewProgressLabel, 16);
     }
 
-    private void UpdatePreviewTrackZoomLayout()
+    private void UpdatePreviewTrackZoomLayout(bool scrollToPosition = false)
     {
         if (_vm == null)
             return;
@@ -292,7 +317,8 @@ public partial class PreviewPanel : UserControl
         PreviewTrackTicksCanvas.Width = contentWidth;
         if (Math.Abs(_vm.PreviewTrackContentWidth - contentWidth) > 0.5)
             _vm.PreviewTrackContentWidth = Math.Round(contentWidth);
-        ScrollPreviewTrackToCurrentPosition();
+        if (scrollToPosition)
+            ScrollPreviewTrackToCurrentPosition();
     }
 
     private void ScrollPreviewTrackToCurrentPosition()

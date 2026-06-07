@@ -459,11 +459,16 @@ public partial class MainViewModel
         var coverDir = Path.Combine(ResolveOutputDirectory(), "covers");
         var coverPath = Path.Combine(coverDir, $"{Path.GetFileNameWithoutExtension(sourcePath)}_cover.jpg");
         var at = PositionSeconds > 0 ? PositionSeconds : 1.0;
+        VideoPipelineLog.Write("Cover.ExtractFrame.start", $"source={sourcePath} output={coverPath} at={at:F2}");
         var extracted = await new FfmpegExecutor(_ffEnv).ExtractFrameAsync(sourcePath, coverPath, at);
         if (string.IsNullOrWhiteSpace(extracted))
+        {
+            VideoPipelineLog.Write("Cover.ExtractFrame.failed", $"source={sourcePath} output={coverPath} at={at:F2}");
             return;
+        }
 
         CoverImagePath = extracted;
+        VideoPipelineLog.Write("Cover.ExtractFrame.done", $"source={sourcePath} output={extracted} at={at:F2}");
         SelectedCoverCandidate = new CoverCandidateItem { ImagePath = extracted, TimestampSeconds = at, Score = 80, Reason = "当前预览帧" };
         Log($"已抽帧封面: {CoverImagePath}");
     }
@@ -484,15 +489,21 @@ public partial class MainViewModel
         var coverDir = Path.Combine(ResolveOutputDirectory(), "covers");
         var executor = new FfmpegExecutor(_ffEnv);
         var sampleCount = 8;
+        VideoPipelineLog.Write("Cover.GenerateCandidates.start", $"source={sourcePath} duration={duration:F2} samples={sampleCount}");
         for (var i = 0; i < sampleCount; i++)
         {
             var at = Math.Clamp(duration * (i + 1) / (sampleCount + 1), 0.5, Math.Max(0.5, duration - 0.5));
             var path = Path.Combine(coverDir, $"{Path.GetFileNameWithoutExtension(sourcePath)}_cover_{i + 1:00}.jpg");
+            VideoPipelineLog.Write("Cover.GenerateCandidates.extract.start", $"index={i + 1} at={at:F2} output={path}");
             var extracted = await executor.ExtractFrameAsync(sourcePath, path, at);
             if (string.IsNullOrWhiteSpace(extracted) || !File.Exists(extracted))
+            {
+                VideoPipelineLog.Write("Cover.GenerateCandidates.extract.failed", $"index={i + 1} at={at:F2} output={path}");
                 continue;
+            }
 
             var score = ScoreCoverFrame(extracted, out var reason);
+            VideoPipelineLog.Write("Cover.GenerateCandidates.score", $"index={i + 1} score={score:F1} reason={reason} output={extracted}");
             if (score < 35)
                 continue;
 
@@ -511,6 +522,7 @@ public partial class MainViewModel
         if (SelectedCoverCandidate != null)
             CoverImagePath = SelectedCoverCandidate.ImagePath;
         OnPropertyChanged(nameof(HasCoverCandidates));
+        VideoPipelineLog.Write("Cover.GenerateCandidates.done", $"source={sourcePath} kept={CoverCandidates.Count}");
         Log($"已生成封面候选: {CoverCandidates.Count} 张");
     }
 
@@ -530,6 +542,7 @@ public partial class MainViewModel
             ResolveOutputDirectory(),
             "covers",
             $"{Path.GetFileNameWithoutExtension(CoverImagePath)}_{preset.Key}_title.jpg");
+        VideoPipelineLog.Write("Cover.Export.start", $"input={CoverImagePath} output={output} platform={preset.Key} size={preset.Width}x{preset.Height} title={!string.IsNullOrWhiteSpace(CoverTitleText)}");
         if (string.IsNullOrWhiteSpace(CoverTitleText))
         {
             await CoverTitleRenderer.RenderAsync(CoverImagePath, output, string.Empty, preset.Width, preset.Height);
@@ -551,6 +564,7 @@ public partial class MainViewModel
 
         CoverImagePath = output;
         RefreshCoverRiskText();
+        VideoPipelineLog.Write("Cover.Export.done", $"output={output}");
         Log($"已导出封面: {output}");
     }
 
@@ -558,6 +572,13 @@ public partial class MainViewModel
     {
         if (value != null)
             CoverImagePath = value.ImagePath;
+        OnPropertyChanged(nameof(SelectedCoverCandidateInfo));
+    }
+
+    partial void OnCoverImagePathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasCoverImage));
+        OnPropertyChanged(nameof(CoverPreviewStatusText));
     }
 
     partial void OnCoverTitleTextChanged(string value) => RefreshCoverRiskText();

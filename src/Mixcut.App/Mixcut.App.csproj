@@ -23,7 +23,8 @@
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
-    <OutputPath>..\..\deploy\</OutputPath>
+    <MixcutUseDeployOutput Condition="'$(MixcutUseDeployOutput)' == ''">true</MixcutUseDeployOutput>
+    <OutputPath Condition="'$(MixcutUseDeployOutput)' != 'false'">..\..\deploy\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <ApplicationIcon>mixcut.ico</ApplicationIcon>
@@ -43,7 +44,7 @@
   </ItemGroup>
 
   <PropertyGroup>
-    <PublishDir>..\..\deploy\</PublishDir>
+    <PublishDir Condition="'$(MixcutUseDeployOutput)' != 'false'">..\..\deploy\</PublishDir>
   </PropertyGroup>
 
   <Target Name="EnsureFfmpegBinaries" BeforeTargets="Build;Publish">

@@ -43,12 +43,23 @@ public class FfprobeClient
 
         using var process = new Process { StartInfo = psi };
         process.Start();
+        var startedAt = DateTimeOffset.Now;
+        VideoPipelineLog.Write("FfprobeClient.Probe.process-start", $"pid={SafeProcessId(process)} input={filePath}");
 
-        var json = await process.StandardOutput.ReadToEndAsync(ct);
-        await process.WaitForExitAsync(ct);
+        var stdoutTask = process.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = process.StandardError.ReadToEndAsync(ct);
+        await process.WaitForExitAsync(ct).ConfigureAwait(false);
+        await stderrTask.ConfigureAwait(false);
+        var json = await stdoutTask.ConfigureAwait(false);
+        VideoPipelineLog.Write(
+            "FfprobeClient.Probe.process-exit",
+            $"pid={SafeProcessId(process)} exit={process.ExitCode} elapsed={(DateTimeOffset.Now - startedAt).TotalSeconds:F2}s jsonChars={json.Length} input={filePath}");
 
         if (string.IsNullOrWhiteSpace(json))
+        {
+            VideoPipelineLog.Write("FfprobeClient.Probe.empty-output", $"input={filePath}");
             return null;
+        }
 
         // 优先解析 ffprobe 原始输出，避免把本来合法的 Windows 路径再次转义坏。
         using var doc = TryParseProbeJson(filePath, json);
@@ -94,6 +105,18 @@ public class FfprobeClient
         }
 
         return info;
+    }
+
+    private static int SafeProcessId(Process process)
+    {
+        try
+        {
+            return process.Id;
+        }
+        catch
+        {
+            return -1;
+        }
     }
 
     private static JsonDocument? TryParseProbeJson(string filePath, string rawJson)

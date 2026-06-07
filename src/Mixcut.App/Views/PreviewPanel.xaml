@@ -200,6 +200,7 @@
                                                Visibility="{Binding HasPreviewTrackFilmstrip, Converter={StaticResource BoolToVisibility}}" />
 
                                         <ItemsControl ItemsSource="{Binding TimelineSegments}" Margin="0,0,0,24"
+                                                      IsHitTestVisible="False"
                                                       Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}}">
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
@@ -208,20 +209,15 @@
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Button Width="{Binding Width}"
+                                                    <Border Width="{Binding Width}"
                                                             MinWidth="42"
                                                             Height="68"
                                                             Margin="1,2"
-                                                            Padding="0"
-                                                            Command="{Binding DataContext.PreviewTimelineSegmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                            CommandParameter="{Binding}">
-                                                        <Button.Style>
-                                                            <Style TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
-                                                                <Setter Property="Background" Value="#660F172A" />
-                                                                <Setter Property="BorderBrush" Value="{Binding FillHex}" />
-                                                                <Setter Property="BorderThickness" Value="1" />
-                                                            </Style>
-                                                        </Button.Style>
+                                                            Background="#660F172A"
+                                                            BorderBrush="{Binding FillHex}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="3"
+                                                            IsHitTestVisible="False">
                                                         <Grid>
                                                             <Image Source="{Binding ThumbnailPath}" Stretch="UniformToFill"
                                                                    Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}" />
@@ -235,7 +231,7 @@
                                                                 </StackPanel>
                                                             </Border>
                                                         </Grid>
-                                                    </Button>
+                                                    </Border>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
