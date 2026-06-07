@@ -26,7 +26,12 @@ public class WhisperSubtitleGenerator : IAiSubtitleGenerationService
 
     public static string GetDefaultModelsDirectory()
     {
-        return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "tools", "whisper"));
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Mixcut",
+            "Models",
+            "asr",
+            "whisper-tiny");
     }
 
     public static string GetDefaultModelPath(string? modelsDir = null)

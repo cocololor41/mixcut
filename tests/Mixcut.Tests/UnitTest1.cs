@@ -9,6 +9,7 @@ using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Subtitles;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.Core.Services;
+using Mixcut.Core.Services.Analysis;
 using Mixcut.AI;
 using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
@@ -1653,7 +1654,7 @@ public class WhisperSubtitleGeneratorTests
     }
 
     [Fact]
-    public void WhisperModelPath_DefaultUsesToolsWhisper()
+    public void WhisperModelPath_DefaultUsesLocalAppDataModels()
     {
         // Arrange
         var modelPath = WhisperSubtitleGenerator.GetDefaultModelPath();
@@ -1662,7 +1663,7 @@ public class WhisperSubtitleGeneratorTests
         var normalized = modelPath.Replace('\\', '/');
 
         // Assert
-        Assert.Contains("tools/whisper", normalized);
+        Assert.Contains("Mixcut/Models/asr/whisper-tiny", normalized);
         Assert.EndsWith("ggml-tiny.bin", normalized);
     }
 
@@ -2603,6 +2604,218 @@ public class DiagnosticsCollectorTests
 
             // Assert
             Assert.Contains("frame=1", text);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LogManager_LogEvent_WritesJsonlWithBuildFieldsAndCorrelationId()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var logManager = new LogManager(Path.Combine(root, "logs"))
+            {
+                BuildInfo = new DiagnosticBuildInfo
+                {
+                    AppVersion = "1.2.3",
+                    BuildTime = "2026-06-07T00:00:00Z",
+                    CommitHash = "abc123",
+                    RuntimeVersion = "net8",
+                    OSVersion = "Windows"
+                }
+            };
+            var context = DiagnosticContext.Create("corr_test");
+            context.AnalysisJobId = "analysis_test";
+
+            logManager.LogEvent(
+                DiagnosticLogLevel.Information,
+                "analysis.job.start",
+                "start",
+                "analysis",
+                context);
+
+            var jsonl = Directory.EnumerateFiles(Path.Combine(root, "logs", "events"), "*.jsonl").Single();
+            var json = File.ReadAllText(jsonl);
+
+            Assert.Contains("\"correlation_id\":\"corr_test\"", json);
+            Assert.Contains("\"analysis_job_id\":\"analysis_test\"", json);
+            Assert.Contains("\"app_version\":\"1.2.3\"", json);
+            Assert.Contains("\"commit_hash\":\"abc123\"", json);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task AnalysisCacheService_TryGetDetailed_ReturnsStaleReasonWhenVersionChanges()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var sourcePath = Path.Combine(root, "source.mp4");
+            await File.WriteAllTextAsync(sourcePath, "fake video");
+            var cache = new AnalysisCacheService(Path.Combine(root, "cache"));
+            var v1 = new AnalysisVersionInfo { AnalyzerVersion = "a1", RuleVersion = "r1", FeatureVersion = "f1", ModelVersion = "m1" };
+            var metadataV1 = AnalysisCacheMetadata.FromFile(sourcePath, v1);
+            var keyV1 = cache.ComputeCacheKey(sourcePath, metadataV1);
+            await cache.SaveAsync(keyV1, new VideoAnalysisResult { VideoPath = sourcePath, Status = AnalysisStatus.Completed }, metadataV1);
+
+            var v2 = new AnalysisVersionInfo { AnalyzerVersion = "a2", RuleVersion = "r1", FeatureVersion = "f1", ModelVersion = "m1" };
+            var metadataV2 = AnalysisCacheMetadata.FromFile(sourcePath, v2);
+            var keyV2 = cache.ComputeCacheKey(sourcePath, metadataV2);
+
+            var lookup = await cache.TryGetDetailedAsync(keyV2, metadataV2);
+
+            Assert.Equal(AnalysisCacheLookupStatus.Stale, lookup.Status);
+            Assert.Contains("AnalyzerVersionChanged", lookup.StaleReasons);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ModelCheckService_Check_MissingModelRecordsFallbackAndSanitizedPath()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var logManager = new LogManager(Path.Combine(root, "logs"));
+            var missing = Path.Combine(root, "Models", "missing.onnx");
+
+            var summary = new ModelCheckService(logManager).Check(new[]
+            {
+                new ModelDescriptor { Name = "YOLO", Path = missing, Fallback = "rules" }
+            }, DiagnosticContext.Create("corr_model"));
+
+            var status = Assert.Single(summary.Statuses);
+            Assert.False(status.Exists);
+            Assert.Equal("rules", status.Fallback);
+            Assert.Contains("<path:", status.SanitizedPath);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OutputPlanAuditService_BuildDocument_DefaultLimitsCandidatesToTop30()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var sourcePath = Path.Combine(root, "source.mp4");
+            File.WriteAllText(sourcePath, "fake video");
+            var candidates = Enumerable.Range(0, 35)
+                .Select(i => new VideoSegment
+                {
+                    SourceFilePath = sourcePath,
+                    SourceFileName = "source.mp4",
+                    StartSeconds = i,
+                    DurationSeconds = 1,
+                    Score = i / 35.0,
+                    SemanticInfo = new SegmentSemanticInfo { Category = "Test", ClusterId = i % 3, Energy = "Medium" }
+                })
+                .ToList();
+            var plan = new OutputVideoPlan
+            {
+                OutputIndex = 0,
+                OutputFileName = "out.mp4",
+                Segments = candidates.Take(2).ToList(),
+                TotalDurationSeconds = 2
+            };
+            var logManager = new LogManager(Path.Combine(root, "logs"));
+            var service = new OutputPlanAuditService(logManager);
+
+            var doc = service.BuildDocument(
+                "plan1",
+                "corr1",
+                "GeneralMontage",
+                "LightweightRules",
+                new[] { new SourceVideoInfo { FilePath = sourcePath, FileName = "source.mp4", DurationSeconds = 10 } },
+                Array.Empty<VideoAnalysisResult>(),
+                candidates,
+                new[] { plan },
+                null,
+                new { count = 1 },
+                includeAllCandidates: false);
+
+            Assert.Equal(35, doc.CandidateSummary.TotalCount);
+            Assert.Equal(30, doc.CandidateSummary.TopCandidates.Count);
+            Assert.False(doc.CandidateSummary.IncludesAllCandidates);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DiagnosticsCollector_CreateZip_SanitizesLocalPathsAndContainsBuildInfo()
+    {
+        var root = CreateTempDirectory();
+        var outputDir = Path.Combine(root, "out");
+        var logsDir = Path.Combine(root, "logs");
+        Directory.CreateDirectory(outputDir);
+        Directory.CreateDirectory(logsDir);
+        var privatePath = Path.Combine(root, "private", "clip.mp4");
+        File.WriteAllText(Path.Combine(logsDir, "app.log"), $"source={privatePath}");
+        var logManager = new LogManager(logsDir);
+
+        try
+        {
+            var zipPath = new DiagnosticsCollector(logManager).CreateZip(outputDir);
+            using var archive = System.IO.Compression.ZipFile.OpenRead(zipPath);
+            Assert.Contains(archive.Entries, e => e.FullName == "build-info.json");
+            var appLog = archive.GetEntry("app.log");
+            Assert.NotNull(appLog);
+            using var reader = new StreamReader(appLog!.Open());
+            var text = reader.ReadToEnd();
+            Assert.DoesNotContain(privatePath, text);
+            Assert.Contains("<path:", text);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void LogManager_Cleanup_PrunesOldLogsAndKeepsLatestAuditFiles()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var logsDir = Path.Combine(root, "logs");
+            Directory.CreateDirectory(logsDir);
+            Directory.CreateDirectory(Path.Combine(logsDir, "crash"));
+            Directory.CreateDirectory(Path.Combine(logsDir, "audit"));
+            var oldApp = Path.Combine(logsDir, "app-old.log");
+            var oldCrash = Path.Combine(logsDir, "crash", "crash-old.jsonl");
+            File.WriteAllText(oldApp, "old");
+            File.WriteAllText(oldCrash, "old crash");
+            File.SetLastWriteTimeUtc(oldApp, DateTime.UtcNow.AddDays(-20));
+            File.SetLastWriteTimeUtc(oldCrash, DateTime.UtcNow.AddDays(-20));
+            for (var i = 0; i < 105; i++)
+            {
+                var audit = Path.Combine(logsDir, "audit", $"audit-{i:D3}.json");
+                File.WriteAllText(audit, "{}");
+                File.SetLastWriteTimeUtc(audit, DateTime.UtcNow.AddMinutes(-i));
+            }
+
+            new LogManager(logsDir).Cleanup(new LogCleanupOptions { MaxAuditFiles = 100 });
+
+            Assert.False(File.Exists(oldApp));
+            Assert.True(File.Exists(oldCrash));
+            Assert.Equal(100, Directory.EnumerateFiles(Path.Combine(logsDir, "audit"), "*.json").Count());
         }
         finally
         {

@@ -4,6 +4,10 @@ namespace Mixcut.Core.Models.Analysis;
 public class VideoAnalysisResult
 {
     public string VideoPath { get; set; } = string.Empty;
+    public AnalysisStatus Status { get; set; } = AnalysisStatus.NotAnalyzed;
+    public string? StatusReason { get; set; }
+    public string? CacheKey { get; set; }
+    public string? AnalysisJobId { get; set; }
     public double Duration { get; set; }
     public List<FrameFeatures> Frames { get; set; } = new();
     public List<double> FrameDifferences { get; set; } = new();

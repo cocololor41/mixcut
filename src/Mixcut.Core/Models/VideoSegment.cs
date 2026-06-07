@@ -44,6 +44,10 @@ public class VideoSegment
     [JsonIgnore]
     public SegmentFeatures? Features { get; set; }
 
+    /// <summary>轻量语义摘要（规则兜底或本地 AI 分析后填充）</summary>
+    [JsonIgnore]
+    public SegmentSemanticInfo? SemanticInfo { get; set; }
+
     /// <summary>综合评分（评分后填充）</summary>
     [JsonIgnore]
     public double Score { get; set; }
@@ -71,6 +75,7 @@ public class VideoSegment
             RandomWeight = RandomWeight,
             HasAudio = HasAudio,
             Features = Features,
+            SemanticInfo = SemanticInfo,
             Score = Score,
             IsRejected = IsRejected,
             RejectReason = RejectReason

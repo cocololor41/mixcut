@@ -57,6 +57,7 @@
 
                     <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="VideoGrid"
                               ItemsSource="{Binding VideoMaterials}"
+                              SelectedItem="{Binding SelectedVideoMaterial, Mode=TwoWay}"
                               MouseDoubleClick="VideoGrid_MouseDoubleClick">
                         <DataGrid.Resources>
                             <local:DurationConverter x:Key="DurationConverter" />

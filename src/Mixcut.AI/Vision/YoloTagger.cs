@@ -63,7 +63,11 @@ public class YoloTagger
 
     public static string GetDefaultModelsDirectory()
     {
-        return Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "tools", "yolo"));
+        return Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Mixcut",
+            "Models",
+            "detection");
     }
 
     public static string GetDefaultModelPath(string? modelsDir = null)

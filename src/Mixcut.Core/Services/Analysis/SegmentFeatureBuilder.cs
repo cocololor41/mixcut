@@ -18,6 +18,13 @@ public class SegmentFeatureBuilder
             if (analysis == null || analysis.Frames.Count == 0)
             {
                 seg.Features = new SegmentFeatures();
+                seg.SemanticInfo = new SegmentSemanticInfo
+                {
+                    Category = InferCategoryFromPath(seg.SourceFilePath),
+                    ClusterId = -1,
+                    Energy = "Medium",
+                    FallbackReason = "NoFrameAnalysis"
+                };
                 continue;
             }
 
@@ -29,6 +36,13 @@ public class SegmentFeatureBuilder
             if (frames.Count == 0)
             {
                 seg.Features = new SegmentFeatures();
+                seg.SemanticInfo = new SegmentSemanticInfo
+                {
+                    Category = InferCategoryFromPath(seg.SourceFilePath),
+                    ClusterId = -1,
+                    Energy = "Medium",
+                    FallbackReason = "NoFramesInSegment"
+                };
                 continue;
             }
 
@@ -67,7 +81,58 @@ public class SegmentFeatureBuilder
             features.RepresentativeHash = midFrame.AverageHash;
 
             seg.Features = features;
+            seg.SemanticInfo = BuildRuleBasedSemanticInfo(seg, features);
         }
+    }
+
+    private static SegmentSemanticInfo BuildRuleBasedSemanticInfo(VideoSegment segment, SegmentFeatures features)
+    {
+        var category = InferCategoryFromPath(segment.SourceFilePath);
+        var energy = features.MeanMotion switch
+        {
+            >= 0.45 => "High",
+            <= 0.12 => "Low",
+            _ => "Medium"
+        };
+
+        return new SegmentSemanticInfo
+        {
+            Category = category,
+            ClusterId = features.RepresentativeHash == 0
+                ? -1
+                : Math.Abs(features.RepresentativeHash.GetHashCode()) % 64,
+            Energy = energy,
+            MotionIntensity = features.MeanMotion,
+            QualityScore = Math.Clamp(features.MeanSharpness * 0.7 + (1 - features.BlackFrameRatio) * 0.3, 0, 1),
+            FallbackReason = "RuleBasedFeatureFallback"
+        };
+    }
+
+    private static string InferCategoryFromPath(string path)
+    {
+        var text = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+        var dir = Path.GetDirectoryName(path)?.ToLowerInvariant() ?? string.Empty;
+        var combined = $"{dir} {text}";
+
+        if (ContainsAny(combined, "forest", "森林", "树", "山", "nature", "风景"))
+            return "Nature";
+        if (ContainsAny(combined, "sea", "ocean", "海", "beach", "沙滩", "water", "river", "湖"))
+            return "Water";
+        if (ContainsAny(combined, "city", "城市", "街", "road", "建筑", "夜景"))
+            return "City";
+        if (ContainsAny(combined, "product", "商品", "产品", "sku", "item"))
+            return "Product";
+        if (ContainsAny(combined, "food", "餐", "美食", "店", "shop", "restaurant"))
+            return "Lifestyle";
+        if (ContainsAny(combined, "sport", "运动", "健身", "跑", "bike"))
+            return "Sports";
+
+        return "Unknown";
+    }
+
+    private static bool ContainsAny(string text, params string[] words)
+    {
+        return words.Any(text.Contains);
     }
 
     private static List<double> GetFrameDiffsForSegment(

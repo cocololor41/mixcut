@@ -65,12 +65,24 @@
             <!-- ===== 第二段：操作按钮 ===== -->
             <Border Grid.Row="1" Background="{StaticResource CardBrush}"
                     CornerRadius="6" Padding="8,6" Margin="0,0,0,6">
-                <UniformGrid Columns="2" Rows="4">
+                <UniformGrid Columns="2" Rows="6">
                     <Button Content="分析素材" Style="{StaticResource PrimaryButton}"
                             Margin="0,0,4,4" Padding="8,5" FontSize="11"
                             Command="{Binding AnalyzeMaterialsCommand}" />
-                    <Button Content="生成任务" Style="{StaticResource PrimaryButton}"
+                    <Button Content="分析选中" Style="{StaticResource ButtonSecondary}"
                             Margin="4,0,0,4" Padding="8,5" FontSize="11"
+                            Command="{Binding AnalyzeSelectedMaterialCommand}" />
+                    <Button Content="暂停分析" Style="{StaticResource ButtonSecondary}"
+                            Margin="0,4,4,4" Padding="8,5" FontSize="11"
+                            Command="{Binding PauseAnalysisCommand}" />
+                    <Button Content="恢复分析" Style="{StaticResource ButtonSecondary}"
+                            Margin="4,4,0,4" Padding="8,5" FontSize="11"
+                            Command="{Binding ResumeAnalysisCommand}" />
+                    <Button Content="取消分析" Style="{StaticResource WarningButton}"
+                            Margin="0,4,4,4" Padding="8,5" FontSize="11"
+                            Command="{Binding CancelAnalysisCommand}" />
+                    <Button Content="生成任务" Style="{StaticResource PrimaryButton}"
+                            Margin="4,4,0,4" Padding="8,5" FontSize="11"
                             Command="{Binding GenerateTaskListCommand}" />
                     <Button Content="生成预览" Style="{StaticResource ButtonSecondary}"
                             Margin="0,4,4,4" Padding="8,5" FontSize="11"
@@ -482,7 +494,16 @@
                             <Button Content="导出诊断包" Command="{Binding ExportDiagnosticsCommand}"
                                     Width="120" Margin="0,0,0,8" />
                             <Button Content="打开日志目录" Command="{Binding OpenLogDirectoryCommand}"
-                                    Style="{StaticResource ButtonSecondary}" Width="120" />
+                                    Style="{StaticResource ButtonSecondary}" Width="120" Margin="0,0,0,8" />
+                            <Button Content="清理日志" Command="{Binding ClearLogsCommand}"
+                                    Style="{StaticResource ButtonSecondary}" Width="120" Margin="0,0,0,8" />
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                <TextBlock Text="调试日志" Foreground="{StaticResource TextMuted}" FontSize="11"
+                                           VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <ComboBox ItemsSource="{Binding DebugLogModes}"
+                                          SelectedIndex="{Binding DebugLogModeIndex, Mode=TwoWay}"
+                                          Width="86" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Grid>

@@ -1,6 +1,7 @@
 ﻿using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using Mixcut.Infrastructure.Logging;
 
 namespace Mixcut.App;
 
@@ -48,6 +49,7 @@ public partial class App : Application
         {
             var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+            new LogManager(dir).LogCrash(source, ex, DiagnosticContext.Create());
             var today = DateTime.Now.ToString("yyyyMMdd");
             var path = Path.Combine(dir, $"crash-{today}.log");
             File.AppendAllText(path,

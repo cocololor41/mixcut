@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Threading;
@@ -20,6 +21,7 @@ using Mixcut.Core.Services.Scoring;
 using Mixcut.Core.Services.Subtitles;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
+using Mixcut.Infrastructure.Logging;
 
 namespace Mixcut.App.ViewModels;
 
@@ -555,16 +557,506 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task AnalyzeMaterials()
     {
-        Log($"AnalyzeMaterials clicked: materials={VideoMaterials.Count}");
-        if (VideoMaterials.Count == 0)
+        await AnalyzeMaterialBatchAsync(VideoMaterials.ToList(), clearPreviousResults: true, requestName: "all");
+    }
+
+    [RelayCommand]
+    private async Task AnalyzeSelectedMaterial()
+    {
+        if (SelectedVideoMaterial == null)
+        {
+            CapacityStatusText = "请先在素材列表选择一个视频。";
+            return;
+        }
+
+        await AnalyzeMaterialBatchAsync(new[] { SelectedVideoMaterial }, clearPreviousResults: false, requestName: "selected");
+    }
+
+    [RelayCommand]
+    private void CancelAnalysis()
+    {
+        if (!IsAnalysisRunning)
+            return;
+
+        _analysisCts?.Cancel();
+        WriteDiagnostic(
+            DiagnosticLogLevel.Warning,
+            "analysis.queue.cancel_requested",
+            "用户请求取消分析队列",
+            "queue",
+            DiagnosticContext.Create());
+    }
+
+    [RelayCommand]
+    private void PauseAnalysis()
+    {
+        if (!IsAnalysisRunning)
+            return;
+
+        IsAnalysisPaused = true;
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "analysis.queue.pause",
+            "分析队列已暂停",
+            "queue",
+            DiagnosticContext.Create());
+    }
+
+    [RelayCommand]
+    private void ResumeAnalysis()
+    {
+        if (!IsAnalysisRunning)
+            return;
+
+        IsAnalysisPaused = false;
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "analysis.queue.resume",
+            "分析队列已恢复",
+            "queue",
+            DiagnosticContext.Create());
+    }
+
+    private async Task AnalyzeMaterialBatchAsync(
+        IReadOnlyCollection<MediaInfo> materials,
+        bool clearPreviousResults,
+        string requestName)
+    {
+        Log($"AnalyzeMaterials clicked: request={requestName}, materials={materials.Count}");
+        if (materials.Count == 0)
         {
             CapacityStatusText = "请先导入视频素材。";
             return;
         }
 
-        CapacityStatusText = "分析中...";
+        var correlationId = DiagnosticContext.NewId("corr");
+        var queueContext = DiagnosticContext.Create(correlationId);
+        _lastModelCheckSummary = CheckLocalModels(queueContext);
 
-        var sources = VideoMaterials.Select(m => new SourceVideoInfo
+        if (IsAnalysisRunning)
+        {
+            LogDuplicateAnalyzeClick(materials, correlationId);
+            CapacityStatusText = "分析队列正在运行，重复任务已记录并跳过。";
+            return;
+        }
+
+        var options = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(options);
+        var version = BuildAnalysisVersionInfo();
+        var jobs = BuildAnalysisJobs(materials, version, correlationId);
+        if (jobs.Count == 0)
+        {
+            CapacityStatusText = "没有可分析的新素材，重复任务已跳过。";
+            return;
+        }
+
+        _analysisCts?.Cancel();
+        _analysisCts?.Dispose();
+        _analysisCts = new CancellationTokenSource();
+        var ct = _analysisCts.Token;
+        IsAnalysisRunning = true;
+        IsAnalysisPaused = false;
+        AnalysisQueuedCount = jobs.Count;
+        AnalysisRunningCount = 0;
+        CapacityStatusText = $"分析队列已创建：{jobs.Count} 个任务。";
+
+        var allSources = BuildSourceSnapshot(VideoMaterials);
+        var stopwatch = Stopwatch.StartNew();
+        try
+        {
+            await Task.Run(async () =>
+            {
+                if (clearPreviousResults)
+                    _analysisResults.Clear();
+
+                for (var i = 0; i < jobs.Count; i++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    while (IsAnalysisPaused)
+                        await Task.Delay(200, ct).ConfigureAwait(false);
+
+                    AnalysisRunningCount = 1;
+                    AnalysisQueuedCount = jobs.Count - i - 1;
+                    var job = jobs[i];
+                    var result = await ExecuteAnalysisJobAsync(job, version, ct).ConfigureAwait(false);
+                    UpsertAnalysisResult(result);
+
+                    PostToUi(() =>
+                        CapacityStatusText = $"分析中... ({i + 1}/{jobs.Count})");
+                }
+
+                RebuildScoredPoolFromAnalysis(allSources, options, resolved);
+            }, ct);
+
+            stopwatch.Stop();
+            CapacityStatusText = $"分析完成：有效片段 {_scoredCandidatePool.Count}，"
+                + $"平均分 {(_scoredCandidatePool.Count > 0 ? _scoredCandidatePool.Average(s => s.Score) : 0):F2}。";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.queue.complete",
+                "分析队列完成",
+                "queue",
+                queueContext,
+                new Dictionary<string, object?>
+                {
+                    ["job_count"] = jobs.Count,
+                    ["analysis_results"] = _analysisResults.Count,
+                    ["scored_pool"] = _scoredCandidatePool.Count
+                },
+                elapsedMs: stopwatch.Elapsed.TotalMilliseconds);
+        }
+        catch (OperationCanceledException)
+        {
+            CapacityStatusText = "分析已取消。";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "analysis.queue.cancelled",
+                "分析队列已取消",
+                "queue",
+                queueContext);
+        }
+        catch (Exception ex)
+        {
+            CapacityStatusText = $"分析异常：{ex.Message}";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Error,
+                "analysis.queue.failed",
+                "分析队列异常",
+                "queue",
+                queueContext,
+                exception: ex);
+        }
+        finally
+        {
+            foreach (var job in jobs)
+                _queuedOrRunningAnalysisCacheKeys.Remove(job.CacheKey);
+
+            IsAnalysisRunning = false;
+            IsAnalysisPaused = false;
+            AnalysisQueuedCount = 0;
+            AnalysisRunningCount = 0;
+            Log($"AnalyzeMaterials completed: analysisResults={_analysisResults.Count}, scoredPool={_scoredCandidatePool.Count}");
+        }
+    }
+
+    private sealed record AnalysisQueueItem(
+        SourceVideoInfo Source,
+        AnalysisCacheMetadata Metadata,
+        string CacheKey,
+        DiagnosticContext Context);
+
+    private List<AnalysisQueueItem> BuildAnalysisJobs(
+        IReadOnlyCollection<MediaInfo> materials,
+        AnalysisVersionInfo version,
+        string correlationId)
+    {
+        var jobs = new List<AnalysisQueueItem>();
+        foreach (var source in BuildSourceSnapshot(materials))
+        {
+            var metadata = AnalysisCacheMetadata.FromFile(source.FilePath, version);
+            var cacheKey = _cacheService.ComputeCacheKey(source.FilePath, metadata);
+            var context = DiagnosticContext.Create(correlationId);
+            context.AnalysisJobId = DiagnosticContext.NewId("analysis");
+            context.CacheKey = cacheKey;
+            context.WithSource(source.FilePath);
+
+            if (string.IsNullOrWhiteSpace(cacheKey) || _queuedOrRunningAnalysisCacheKeys.Contains(cacheKey))
+            {
+                WriteDiagnostic(
+                    DiagnosticLogLevel.Information,
+                    "analysis.queue.skip_duplicate",
+                    "分析任务已在队列或运行中，跳过重复入队",
+                    "queue",
+                    context,
+                    new Dictionary<string, object?>
+                    {
+                        ["source_path"] = source.FilePath,
+                        ["cache_key"] = cacheKey,
+                        ["queue_length"] = AnalysisQueuedCount,
+                        ["running_count"] = AnalysisRunningCount
+                    });
+                continue;
+            }
+
+            _queuedOrRunningAnalysisCacheKeys.Add(cacheKey);
+            jobs.Add(new AnalysisQueueItem(source, metadata, cacheKey, context));
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.queue.enqueued",
+                "分析任务入队",
+                "queue",
+                context,
+                BuildSourceLogProperties(source, metadata));
+        }
+
+        return jobs;
+    }
+
+    private void LogDuplicateAnalyzeClick(IReadOnlyCollection<MediaInfo> materials, string correlationId)
+    {
+        var version = BuildAnalysisVersionInfo();
+        foreach (var source in BuildSourceSnapshot(materials))
+        {
+            var metadata = AnalysisCacheMetadata.FromFile(source.FilePath, version);
+            var cacheKey = _cacheService.ComputeCacheKey(source.FilePath, metadata);
+            var context = DiagnosticContext.Create(correlationId);
+            context.AnalysisJobId = DiagnosticContext.NewId("analysis");
+            context.CacheKey = cacheKey;
+            context.WithSource(source.FilePath);
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.queue.skip_duplicate_click",
+                "分析队列运行中，重复点击被跳过",
+                "queue",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["source_path"] = source.FilePath,
+                    ["cache_key"] = cacheKey,
+                    ["queue_length"] = AnalysisQueuedCount,
+                    ["running_count"] = AnalysisRunningCount
+                });
+        }
+    }
+
+    private async Task<VideoAnalysisResult> ExecuteAnalysisJobAsync(
+        AnalysisQueueItem job,
+        AnalysisVersionInfo version,
+        CancellationToken ct)
+    {
+        var source = job.Source;
+        var context = job.Context;
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "analysis.job.start",
+            "开始分析素材",
+            "analysis",
+            context,
+            BuildSourceLogProperties(source, job.Metadata));
+
+        var cacheRead = Stopwatch.StartNew();
+        var lookup = await _cacheService.TryGetDetailedAsync(job.CacheKey, job.Metadata, ct).ConfigureAwait(false);
+        cacheRead.Stop();
+        LogCacheLookup(job, lookup, cacheRead.Elapsed.TotalMilliseconds);
+
+        if (lookup.Status == AnalysisCacheLookupStatus.Hit && lookup.Result != null)
+        {
+            lookup.Result.Status = AnalysisStatus.Completed;
+            lookup.Result.AnalysisJobId = context.AnalysisJobId;
+            lookup.Result.CacheKey = job.CacheKey;
+            return lookup.Result;
+        }
+
+        VideoAnalysisResult result;
+        var analysisSw = Stopwatch.StartNew();
+        try
+        {
+            result = await _analysisService.AnalyzeVideoAsync(source.FilePath, ct: ct).ConfigureAwait(false);
+            result.Status = result.Frames.Count == 0 ? AnalysisStatus.CompletedWithFallback : AnalysisStatus.Completed;
+            result.StatusReason = result.Frames.Count == 0 ? "NoFramesExtractedFallback" : null;
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.analyzer.basic.complete",
+                "基础视频分析完成",
+                "analysis",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["analyzer"] = "BasicAnalyzer",
+                    ["success"] = true,
+                    ["frame_count"] = result.Frames.Count,
+                    ["scene_count"] = result.SceneChangeTimestamps.Count,
+                    ["analysis_status"] = result.Status.ToString()
+                },
+                elapsedMs: analysisSw.Elapsed.TotalMilliseconds);
+            LogOptionalAnalyzerFallbacks(context);
+        }
+        catch (OperationCanceledException)
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "analysis.job.cancelled",
+                "单个分析任务取消",
+                "analysis",
+                context);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            result = new VideoAnalysisResult
+            {
+                VideoPath = source.FilePath,
+                Duration = source.DurationSeconds,
+                Status = AnalysisStatus.CompletedWithFallback,
+                StatusReason = $"{ex.GetType().Name}: {ex.Message}"
+            };
+            WriteDiagnostic(
+                DiagnosticLogLevel.Error,
+                "analysis.analyzer.basic.failed",
+                "基础视频分析失败，降级为空分析结果",
+                "analysis",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["analyzer"] = "BasicAnalyzer",
+                    ["success"] = false,
+                    ["downgrade_path"] = "BasicAnalyzer -> EmptyAnalysisFallback",
+                    ["analysis_status"] = result.Status.ToString()
+                },
+                ex,
+                analysisSw.Elapsed.TotalMilliseconds);
+        }
+        finally
+        {
+            analysisSw.Stop();
+        }
+
+        result.VideoPath = source.FilePath;
+        result.AnalysisJobId = context.AnalysisJobId;
+        result.CacheKey = job.CacheKey;
+
+        var cacheWrite = Stopwatch.StartNew();
+        try
+        {
+            await _cacheService.SaveAsync(job.CacheKey, result, job.Metadata, ct).ConfigureAwait(false);
+            cacheWrite.Stop();
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.cache.write",
+                "写入分析缓存成功",
+                "cache",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["cache_key"] = job.CacheKey,
+                    ["cache_path"] = _cacheService.GetCachePath(job.CacheKey),
+                    ["analysis_status"] = result.Status.ToString()
+                },
+                elapsedMs: cacheWrite.Elapsed.TotalMilliseconds);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            cacheWrite.Stop();
+            WriteDiagnostic(
+                DiagnosticLogLevel.Error,
+                "analysis.cache.write_failed",
+                "写入分析缓存失败",
+                "cache",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["cache_key"] = job.CacheKey,
+                    ["cache_path"] = _cacheService.GetCachePath(job.CacheKey)
+                },
+                ex,
+                cacheWrite.Elapsed.TotalMilliseconds);
+        }
+
+        return result;
+    }
+
+    private void LogOptionalAnalyzerFallbacks(DiagnosticContext context)
+    {
+        var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
+        LogOptionalAnalyzer("YoloAnalyzer", "YOLO", "model-missing-or-disabled", modelStatuses, context);
+        LogOptionalAnalyzer("OcrAnalyzer", "OCR", "windows-ocr-not-in-analysis-queue", modelStatuses, context);
+        LogOptionalAnalyzer("VadAnalyzer", "VAD", "not-wired-in-first-phase", modelStatuses, context);
+        LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", "model-missing-or-disabled", modelStatuses, context);
+        LogOptionalAnalyzer("EmbeddingExtractor", "Embedding", "rule-feature-fallback", modelStatuses, context);
+        LogOptionalAnalyzer("Clusterer", "Clusterer", "lightweight-rule-cluster", modelStatuses, context, success: true);
+    }
+
+    private void LogOptionalAnalyzer(
+        string analyzerName,
+        string modelName,
+        string fallback,
+        IReadOnlyList<ModelStatus> modelStatuses,
+        DiagnosticContext context,
+        bool success = false)
+    {
+        var model = modelStatuses.FirstOrDefault(m =>
+            string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase));
+        WriteDiagnostic(
+            success ? DiagnosticLogLevel.Debug : DiagnosticLogLevel.Information,
+            $"analysis.analyzer.{analyzerName.ToLowerInvariant()}.fallback",
+            $"{analyzerName} 使用降级路径",
+            "analysis",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["analyzer"] = analyzerName,
+                ["success"] = success,
+                ["model_exists"] = model?.Exists,
+                ["model_path"] = model?.Path,
+                ["fallback"] = fallback,
+                ["downgrade_path"] = $"{analyzerName} -> {fallback}"
+            });
+    }
+
+    private void LogCacheLookup(
+        AnalysisQueueItem job,
+        AnalysisCacheLookupResult lookup,
+        double elapsedMs)
+    {
+        var level = lookup.Status == AnalysisCacheLookupStatus.ReadFailed
+            ? DiagnosticLogLevel.Warning
+            : DiagnosticLogLevel.Information;
+        WriteDiagnostic(
+            level,
+            $"analysis.cache.{lookup.Status.ToString().ToLowerInvariant()}",
+            $"分析缓存状态: {lookup.Status}",
+            "cache",
+            job.Context,
+            new Dictionary<string, object?>
+            {
+                ["cache_key"] = job.CacheKey,
+                ["cache_path"] = lookup.CachePath,
+                ["cache_status"] = lookup.Status.ToString(),
+                ["stale_reasons"] = lookup.StaleReasons.ToArray(),
+                ["source_path"] = job.Source.FilePath
+            },
+            lookup.Exception,
+            elapsedMs);
+    }
+
+    private void RebuildScoredPoolFromAnalysis(
+        List<SourceVideoInfo> allSources,
+        AutoMixOptions options,
+        ResolvedMixcutOptions resolved)
+    {
+        var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
+            allSources,
+            _analysisResults,
+            resolved.MinSegmentDurationSeconds,
+            resolved.MaxSegmentDurationSeconds);
+
+        _featureBuilder.ComputeFeatures(candidates, _analysisResults);
+        var weights = BuildScoringWeights(resolved);
+        _scorer.ScoreAll(candidates, weights);
+        foreach (var candidate in candidates)
+        {
+            if (candidate.SemanticInfo != null)
+                candidate.SemanticInfo.QualityScore = candidate.Score;
+        }
+
+        _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
+        var capacity = _capacityCalc.Calculate(candidates, options);
+        PostToUi(() => ApplyCapacityEstimate(capacity));
+    }
+
+    private void UpsertAnalysisResult(VideoAnalysisResult result)
+    {
+        var index = _analysisResults.FindIndex(r =>
+            string.Equals(r.VideoPath, result.VideoPath, StringComparison.OrdinalIgnoreCase));
+        if (index >= 0)
+            _analysisResults[index] = result;
+        else
+            _analysisResults.Add(result);
+    }
+
+    private static List<SourceVideoInfo> BuildSourceSnapshot(IEnumerable<MediaInfo> materials)
+    {
+        return materials.Select(m => new SourceVideoInfo
         {
             FilePath = m.Path,
             FileName = m.FileName,
@@ -574,77 +1066,140 @@ public partial class MainViewModel
             FrameRate = m.Fps,
             HasAudio = m.HasAudio
         }).ToList();
+    }
 
-        var options = BuildUserMixOptions();
-        var resolved = BuildResolvedOptions(options);
-
-        await Task.Run(async () =>
+    private static AnalysisVersionInfo BuildAnalysisVersionInfo()
+    {
+        return new AnalysisVersionInfo
         {
-            // 1. 视频预分析（带缓存）
-            _analysisResults.Clear();
-            for (int i = 0; i < sources.Count; i++)
+            LocalAiMode = "LightweightRules",
+            AnalyzerVersion = AnalysisVersionInfo.DefaultAnalyzerVersion,
+            RuleVersion = AnalysisVersionInfo.DefaultRuleVersion,
+            FeatureVersion = AnalysisVersionInfo.DefaultFeatureVersion,
+            ModelVersion = AnalysisVersionInfo.DefaultModelVersion
+        };
+    }
+
+    private static ScoringWeights BuildScoringWeights(ResolvedMixcutOptions resolved)
+    {
+        return new ScoringWeights
+        {
+            QualityWeight = resolved.QualityWeight,
+            MotionWeight = resolved.MotionWeight,
+            RhythmWeight = resolved.RhythmWeight,
+            DiversityWeight = resolved.DiversityWeight,
+            StyleMatchWeight = resolved.StyleMatchWeight,
+            PreferredMotionLevel = resolved.PreferredMotionLevel,
+            MotionTolerance = resolved.MotionTolerance,
+            MinSegmentDuration = resolved.MinSegmentDurationSeconds,
+            MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
+            IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
+        };
+    }
+
+    private Dictionary<string, object?> BuildSourceLogProperties(
+        SourceVideoInfo source,
+        AnalysisCacheMetadata metadata)
+    {
+        return new Dictionary<string, object?>
+        {
+            ["source_path"] = source.FilePath,
+            ["file_size"] = metadata.FileSize,
+            ["last_write_time_utc"] = metadata.LastWriteTimeUtc,
+            ["segment_start"] = metadata.SegmentStart,
+            ["segment_end"] = metadata.SegmentEnd,
+            ["cache_key"] = _cacheService.ComputeCacheKey(source.FilePath, metadata),
+            ["local_ai_mode"] = metadata.Version.LocalAiMode,
+            ["analyzer_version"] = metadata.Version.AnalyzerVersion,
+            ["rule_version"] = metadata.Version.RuleVersion,
+            ["feature_version"] = metadata.Version.FeatureVersion,
+            ["model_version"] = metadata.Version.ModelVersion,
+            ["analyzers"] = new[]
             {
-                var src = sources[i];
-                var cacheKey = _cacheService.ComputeCacheKey(src.FilePath);
-                var cached = await _cacheService.TryGetAsync(cacheKey);
-                if (cached != null)
-                {
-                    _analysisResults.Add(cached);
-                    continue;
-                }
-
-                try
-                {
-                    var result = await _analysisService.AnalyzeVideoAsync(src.FilePath);
-                    _analysisResults.Add(result);
-                    await _cacheService.SaveAsync(cacheKey, result);
-                }
-                catch
-                {
-                    _analysisResults.Add(new VideoAnalysisResult { VideoPath = src.FilePath });
-                }
-
-                PostToUi(() =>
-                    CapacityStatusText = $"分析中... ({i + 1}/{sources.Count})");
+                "BasicAnalyzer",
+                "KeyFrameExtractor",
+                "RuleSemanticAnalyzer",
+                "RuleEmbeddingExtractor",
+                "Clusterer"
             }
+        };
+    }
 
-            // 2. 基于场景检测构建候选片段
-            var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
-                sources, _analysisResults,
-                resolved.MinSegmentDurationSeconds,
-                resolved.MaxSegmentDurationSeconds);
+    private string GetCurrentContentProfileName()
+    {
+        var template = GetSelectedContentTemplate();
+        return template == null ? "GeneralMontage" : $"{template.Id}:{template.Name}";
+    }
 
-            // 3. 计算片段特征 + 评分
-            _featureBuilder.ComputeFeatures(candidates, _analysisResults);
-            var weights = new ScoringWeights
+    private string WriteOutputPlanAudit(
+        string outputPlanId,
+        string correlationId,
+        IReadOnlyList<SourceVideoInfo> sources,
+        IReadOnlyList<VideoAnalysisResult> analysisResults,
+        IReadOnlyList<VideoSegment> candidates,
+        IReadOnlyList<OutputVideoPlan> plans,
+        AutoMixOptions userOptions,
+        ResolvedMixcutOptions resolved,
+        bool userSkippedUnanalyzed,
+        int fallbackCount,
+        int failedCount)
+    {
+        var auditService = new OutputPlanAuditService(_logManager);
+        var warnings = new List<string>();
+        if (userSkippedUnanalyzed)
+            warnings.Add("用户选择跳过未分析素材并继续生成。");
+        if (fallbackCount > 0)
+            warnings.Add($"{fallbackCount} 个素材使用降级分析结果。");
+        if (failedCount > 0)
+            warnings.Add($"{failedCount} 个素材分析失败。");
+
+        var document = auditService.BuildDocument(
+            outputPlanId,
+            correlationId,
+            GetCurrentContentProfileName(),
+            "LightweightRules",
+            sources,
+            analysisResults,
+            candidates,
+            plans,
+            _lastModelCheckSummary,
+            new
             {
-                QualityWeight = resolved.QualityWeight,
-                MotionWeight = resolved.MotionWeight,
-                RhythmWeight = resolved.RhythmWeight,
-                DiversityWeight = resolved.DiversityWeight,
-                StyleMatchWeight = resolved.StyleMatchWeight,
-                PreferredMotionLevel = resolved.PreferredMotionLevel,
-                MotionTolerance = resolved.MotionTolerance,
-                MinSegmentDuration = resolved.MinSegmentDurationSeconds,
-                MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
-                IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
-            };
-            _scorer.ScoreAll(candidates, weights);
+                requested_output_count = userOptions.RequestedOutputCount,
+                min_output_duration = resolved.MinOutputDurationSeconds,
+                max_output_duration = resolved.MaxOutputDurationSeconds,
+                min_segment_duration = resolved.MinSegmentDurationSeconds,
+                max_segment_duration = resolved.MaxSegmentDurationSeconds,
+                source_usage_strategy = resolved.SourceUsageStrategy.ToString(),
+                allow_same_source_across_outputs = resolved.AllowSameSourceAcrossOutputs,
+                disallow_adjacent_same_source = resolved.DisallowAdjacentSameSource,
+                transition_probability = resolved.TransitionProbability,
+                transition_type = resolved.TransitionType,
+                debug_log_mode = DebugLogModes[Math.Clamp(DebugLogModeIndex, 0, DebugLogModes.Count - 1)]
+            },
+            warnings,
+            fallbackCount > 0
+                ? new[] { "部分素材 BasicAnalyzer -> RuleBasedFeatureFallback" }
+                : Array.Empty<string>(),
+            includeAllCandidates: IsTraceDiagnosticsEnabled);
 
-            // 4. 去重
-            _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
-
-            // 5. 容量评估
-            var capacity = _capacityCalc.Calculate(candidates, options);
-
-            PostToUi(() =>
+        var path = auditService.WriteAudit(document);
+        var context = DiagnosticContext.Create(correlationId);
+        context.OutputPlanId = outputPlanId;
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "generation.audit.write",
+            "输出审计 JSON 已写入",
+            "audit",
+            context,
+            new Dictionary<string, object?>
             {
-                ApplyCapacityEstimate(capacity);
-                CapacityStatusText = $"分析完成：有效片段 {_scoredCandidatePool.Count}，"
-                    + $"平均分 {(_scoredCandidatePool.Count > 0 ? _scoredCandidatePool.Average(s => s.Score) : 0):F2}。";
+                ["audit_path"] = path,
+                ["candidate_total"] = candidates.Count,
+                ["logged_candidate_count"] = document.CandidateSummary.TopCandidates.Count,
+                ["includes_all_candidates"] = document.CandidateSummary.IncludesAllCandidates
             });
-        });
-        Log($"AnalyzeMaterials completed: analysisResults={_analysisResults.Count}, scoredPool={_scoredCandidatePool.Count}");
+        return path;
     }
 
     private void RefreshCapacityEstimate()
@@ -716,6 +1271,11 @@ public partial class MainViewModel
             return;
         }
 
+        var generationCorrelationId = DiagnosticContext.NewId("corr");
+        var outputPlanId = DiagnosticContext.NewId("plan");
+        var generationContext = DiagnosticContext.Create(generationCorrelationId);
+        generationContext.OutputPlanId = outputPlanId;
+
         var lockedSegmentsByTaskIndex = Tasks
             .Select((task, index) => new
             {
@@ -749,6 +1309,65 @@ public partial class MainViewModel
                 HasAudio = m.HasAudio
             }).ToList();
             var scoredSnapshot = _scoredCandidatePool.ToList();
+            var analyzedPaths = _analysisResults
+                .Where(r => r.Status is AnalysisStatus.Completed or AnalysisStatus.CompletedWithFallback)
+                .Select(r => r.VideoPath)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var unanalyzedCount = sourceSnapshot.Count(s => !analyzedPaths.Contains(s.FilePath));
+            var fallbackCount = _analysisResults.Count(r => r.Status == AnalysisStatus.CompletedWithFallback);
+            var failedCount = _analysisResults.Count(r => r.Status == AnalysisStatus.Failed);
+            var userSkippedUnanalyzed = false;
+
+            if (unanalyzedCount > 0)
+            {
+                WriteDiagnostic(
+                    DiagnosticLogLevel.Warning,
+                    "generation.unanalyzed_sources",
+                    "生成前发现未分析素材",
+                    "generation",
+                    generationContext,
+                    new Dictionary<string, object?>
+                    {
+                        ["source_count"] = sourceSnapshot.Count,
+                        ["analyzed_count"] = sourceSnapshot.Count - unanalyzedCount,
+                        ["unanalyzed_count"] = unanalyzedCount,
+                        ["completed_with_fallback_count"] = fallbackCount,
+                        ["failed_count"] = failedCount
+                    });
+
+                var choice = MessageBox.Show(
+                    $"当前有 {unanalyzedCount} 个素材未完成分析。建议先分析素材，以便生成结果更稳定。\n\n是否跳过未分析素材并使用基础规则继续生成？",
+                    "生成前检查",
+                    MessageBoxButton.OKCancel,
+                    MessageBoxImage.Warning);
+                if (choice != MessageBoxResult.OK)
+                {
+                    CapacityStatusText = "已取消生成，请先分析素材。";
+                    return;
+                }
+
+                userSkippedUnanalyzed = true;
+            }
+
+            _lastModelCheckSummary = CheckLocalModels(generationContext);
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "generation.start",
+                "开始生成任务列表",
+                "generation",
+                generationContext,
+                new Dictionary<string, object?>
+                {
+                    ["content_profile"] = GetCurrentContentProfileName(),
+                    ["local_ai_mode"] = "LightweightRules",
+                    ["source_count"] = sourceSnapshot.Count,
+                    ["analyzed_count"] = sourceSnapshot.Count - unanalyzedCount,
+                    ["unanalyzed_count"] = unanalyzedCount,
+                    ["completed_with_fallback_count"] = fallbackCount,
+                    ["failed_count"] = failedCount,
+                    ["user_skipped_unanalyzed"] = userSkippedUnanalyzed,
+                    ["using_scored_pool"] = scoredSnapshot.Count > 0
+                });
 
             // 如果已有评分候选池，使用新的 OutputPlanner
             var (finalPlans, primaryGeneratedCount) = await Task.Run(() =>
@@ -756,19 +1375,7 @@ public partial class MainViewModel
                 List<OutputVideoPlan> plans;
                 if (scoredSnapshot.Count > 0)
                 {
-                    var weights = new ScoringWeights
-                    {
-                        QualityWeight = resolved.QualityWeight,
-                        MotionWeight = resolved.MotionWeight,
-                        RhythmWeight = resolved.RhythmWeight,
-                        DiversityWeight = resolved.DiversityWeight,
-                        StyleMatchWeight = resolved.StyleMatchWeight,
-                        PreferredMotionLevel = resolved.PreferredMotionLevel,
-                        MotionTolerance = resolved.MotionTolerance,
-                        MinSegmentDuration = resolved.MinSegmentDurationSeconds,
-                        MaxSegmentDuration = resolved.MaxSegmentDurationSeconds,
-                        IdealSegmentDuration = (resolved.MinSegmentDurationSeconds + resolved.MaxSegmentDurationSeconds) / 2.0
-                    };
+                    var weights = BuildScoringWeights(resolved);
 
                     var engine = new MixRuleEngine(Log);
                     var result = engine.GeneratePlans(
@@ -787,6 +1394,12 @@ public partial class MainViewModel
                 else
                 {
                     // 兜底: 未分析时使用旧逻辑
+                    WriteDiagnostic(
+                        DiagnosticLogLevel.Warning,
+                        "generation.outputplanner.fallback",
+                        "未找到评分候选池，使用旧 AutoMixPlanner fallback",
+                        "generation",
+                        generationContext);
                     var candidates = _segmentBuilder.BuildCandidatePool(sourceSnapshot, userOptions);
                     plans = _planner.GeneratePlans(candidates, userOptions, resolved);
                 }
@@ -822,6 +1435,7 @@ public partial class MainViewModel
             {
                 var plan = finalPlans[index];
                 var outputFileName = BuildOutputFileName(index + 1, generationTimestamp, count);
+                plan.OutputFileName = outputFileName;
                 var planSegments = plan.Segments.Select(s => new ClipSegment
                 {
                     MediaId = s.SourceFilePath,
@@ -862,13 +1476,33 @@ public partial class MainViewModel
                 });
             }
 
+            var auditPath = WriteOutputPlanAudit(
+                outputPlanId,
+                generationCorrelationId,
+                sourceSnapshot,
+                _analysisResults,
+                scoredSnapshot,
+                finalPlans,
+                userOptions,
+                resolved,
+                userSkippedUnanalyzed,
+                fallbackCount,
+                failedCount);
+
             RefreshTaskDashboard();
-            Log($"GenerateTaskList completed: primary={primaryGeneratedCount}, final={finalPlans.Count}, tasks={Tasks.Count}");
+            Log($"GenerateTaskList completed: primary={primaryGeneratedCount}, final={finalPlans.Count}, tasks={Tasks.Count}, audit={auditPath}");
         }
         catch (Exception ex)
         {
             CapacityStatusText = $"任务生成异常：{ex.Message}";
             Log($"GenerateTaskList exception: {ex.GetType().Name}: {ex}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Error,
+                "generation.exception",
+                "生成任务列表异常",
+                "generation",
+                generationContext,
+                exception: ex);
             RefreshTaskDashboard();
         }
     }

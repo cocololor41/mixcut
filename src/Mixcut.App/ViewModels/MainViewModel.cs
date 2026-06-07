@@ -23,6 +23,7 @@ using Mixcut.Core.Services;
 using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.AI;
+using Mixcut.AI.Vision;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
 using Mixcut.Infrastructure.Logging;
@@ -48,6 +49,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly OutputPlanner _outputPlanner;
     private readonly LicenseTraceService _licenseTraceService;
     private readonly Mixcut.FFmpeg.Quality.OutputQualityChecker _qualityChecker;
+    private readonly LogManager _logManager;
+    private ModelCheckSummary? _lastModelCheckSummary;
     private readonly DatabaseContext _presetDb;
     private readonly StrategyPresetRepository _strategyPresetRepository;
     private readonly UserSettingsRepository _userSettings;
@@ -56,6 +59,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private static TaskLogRepository? s_taskLogRepository;
 #pragma warning restore CS0618
     private CancellationTokenSource? _renderCts;
+    private CancellationTokenSource? _analysisCts;
     private CancellationTokenSource? _beatDetectionCts;
     private CancellationTokenSource? _uiWatchdogCts;
 
@@ -91,6 +95,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _playMediaRequestVersion;
     private readonly SemaphoreSlim _playbackCommandGate = new(1, 1);
     private readonly SemaphoreSlim _materialAssetGenerationGate = new(2, 2);
+    private readonly HashSet<string> _queuedOrRunningAnalysisCacheKeys = new(StringComparer.OrdinalIgnoreCase);
     private CancellationTokenSource? _playbackCts;
     private CancellationTokenSource? _previewTrackAssetCts;
     private int _previewTrackAssetVersion;
@@ -149,6 +154,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _renderCts?.Cancel();
         try { _renderCts?.Dispose(); } catch { }
         _renderCts = null;
+        _analysisCts?.Cancel();
+        try { _analysisCts?.Dispose(); } catch { }
+        _analysisCts = null;
         _beatDetectionCts?.Cancel();
         try { _beatDetectionCts?.Dispose(); } catch { }
         _beatDetectionCts = null;
@@ -261,6 +269,32 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _hasVideoMaterials;
 
     [ObservableProperty]
+    private MediaInfo? _selectedVideoMaterial;
+
+    [ObservableProperty]
+    private bool _isAnalysisRunning;
+
+    [ObservableProperty]
+    private bool _isAnalysisPaused;
+
+    [ObservableProperty]
+    private int _analysisQueuedCount;
+
+    [ObservableProperty]
+    private int _analysisRunningCount;
+
+    [ObservableProperty]
+    private int _debugLogModeIndex = 1;
+
+    public IReadOnlyList<string> DebugLogModes { get; } = new[]
+    {
+        "关闭",
+        "标准",
+        "详细",
+        "Trace"
+    };
+
+    [ObservableProperty]
     private ObservableCollection<MixTask> _tasks = new();
 
     [ObservableProperty]
@@ -338,7 +372,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenSettings() =>
         MessageBox.Show(
-            $"{_licenseTraceService.BuildStatusText()}\n日志目录: {Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs")}",
+            $"{_licenseTraceService.BuildStatusText()}\n日志目录: {GetLogDirectory()}\n调试日志: {DebugLogModes[Math.Clamp(DebugLogModeIndex, 0, DebugLogModes.Count - 1)]}",
             "设置");
 
     [RelayCommand]
@@ -1327,6 +1361,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _ => ".mp4"
     };
 
+    private static string GetLogDirectory() => Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+
     private static int BuildSegmentRenderSeed(string mediaPath, double startSeconds, double durationSeconds, int order)
     {
         return HashCode.Combine(
@@ -1339,8 +1375,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ExportDiagnostics()
     {
-        var logsDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
-        var collector = new DiagnosticsCollector(new LogManager(logsDir), _ffEnv);
+        _lastModelCheckSummary = CheckLocalModels(DiagnosticContext.Create());
+        var collector = new DiagnosticsCollector(_logManager, _ffEnv);
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var zipPath = collector.CreateZip(desktop);
         MessageBox.Show($"诊断包已保存到：{zipPath}", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1349,9 +1385,38 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenLogDirectory()
     {
-        var path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+        var path = GetLogDirectory();
         Directory.CreateDirectory(path);
         Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+    }
+
+    [RelayCommand]
+    private void ClearLogs()
+    {
+        _logManager.Cleanup();
+        MessageBox.Show("已按保留策略清理日志。普通日志保留 14 天，崩溃日志保留 30 天，审计保留最近 100 次。", "日志清理");
+    }
+
+    private ModelCheckSummary CheckLocalModels(DiagnosticContext context)
+    {
+        var descriptors = new[]
+        {
+            new ModelDescriptor
+            {
+                Name = "YOLO",
+                Path = YoloTagger.GetDefaultModelPath(),
+                ExpectedVersion = YoloTagger.ExpectedSha256,
+                Fallback = "rule-visual-tags"
+            },
+            new ModelDescriptor
+            {
+                Name = "Whisper",
+                Path = WhisperSubtitleGenerator.GetDefaultModelPath(),
+                Fallback = "vad-or-no-asr"
+            }
+        };
+
+        return new ModelCheckService(_logManager).Check(descriptors, context);
     }
 
     [RelayCommand]
@@ -1402,7 +1467,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "logs");
+            var dir = GetLogDirectory();
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
             var today = DateTime.Now.ToString("yyyyMMdd");
             File.AppendAllText(Path.Combine(dir, $"app-{today}.log"),
@@ -1414,9 +1479,43 @@ public partial class MainViewModel : ObservableObject, IDisposable
         catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"日志写入失败: {ex.Message}"); }
     }
 
+    private DiagnosticLogLevel CurrentDiagnosticLogLevel => DebugLogModeIndex switch
+    {
+        3 => DiagnosticLogLevel.Trace,
+        2 => DiagnosticLogLevel.Debug,
+        1 => DiagnosticLogLevel.Information,
+        _ => DiagnosticLogLevel.Warning
+    };
+
+    private bool IsTraceDiagnosticsEnabled => CurrentDiagnosticLogLevel == DiagnosticLogLevel.Trace;
+
+    private void WriteDiagnostic(
+        DiagnosticLogLevel level,
+        string eventName,
+        string message,
+        string category,
+        DiagnosticContext? context = null,
+        Dictionary<string, object?>? properties = null,
+        Exception? exception = null,
+        double? elapsedMs = null)
+    {
+        if (level < CurrentDiagnosticLogLevel && level < DiagnosticLogLevel.Warning)
+            return;
+
+        try
+        {
+            _logManager.LogEvent(level, eventName, message, category, context, properties, exception, elapsedMs);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"诊断日志写入失败: {ex.Message}");
+        }
+    }
+
     public MainViewModel()
     {
         Log("MainViewModel 初始化开始");
+        _logManager = new LogManager(GetLogDirectory());
 
         _ffEnv = new FfmpegEnvironment();
         IsFfprobeReady = _ffEnv.Detect();
@@ -1438,6 +1537,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _outputPlanner = new OutputPlanner(debugLog: Log);
         _licenseTraceService = new LicenseTraceService(Log);
         _qualityChecker = new Mixcut.FFmpeg.Quality.OutputQualityChecker(_ffEnv);
+        _lastModelCheckSummary = CheckLocalModels(DiagnosticContext.Create());
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
@@ -1460,6 +1560,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedSubtitleProcessMode = SubtitleProcessModes[0]; // 默认不处理
 
         Log($"FFprobe: 检测={IsFfprobeReady} 路径={_ffEnv.FfprobePath} 来源={_ffEnv.Source}");
+        _logManager.LogEvent(
+            DiagnosticLogLevel.Information,
+            "hardware.startup",
+            "启动硬件与运行时状态记录",
+            "hardware",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["ffprobe_ready"] = IsFfprobeReady,
+                ["ffmpeg_path"] = _ffEnv.FfmpegPath,
+                ["ffprobe_path"] = _ffEnv.FfprobePath,
+                ["ffmpeg_source"] = _ffEnv.Source.ToString(),
+                ["gpu_encoders"] = _ffEnv.AvailableEncoders.Select(e => e.CodecName).ToArray(),
+                ["system"] = HardwareInfoCollector.Collect(_ffEnv)
+            });
         _ = CheckWhisperModelAsync();
 
         try
