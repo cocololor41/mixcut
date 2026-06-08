@@ -1,6 +1,8 @@
+using Mixcut.Core.Models.Ai;
+
 namespace Mixcut.Core.Models.Analysis;
 
-/// <summary>单个视频的完整分析结果</summary>
+/// <summary>Complete lightweight analysis result for one source video.</summary>
 public class VideoAnalysisResult
 {
     public string VideoPath { get; set; } = string.Empty;
@@ -13,6 +15,8 @@ public class VideoAnalysisResult
     public List<double> FrameDifferences { get; set; } = new();
     public List<double> SceneChangeTimestamps { get; set; } = new();
     public List<SpeechSegment> SpeechSegments { get; set; } = new();
+    public AiAnalysisResult? AiAnalysis { get; set; }
+    public List<SegmentSemanticCacheItem> SegmentSemantics { get; set; } = new();
     public double AverageBrightness { get; set; }
     public double AverageSharpness { get; set; }
     public double MotionIntensity { get; set; }
@@ -21,7 +25,15 @@ public class VideoAnalysisResult
     public double FrameInterval { get; set; }
 }
 
-/// <summary>轻量 VAD 输出的语音区间，用于保护口播切点。</summary>
+public sealed class SegmentSemanticCacheItem
+{
+    public string SegmentId { get; set; } = string.Empty;
+    public double StartSeconds { get; set; }
+    public double DurationSeconds { get; set; }
+    public SegmentSemanticInfo SemanticInfo { get; set; } = new();
+}
+
+/// <summary>Lightweight VAD speech interval used to protect speech cuts.</summary>
 public sealed class SpeechSegment
 {
     public double StartSeconds { get; set; }

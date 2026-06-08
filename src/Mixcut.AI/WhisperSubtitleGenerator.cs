@@ -24,6 +24,10 @@ public class WhisperSubtitleGenerator : IAiSubtitleGenerationService
         _modelPath = modelPath;
     }
 
+    public string ModelPath => _modelPath;
+
+    public bool IsModelAvailable => File.Exists(_modelPath);
+
     public static string GetDefaultModelsDirectory()
     {
         return Path.Combine(

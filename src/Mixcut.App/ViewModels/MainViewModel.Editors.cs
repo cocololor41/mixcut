@@ -249,6 +249,9 @@ public partial class MainViewModel
                 SourceEndSeconds = segment.SourceEndSeconds,
                 SourceDurationSeconds = material?.Duration > 0 ? material.Duration : Math.Max(segment.SourceEndSeconds, segment.SourceStartSeconds),
                 ThumbnailPath = material?.ThumbnailPath ?? string.Empty,
+                SlotIndex = segment.SlotIndex,
+                SlotRole = segment.SlotRole ?? string.Empty,
+                SlotPurpose = segment.SlotPurpose ?? string.Empty,
                 Locked = segment.Locked
             });
         }

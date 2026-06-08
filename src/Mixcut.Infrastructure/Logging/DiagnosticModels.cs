@@ -195,8 +195,8 @@ public sealed class DiagnosticExceptionInfo
         return new DiagnosticExceptionInfo
         {
             Type = ex.GetType().FullName ?? ex.GetType().Name,
-            Message = ex.Message,
-            StackTrace = ex.StackTrace,
+            Message = PathPrivacySanitizer.SanitizeText(ex.Message),
+            StackTrace = ex.StackTrace == null ? null : PathPrivacySanitizer.SanitizeText(ex.StackTrace),
             InnerException = ex.InnerException == null ? null : FromException(ex.InnerException)
         };
     }

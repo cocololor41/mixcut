@@ -281,6 +281,20 @@
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
                                     </DataGridTemplateColumn>
+                                    <DataGridTemplateColumn Header="目标模式" Width="132">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <StackPanel ToolTip="{Binding TargetModeTooltip}">
+                                                    <TextBlock Text="{Binding TargetModeSummaryText}" FontSize="10"
+                                                               Foreground="{StaticResource TextSecondary}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding AudioPlanSummaryText}" FontSize="10"
+                                                               Foreground="{StaticResource TextMuted}"
+                                                               TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTemplateColumn Header="去重" Width="96">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
@@ -301,10 +315,15 @@
                                     <DataGridTemplateColumn Header="质检" Width="74">
                                         <DataGridTemplateColumn.CellTemplate>
                                             <DataTemplate>
-                                                <StackPanel Orientation="Horizontal" ToolTip="{Binding QualityTooltip}">
+                                                <StackPanel Orientation="Horizontal" ToolTip="{Binding OutputValidationAuditTooltip}">
                                                     <Ellipse Width="7" Height="7" Fill="{Binding QualityBrushHex}" Margin="0,0,5,0" />
-                                                    <TextBlock Text="{Binding QualityStatusText}" FontSize="10"
-                                                               Foreground="{StaticResource TextSecondary}" />
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding QualityStatusText}" FontSize="10"
+                                                                   Foreground="{StaticResource TextSecondary}" />
+                                                        <TextBlock Text="{Binding OutputValidationAuditSummaryText}" FontSize="9"
+                                                                   Foreground="{StaticResource TextMuted}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </DataTemplate>
                                         </DataGridTemplateColumn.CellTemplate>
@@ -357,7 +376,27 @@
                                                         Binding="{Binding FileSize, Converter={StaticResource FileSizeConverter}}" />
                                     <DataGridTextColumn Header="状态" Width="40" Binding="{Binding Status}" />
                                     <DataGridTextColumn Header="质检" Width="70" Binding="{Binding QualityStatus}" />
+                                    <DataGridTemplateColumn Header="目标" Width="160">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding TargetModeValidationSummary}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding TargetModeValidationTooltip}"
+                                                           Foreground="{StaticResource TextSecondary}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                     <DataGridTextColumn Header="摘要" Width="140" Binding="{Binding QualitySummary}" />
+                                    <DataGridTemplateColumn Header="Audit" Width="58">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Button Content="打开"
+                                                        Padding="6,2"
+                                                        Command="{Binding DataContext.OpenOutputValidationAuditCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}" />
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
                                 </DataGrid.Columns>
                             </DataGrid>
                         </Grid>
@@ -414,6 +453,7 @@
                                 <DataGrid.Columns>
                                     <DataGridTextColumn Header="#" Width="32" Binding="{Binding Index}" IsReadOnly="True" />
                                     <DataGridTextColumn Header="文件" Width="*" Binding="{Binding SourceFileName}" IsReadOnly="True" />
+                                    <DataGridTextColumn Header="Slot" Width="58" Binding="{Binding SlotSummary}" IsReadOnly="True" />
                                     <DataGridTextColumn Header="开始" Width="54" Binding="{Binding SourceStartSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
                                     <DataGridTextColumn Header="结束" Width="54" Binding="{Binding SourceEndSeconds, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, StringFormat={}{0:F2}}" />
                                     <DataGridTextColumn Header="时长" Width="48" Binding="{Binding DurationSeconds, StringFormat={}{0:F1}}" IsReadOnly="True" />
@@ -487,16 +527,38 @@
 
                         <!-- 诊断 -->
                         <StackPanel Visibility="{Binding IsDiagnosticsTabVisible, Converter={StaticResource BoolToVisibility}}"
-                                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,20,0,0">
+                                    Margin="0,12,0,0">
                             <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
                                        FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
-                                       Margin="0,0,0,12" />
+                                       Margin="0,0,0,10" />
+                            <TextBlock Text="目标模式诊断" Foreground="{StaticResource TextPrimary}"
+                                       FontSize="12" FontWeight="SemiBold"
+                                       Visibility="{Binding HasTargetModeDiagnostics, Converter={StaticResource BoolToVisibility}}"
+                                       Margin="0,0,0,4" />
+                            <ListBox ItemsSource="{Binding TargetModeDiagnostics}"
+                                     Background="Transparent" BorderThickness="0"
+                                     MaxHeight="150"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     Visibility="{Binding HasTargetModeDiagnostics, Converter={StaticResource BoolToVisibility}}"
+                                     Margin="0,0,0,10">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontSize="11"
+                                                   Foreground="{StaticResource TextSecondary}"
+                                                   TextWrapping="Wrap" Margin="0,0,0,4" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                             <Button Content="导出诊断包" Command="{Binding ExportDiagnosticsCommand}"
-                                    Width="120" Margin="0,0,0,8" />
+                                    Width="120" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                            <Button Content="打开生成审计" Command="{Binding OpenLatestOutputPlanAuditCommand}"
+                                    Style="{StaticResource ButtonSecondary}" Width="120" HorizontalAlignment="Center" Margin="0,0,0,8"
+                                    Visibility="{Binding HasOutputPlanAudit, Converter={StaticResource BoolToVisibility}}" />
                             <Button Content="打开日志目录" Command="{Binding OpenLogDirectoryCommand}"
-                                    Style="{StaticResource ButtonSecondary}" Width="120" Margin="0,0,0,8" />
+                                    Style="{StaticResource ButtonSecondary}" Width="120" HorizontalAlignment="Center" Margin="0,0,0,8" />
                             <Button Content="清理日志" Command="{Binding ClearLogsCommand}"
-                                    Style="{StaticResource ButtonSecondary}" Width="120" Margin="0,0,0,8" />
+                                    Style="{StaticResource ButtonSecondary}" Width="120" HorizontalAlignment="Center" Margin="0,0,0,8" />
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                 <TextBlock Text="调试日志" Foreground="{StaticResource TextMuted}" FontSize="11"
                                            VerticalAlignment="Center" Margin="0,0,6,0" />

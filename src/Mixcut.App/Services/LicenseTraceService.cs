@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using License.Managed;
+using Mixcut.Infrastructure.Logging;
 
 namespace Mixcut.App.Services;
 
@@ -120,7 +121,7 @@ public sealed class LicenseTraceService
             + $"success={snapshot.Success} "
             + $"edition={snapshot.EditionName} "
             + $"featureMask=0x{snapshot.FeatureMask:X} "
-            + $"nativeDllPath=\"{snapshot.NativeDllPath}\" "
+            + $"nativeDllPath=\"{Sanitize(snapshot.NativeDllPath)}\" "
             + $"reason=\"{Sanitize(snapshot.Reason)}\" "
             + $"exceptionType=\"{snapshot.ExceptionType ?? string.Empty}\"";
     }
@@ -140,7 +141,7 @@ public sealed class LicenseTraceService
 
     private static string Sanitize(string? value)
     {
-        return (value ?? string.Empty)
+        return PathPrivacySanitizer.SanitizeText(value ?? string.Empty)
             .Replace("\r", " ", StringComparison.Ordinal)
             .Replace("\n", " ", StringComparison.Ordinal)
             .Replace("\"", "'", StringComparison.Ordinal);

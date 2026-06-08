@@ -24,6 +24,16 @@ public sealed class EditableClipSegmentItem : INotifyPropertyChanged
 
     public double SourceDurationSeconds { get; set; }
 
+    public int? SlotIndex { get; set; }
+
+    public string SlotRole { get; set; } = string.Empty;
+
+    public string SlotPurpose { get; set; } = string.Empty;
+
+    public string SlotSummary => SlotIndex.HasValue
+        ? $"S{SlotIndex.Value} {SlotRole}".TrimEnd()
+        : string.Empty;
+
     public double SourceStartSeconds
     {
         get => _sourceStartSeconds;

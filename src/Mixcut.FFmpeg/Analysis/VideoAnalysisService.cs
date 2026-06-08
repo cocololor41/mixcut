@@ -116,6 +116,9 @@ public class VideoAnalysisService
             var stderrTask = process.StandardError.ReadToEndAsync(ct);
             await process.WaitForExitAsync(ct).ConfigureAwait(false);
             var stderr = await stderrTask.ConfigureAwait(false);
+            if (process.ExitCode != 0)
+                return result;
+
             silenceRanges = ParseSilenceRanges(stderr, durationSeconds);
         }
         catch

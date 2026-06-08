@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -6,10 +7,14 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Mixcut.AI;
+using Mixcut.App.Services;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models;
+using Mixcut.Core.Models.Audio;
+using Mixcut.Core.Services.Audio;
 using Mixcut.FFmpeg;
+using Mixcut.Infrastructure.Logging;
 using Mixcut.Infrastructure.Persistence;
 
 namespace Mixcut.App.ViewModels;
@@ -406,6 +411,589 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private void BrowseAudioLibraryRoot()
+    {
+        var path = FolderBrowser.ShowDialog("选择本地音频素材库目录");
+        if (!string.IsNullOrWhiteSpace(path))
+            AudioLibraryRoot = path;
+    }
+
+    [RelayCommand]
+    private void OpenAudioLibraryRoot()
+    {
+        try
+        {
+            var root = ResolveAudioLibraryRoot();
+            Directory.CreateDirectory(root);
+            AudioLibraryRoot = root;
+            Process.Start(new ProcessStartInfo("explorer.exe", root) { UseShellExecute = true });
+            WriteAudioLibraryOpenEvent(root, succeeded: true);
+        }
+        catch (Exception ex)
+        {
+            Log($"Open audio library directory failed: {ex.GetType().Name}: {ex.Message}");
+            WriteAudioLibraryOpenEvent(AudioLibraryRoot, succeeded: false, ex);
+            MessageBox.Show($"Cannot open audio library directory: {ex.Message}", "Audio Library", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearAudioLibraryCache()
+    {
+        try
+        {
+            var root = ResolveAudioLibraryRoot();
+            var cachePath = Path.Combine(root, "audio-library.cache.json");
+            var cacheExisted = File.Exists(cachePath);
+            if (cacheExisted)
+                File.Delete(cachePath);
+
+            AudioLibraryBgmCount = 0;
+            AudioLibrarySfxCount = 0;
+            AudioLibraryVoiceCount = 0;
+            RefreshTargetBgmAssetOptions(Array.Empty<AudioAssetMetadata>());
+            AudioLibraryStatusText = "Cache cleared; audio files kept. Scan to rebuild index.";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.library.cache.cleared",
+                "Audio library cache cleared; source audio files were not deleted.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(root),
+                    ["cache_existed"] = cacheExisted
+                });
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryStatusText = $"Cache clear failed: {ex.Message}";
+            Log($"Audio library cache clear failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.cache.clear_failed",
+                "Audio library cache clear failed.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot),
+                    ["fallback"] = "keep-existing-cache"
+                },
+                ex);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ScanAudioLibraryAsync()
+    {
+        if (IsAudioLibraryScanning)
+            return;
+
+        IsAudioLibraryScanning = true;
+        AudioLibraryStatusText = "正在扫描音频素材库...";
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var service = CreateAudioLibraryService();
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.scan.started",
+                "manual-scan",
+                service.RootDirectory,
+                assets: null,
+                warning: null,
+                warnings: null,
+                elapsedMs: null);
+            var assets = await Task.Run(async () => await service.ScanAsync());
+            stopwatch.Stop();
+            var warning = BuildAudioLibraryWarning(assets, service.LastScanWarnings, warnWhenEmpty: false);
+            RefreshAudioLibraryStatus(assets, service.RootDirectory, warning);
+            WriteAudioLibraryStatusSnapshot(assets, service.RootDirectory, "manual-scan", warning, service.LastScanWarnings);
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.scan.completed",
+                "manual-scan",
+                service.RootDirectory,
+                assets,
+                warning,
+                service.LastScanWarnings,
+                stopwatch.Elapsed.TotalMilliseconds);
+            WriteAudioLibraryScanWarnings("audio.library.scan.warning", "manual-scan", service.RootDirectory, service.LastScanWarnings);
+            Log($"音频素材库扫描完成：BGM={AudioLibraryBgmCount}, SFX={AudioLibrarySfxCount}, Voice={AudioLibraryVoiceCount}, root={service.RootDirectory}");
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryStatusText = $"扫描失败：{ex.Message}";
+            Log($"音频素材库扫描失败：{ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.scan.failed",
+                "Audio library scan failed; target-mode audio planning will continue without local library assets.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["scan_reason"] = "manual-scan",
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot),
+                    ["fallback"] = "continue-without-audio-library"
+                },
+                ex);
+        }
+        finally
+        {
+            IsAudioLibraryScanning = false;
+        }
+    }
+
+    private AudioLibraryService CreateAudioLibraryService()
+    {
+        return new AudioLibraryService(
+            ResolveAudioLibraryRoot(),
+            durationProbe: ProbeAudioLibraryDurationAsync);
+    }
+
+    private async Task<double?> ProbeAudioLibraryDurationAsync(string filePath, CancellationToken cancellationToken)
+    {
+        var media = await _probeClient.ProbeAsync(filePath, cancellationToken).ConfigureAwait(false);
+        return media?.Duration > 0 ? media.Duration : null;
+    }
+
+    private string ResolveAudioLibraryRoot()
+    {
+        return string.IsNullOrWhiteSpace(AudioLibraryRoot)
+            ? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Mixcut",
+                "AudioLibrary")
+            : Environment.ExpandEnvironmentVariables(AudioLibraryRoot.Trim());
+    }
+
+    private void RefreshAudioLibraryStatus(
+        IReadOnlyList<AudioAssetMetadata> assets,
+        string rootDirectory,
+        string? warning)
+    {
+        AudioLibraryRoot = rootDirectory;
+        AudioLibraryBgmCount = assets.Count(asset => asset.Type == AudioAssetType.Bgm);
+        AudioLibrarySfxCount = assets.Count(asset => asset.Type == AudioAssetType.Sfx);
+        AudioLibraryVoiceCount = assets.Count(asset => asset.Type == AudioAssetType.Voice);
+        RefreshTargetBgmAssetOptions(assets);
+        var countText = $"BGM {AudioLibraryBgmCount} / SFX {AudioLibrarySfxCount} / Voice {AudioLibraryVoiceCount}";
+        var statusParts = new List<string> { countText };
+        var licenseSummary = BuildAudioLibraryLicenseSummary(assets);
+        if (!string.IsNullOrWhiteSpace(licenseSummary))
+            statusParts.Add(licenseSummary);
+        if (!string.IsNullOrWhiteSpace(warning))
+            statusParts.Add(warning);
+        AudioLibraryStatusText = string.Join("; ", statusParts);
+    }
+
+    private void RefreshTargetBgmAssetOptions(IReadOnlyList<AudioAssetMetadata> assets)
+    {
+        var selectedId = ResolveSelectedTargetBgmAssetId();
+        TargetBgmAssetOptions.Clear();
+        TargetBgmAssetOptions.Add(TargetBgmAssetOption.Auto);
+        foreach (var asset in assets
+                     .Where(asset => asset.Type == AudioAssetType.Bgm)
+                     .OrderBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase))
+        {
+            TargetBgmAssetOptions.Add(TargetBgmAssetOption.FromAsset(asset));
+        }
+
+        TargetBgmAssetIndex = Math.Max(
+            0,
+            TargetBgmAssetOptions
+                .Select((option, index) => new { option, index })
+                .FirstOrDefault(item => string.Equals(item.option.AssetId, selectedId, StringComparison.OrdinalIgnoreCase))
+                ?.index ?? 0);
+    }
+
+    private string? ResolveSelectedTargetBgmAssetId()
+    {
+        return TargetBgmAssetIndex > 0 && TargetBgmAssetIndex < TargetBgmAssetOptions.Count
+            ? TargetBgmAssetOptions[TargetBgmAssetIndex].AssetId
+            : null;
+    }
+
+    private void ApplyTargetBgmAssetId(string? assetId)
+    {
+        if (string.IsNullOrWhiteSpace(assetId))
+        {
+            TargetBgmAssetIndex = 0;
+            return;
+        }
+
+        TargetBgmAssetIndex = Math.Max(
+            0,
+            TargetBgmAssetOptions
+                .Select((option, index) => new { option, index })
+                .FirstOrDefault(item => string.Equals(item.option.AssetId, assetId, StringComparison.OrdinalIgnoreCase))
+                ?.index ?? 0);
+    }
+
+    private static string BuildAudioLibraryLicenseSummary(IReadOnlyList<AudioAssetMetadata> assets)
+    {
+        if (assets.Count == 0)
+            return string.Empty;
+
+        var licenseCounts = BuildAudioMetadataCounts(assets.Select(asset => asset.License));
+        var sourceCounts = BuildAudioMetadataCounts(assets.Select(asset => asset.Source));
+        var attributionRequiredCount = assets.Count(asset => asset.AttributionRequired);
+        var parts = new List<string>
+        {
+            $"Licenses {FormatAudioMetadataCounts(licenseCounts)}",
+            $"Attribution {attributionRequiredCount}",
+            $"Sources {FormatAudioMetadataCounts(sourceCounts)}"
+        };
+        return string.Join(" / ", parts);
+    }
+
+    private static Dictionary<string, int> BuildAudioMetadataCounts(IEnumerable<string?> values)
+    {
+        return values
+            .Select(value => string.IsNullOrWhiteSpace(value) ? "Unknown" : value.Trim())
+            .GroupBy(value => value, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static AudioLibraryDiagnosticsSummary BuildAudioLibraryDiagnosticsSummary(
+        IReadOnlyList<AudioAssetMetadata> assets)
+    {
+        var positiveDurations = assets
+            .Select(asset => asset.DurationSeconds)
+            .Where(duration => duration > 0)
+            .ToList();
+
+        return new AudioLibraryDiagnosticsSummary
+        {
+            LicenseCounts = BuildAudioMetadataCounts(assets.Select(asset => asset.License)),
+            SourceCounts = BuildAudioMetadataCounts(assets.Select(asset => asset.Source)),
+            ExtensionCounts = BuildAudioMetadataCounts(assets.Select(asset => GetAudioLibraryExtension(asset.FilePath))),
+            KnownDurationCount = positiveDurations.Count,
+            TotalDurationSeconds = Math.Round(positiveDurations.Sum(), 3),
+            LoopableCount = assets.Count(asset => asset.Loopable),
+            UnknownLicenseCount = assets.Count(asset =>
+                string.IsNullOrWhiteSpace(asset.License) ||
+                asset.License.Equals("Unknown", StringComparison.OrdinalIgnoreCase)),
+            AttributionRequiredCount = assets.Count(asset => asset.AttributionRequired)
+        };
+    }
+
+    private static string GetAudioLibraryExtension(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+            return "Unknown";
+
+        try
+        {
+            var extension = Path.GetExtension(filePath.Replace('\\', '/'));
+            return string.IsNullOrWhiteSpace(extension) ? "Unknown" : extension.ToLowerInvariant();
+        }
+        catch
+        {
+            return "Unknown";
+        }
+    }
+
+    private static AudioLibraryStorageDiagnostics BuildAudioLibraryStorageDiagnostics(string rootDirectory)
+    {
+        var cachePath = Path.Combine(rootDirectory, "audio-library.cache.json");
+        var indexPath = Path.Combine(rootDirectory, "audio-library.json");
+        return new AudioLibraryStorageDiagnostics
+        {
+            CachePathSanitized = PathPrivacySanitizer.SanitizePath(cachePath),
+            CacheExists = File.Exists(cachePath),
+            CacheSizeBytes = GetFileSizeOrZero(cachePath),
+            IndexPathSanitized = PathPrivacySanitizer.SanitizePath(indexPath),
+            IndexExists = File.Exists(indexPath),
+            IndexSizeBytes = GetFileSizeOrZero(indexPath)
+        };
+    }
+
+    private static long GetFileSizeOrZero(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? new FileInfo(path).Length : 0;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private sealed class AudioLibraryDiagnosticsSummary
+    {
+        public Dictionary<string, int> LicenseCounts { get; init; } = new();
+        public Dictionary<string, int> SourceCounts { get; init; } = new();
+        public Dictionary<string, int> ExtensionCounts { get; init; } = new();
+        public int KnownDurationCount { get; init; }
+        public double TotalDurationSeconds { get; init; }
+        public int LoopableCount { get; init; }
+        public int UnknownLicenseCount { get; init; }
+        public int AttributionRequiredCount { get; init; }
+    }
+
+    private sealed class AudioLibraryStorageDiagnostics
+    {
+        public string CachePathSanitized { get; init; } = string.Empty;
+        public bool CacheExists { get; init; }
+        public long CacheSizeBytes { get; init; }
+        public string IndexPathSanitized { get; init; } = string.Empty;
+        public bool IndexExists { get; init; }
+        public long IndexSizeBytes { get; init; }
+    }
+
+    private static string FormatAudioMetadataCounts(Dictionary<string, int> counts)
+    {
+        return counts.Count == 0
+            ? "none"
+            : string.Join(", ", counts.Take(3).Select(pair => $"{pair.Key} {pair.Value}"));
+    }
+
+    private SfxIntensity ResolveTargetSfxIntensity()
+    {
+        return TargetSfxIntensityIndex switch
+        {
+            0 => SfxIntensity.Off,
+            2 => SfxIntensity.Medium,
+            3 => SfxIntensity.High,
+            _ => SfxIntensity.Low
+        };
+    }
+
+    private void WriteAudioLibraryStatusSnapshot(
+        IReadOnlyList<AudioAssetMetadata> assets,
+        string rootDirectory,
+        string scanReason,
+        string? warning,
+        IReadOnlyList<string>? warnings = null)
+    {
+        try
+        {
+            var audioDir = Path.Combine(_logManager.BaseDirectory, "audio");
+            Directory.CreateDirectory(audioDir);
+            var diagnostics = BuildAudioLibraryDiagnosticsSummary(assets);
+            var storageDiagnostics = BuildAudioLibraryStorageDiagnostics(rootDirectory);
+            var snapshot = new
+            {
+                schema_version = "audio-library-status-v1",
+                created_at_utc = DateTime.UtcNow,
+                scan_reason = scanReason,
+                library_root = PathPrivacySanitizer.SanitizePath(rootDirectory),
+                cache_path_sanitized = storageDiagnostics.CachePathSanitized,
+                cache_exists = storageDiagnostics.CacheExists,
+                cache_size_bytes = storageDiagnostics.CacheSizeBytes,
+                index_path_sanitized = storageDiagnostics.IndexPathSanitized,
+                index_exists = storageDiagnostics.IndexExists,
+                index_size_bytes = storageDiagnostics.IndexSizeBytes,
+                total_count = assets.Count,
+                bgm_count = assets.Count(asset => asset.Type == AudioAssetType.Bgm),
+                sfx_count = assets.Count(asset => asset.Type == AudioAssetType.Sfx),
+                voice_count = assets.Count(asset => asset.Type == AudioAssetType.Voice),
+                extension_counts = diagnostics.ExtensionCounts,
+                known_duration_count = diagnostics.KnownDurationCount,
+                total_duration_seconds = diagnostics.TotalDurationSeconds,
+                loopable_count = diagnostics.LoopableCount,
+                unknown_license_count = diagnostics.UnknownLicenseCount,
+                attribution_required_count = diagnostics.AttributionRequiredCount,
+                warning,
+                warnings = warnings?.ToList() ?? new List<string>(),
+                assets = assets
+                    .OrderBy(asset => asset.Type)
+                    .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
+                    .Take(200)
+                    .Select(asset => new
+                    {
+                        id = asset.Id,
+                        type = asset.Type.ToString(),
+                        file_path = SanitizeAudioLibraryPath(asset.FilePath),
+                        resolved_path = PathPrivacySanitizer.SanitizePath(asset.RenderableFilePath),
+                        mood = asset.Mood.ToList(),
+                        tags = asset.Tags.ToList(),
+                        bpm = asset.Bpm,
+                        energy = asset.Energy.ToString(),
+                        duration_seconds = asset.DurationSeconds,
+                        loopable = asset.Loopable,
+                        license = asset.License,
+                        source = asset.Source,
+                        attribution_required = asset.AttributionRequired
+                    })
+                    .ToList()
+            };
+
+            var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(Path.Combine(audioDir, "audio-library-status.json"), json);
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.library.status.snapshot",
+                "Audio library status snapshot written for diagnostics.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["scan_reason"] = scanReason,
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(rootDirectory),
+                    ["cache_path_sanitized"] = storageDiagnostics.CachePathSanitized,
+                    ["cache_exists"] = storageDiagnostics.CacheExists,
+                    ["cache_size_bytes"] = storageDiagnostics.CacheSizeBytes,
+                    ["index_path_sanitized"] = storageDiagnostics.IndexPathSanitized,
+                    ["index_exists"] = storageDiagnostics.IndexExists,
+                    ["index_size_bytes"] = storageDiagnostics.IndexSizeBytes,
+                    ["total_count"] = assets.Count,
+                    ["bgm_count"] = assets.Count(asset => asset.Type == AudioAssetType.Bgm),
+                    ["sfx_count"] = assets.Count(asset => asset.Type == AudioAssetType.Sfx),
+                    ["voice_count"] = assets.Count(asset => asset.Type == AudioAssetType.Voice),
+                    ["license_counts"] = diagnostics.LicenseCounts,
+                    ["source_counts"] = diagnostics.SourceCounts,
+                    ["extension_counts"] = diagnostics.ExtensionCounts,
+                    ["known_duration_count"] = diagnostics.KnownDurationCount,
+                    ["total_duration_seconds"] = diagnostics.TotalDurationSeconds,
+                    ["loopable_count"] = diagnostics.LoopableCount,
+                    ["unknown_license_count"] = diagnostics.UnknownLicenseCount,
+                    ["attribution_required_count"] = diagnostics.AttributionRequiredCount,
+                    ["warning"] = warning,
+                    ["warnings"] = warnings?.ToList() ?? new List<string>()
+                });
+        }
+        catch (Exception ex)
+        {
+            Log($"Audio library status snapshot failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static string SanitizeAudioLibraryPath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        return Path.IsPathRooted(path)
+            ? PathPrivacySanitizer.SanitizePath(path)
+            : path.Replace('\\', '/');
+    }
+
+    private void WriteAudioLibraryScanLifecycleEvent(
+        string eventName,
+        string scanReason,
+        string rootDirectory,
+        IReadOnlyList<AudioAssetMetadata>? assets,
+        string? warning,
+        IReadOnlyList<string>? warnings,
+        double? elapsedMs)
+    {
+        try
+        {
+            var storageDiagnostics = BuildAudioLibraryStorageDiagnostics(rootDirectory);
+            var properties = new Dictionary<string, object?>
+            {
+                ["scan_reason"] = scanReason,
+                ["library_root"] = PathPrivacySanitizer.SanitizePath(rootDirectory),
+                ["cache_path_sanitized"] = storageDiagnostics.CachePathSanitized,
+                ["cache_exists"] = storageDiagnostics.CacheExists,
+                ["cache_size_bytes"] = storageDiagnostics.CacheSizeBytes,
+                ["index_path_sanitized"] = storageDiagnostics.IndexPathSanitized,
+                ["index_exists"] = storageDiagnostics.IndexExists,
+                ["index_size_bytes"] = storageDiagnostics.IndexSizeBytes,
+                ["total_count"] = assets?.Count,
+                ["bgm_count"] = assets?.Count(asset => asset.Type == AudioAssetType.Bgm),
+                ["sfx_count"] = assets?.Count(asset => asset.Type == AudioAssetType.Sfx),
+                ["voice_count"] = assets?.Count(asset => asset.Type == AudioAssetType.Voice),
+                ["warning"] = warning,
+                ["warnings"] = warnings?.ToList() ?? new List<string>()
+            };
+
+            if (assets != null)
+            {
+                var diagnostics = BuildAudioLibraryDiagnosticsSummary(assets);
+                properties["license_counts"] = diagnostics.LicenseCounts;
+                properties["source_counts"] = diagnostics.SourceCounts;
+                properties["extension_counts"] = diagnostics.ExtensionCounts;
+                properties["known_duration_count"] = diagnostics.KnownDurationCount;
+                properties["total_duration_seconds"] = diagnostics.TotalDurationSeconds;
+                properties["loopable_count"] = diagnostics.LoopableCount;
+                properties["unknown_license_count"] = diagnostics.UnknownLicenseCount;
+                properties["attribution_required_count"] = diagnostics.AttributionRequiredCount;
+            }
+
+            if (elapsedMs.HasValue)
+                properties["elapsed_ms"] = Math.Round(elapsedMs.Value, 2);
+
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                eventName,
+                "Audio library scan lifecycle event.",
+                "audio",
+                DiagnosticContext.Create(),
+                properties);
+        }
+        catch (Exception ex)
+        {
+            Log($"Audio library scan lifecycle event failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static string? BuildAudioLibraryWarning(
+        IReadOnlyList<AudioAssetMetadata> assets,
+        IReadOnlyList<string> scanWarnings,
+        bool warnWhenEmpty)
+    {
+        var warnings = new List<string>();
+        if (warnWhenEmpty && assets.Count == 0)
+            warnings.Add("Audio library empty; target-mode generation will continue without local audio assets.");
+        warnings.AddRange(scanWarnings.Where(warning => !string.IsNullOrWhiteSpace(warning)));
+
+        return warnings.Count switch
+        {
+            0 => null,
+            <= 3 => string.Join("; ", warnings),
+            _ => $"{warnings.Count} audio library warnings: {string.Join("; ", warnings.Take(3))}"
+        };
+    }
+
+    private void WriteAudioLibraryScanWarnings(
+        string eventName,
+        string scanReason,
+        string rootDirectory,
+        IReadOnlyList<string> warnings)
+    {
+        foreach (var warning in warnings.Where(item => !string.IsNullOrWhiteSpace(item)).Take(20))
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                eventName,
+                "Audio library scan warning; generation can continue with available assets.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["scan_reason"] = scanReason,
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(rootDirectory),
+                    ["warning"] = warning,
+                    ["fallback"] = "continue-with-partial-audio-library"
+                });
+        }
+    }
+
+    private void WriteAudioLibraryOpenEvent(string rootDirectory, bool succeeded, Exception? exception = null)
+    {
+        WriteDiagnostic(
+            succeeded ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
+            succeeded ? "audio.library.root.opened" : "audio.library.root.open_failed",
+            succeeded
+                ? "Audio library directory opened for user inspection."
+                : "Audio library directory open failed; target-mode generation can continue without opening Explorer.",
+            "audio",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["library_root"] = PathPrivacySanitizer.SanitizePath(rootDirectory),
+                ["fallback"] = succeeded ? null : "continue-with-configured-audio-library-root"
+            },
+            exception);
+    }
+
+    [RelayCommand]
     private void DetectBeatQuality()
     {
         if (!EnableBgmMix)
@@ -590,6 +1178,8 @@ public partial class MainViewModel
         return new StrategyPresetSnapshot
         {
             ContentTemplateIndex = ContentTemplateIndex,
+            TargetContentProfileIndex = TargetContentProfileIndex,
+            TargetLocalAiModeIndex = TargetLocalAiModeIndex,
             StylePresetIndex = StylePresetIndex,
             IntensityLevel = IntensityLevel,
             EnableWatermarkText = EnableWatermarkText,
@@ -597,6 +1187,21 @@ public partial class MainViewModel
             EnableBgmMix = EnableBgmMix,
             BgmAudioPath = BgmAudioPath,
             BgmVolume = BgmVolume,
+            AudioModeIndex = AudioModeIndex,
+            NewAudioPath = NewAudioPath,
+            AudioFitIndex = AudioFitIndex,
+            AudioVolume = AudioVolume,
+            EnableFadeIn = EnableFadeIn,
+            FadeInSeconds = FadeInSeconds,
+            EnableFadeOut = EnableFadeOut,
+            FadeOutSeconds = FadeOutSeconds,
+            TargetBgmAssetId = ResolveSelectedTargetBgmAssetId(),
+            TargetAutoBgmEnabled = TargetAutoBgmEnabled,
+            TargetAutoSfxEnabled = TargetAutoSfxEnabled,
+            TargetAutoVoiceEnabled = TargetAutoVoiceEnabled,
+            TargetAudioDuckingEnabled = TargetAudioDuckingEnabled,
+            TargetAudioFadeEnabled = TargetAudioFadeEnabled,
+            TargetSfxIntensityIndex = TargetSfxIntensityIndex,
             BeatDetectionModeIndex = BeatDetectionModeIndex,
             BeatSyncMaxOffsetSeconds = BeatSyncMaxOffsetSeconds,
             BeatRmsSensitivityDb = BeatRmsSensitivityDb,
@@ -617,6 +1222,8 @@ public partial class MainViewModel
     private void ApplyStrategyPresetSnapshot(StrategyPresetSnapshot snapshot)
     {
         ContentTemplateIndex = snapshot.ContentTemplateIndex;
+        TargetContentProfileIndex = snapshot.TargetContentProfileIndex;
+        TargetLocalAiModeIndex = Math.Clamp(snapshot.TargetLocalAiModeIndex, 0, TargetLocalAiModeNames.Count - 1);
         StylePresetIndex = snapshot.StylePresetIndex;
         IntensityLevel = snapshot.IntensityLevel;
         EnableWatermarkText = snapshot.EnableWatermarkText;
@@ -624,6 +1231,21 @@ public partial class MainViewModel
         EnableBgmMix = snapshot.EnableBgmMix;
         BgmAudioPath = snapshot.BgmAudioPath;
         BgmVolume = snapshot.BgmVolume;
+        AudioModeIndex = Math.Clamp(snapshot.AudioModeIndex, 0, 2);
+        NewAudioPath = snapshot.NewAudioPath;
+        AudioFitIndex = Math.Clamp(snapshot.AudioFitIndex, 0, 2);
+        AudioVolume = Math.Clamp(snapshot.AudioVolume, 0, 200);
+        EnableFadeIn = snapshot.EnableFadeIn;
+        FadeInSeconds = Math.Max(0, snapshot.FadeInSeconds);
+        EnableFadeOut = snapshot.EnableFadeOut;
+        FadeOutSeconds = Math.Max(0, snapshot.FadeOutSeconds);
+        ApplyTargetBgmAssetId(snapshot.TargetBgmAssetId);
+        TargetAutoBgmEnabled = snapshot.TargetAutoBgmEnabled;
+        TargetAutoSfxEnabled = snapshot.TargetAutoSfxEnabled;
+        TargetAutoVoiceEnabled = snapshot.TargetAutoVoiceEnabled;
+        TargetAudioDuckingEnabled = snapshot.TargetAudioDuckingEnabled;
+        TargetAudioFadeEnabled = snapshot.TargetAudioFadeEnabled;
+        TargetSfxIntensityIndex = Math.Clamp(snapshot.TargetSfxIntensityIndex, 0, TargetSfxIntensityNames.Count - 1);
         BeatDetectionModeIndex = snapshot.BeatDetectionModeIndex;
         BeatSyncMaxOffsetSeconds = snapshot.BeatSyncMaxOffsetSeconds;
         BeatRmsSensitivityDb = snapshot.BeatRmsSensitivityDb;
@@ -648,6 +1270,12 @@ public partial class MainViewModel
         var styleName = snapshot.StylePresetIndex >= 0 && snapshot.StylePresetIndex < StylePresetNames.Count
             ? StylePresetNames[snapshot.StylePresetIndex]
             : "未指定";
+        var profileName = snapshot.TargetContentProfileIndex >= 0 && snapshot.TargetContentProfileIndex < TargetContentProfileNames.Count
+            ? TargetContentProfileNames[snapshot.TargetContentProfileIndex]
+            : "Auto";
+        var localAiMode = snapshot.TargetLocalAiModeIndex >= 0 && snapshot.TargetLocalAiModeIndex < TargetLocalAiModeNames.Count
+            ? TargetLocalAiModeNames[snapshot.TargetLocalAiModeIndex]
+            : "Auto";
         var intensity = snapshot.IntensityLevel switch
         {
             0 => "轻度",
@@ -665,6 +1293,19 @@ public partial class MainViewModel
         var bgm = snapshot.EnableBgmMix
             ? $"开启: {Path.GetFileName(snapshot.BgmAudioPath)} ({snapshot.BgmVolume:F0}%)"
             : "关闭";
+        var audioOutput =
+            $"Mode={ResolveAudioModeName(snapshot.AudioModeIndex)}, " +
+            $"Fit={ResolveAudioFitName(snapshot.AudioFitIndex)}, " +
+            $"Volume={snapshot.AudioVolume:F0}%, " +
+            $"FadeIn={(snapshot.EnableFadeIn ? $"{snapshot.FadeInSeconds:F1}s" : "off")}, " +
+            $"FadeOut={(snapshot.EnableFadeOut ? $"{snapshot.FadeOutSeconds:F1}s" : "off")}, " +
+            $"Replacement={(string.IsNullOrWhiteSpace(snapshot.NewAudioPath) ? "none" : Path.GetFileName(snapshot.NewAudioPath))}";
+        var autoAudio =
+            $"BGM={(snapshot.TargetAutoBgmEnabled ? "on" : "off")}, " +
+            $"SFX={(snapshot.TargetAutoSfxEnabled ? ResolveTargetSfxIntensityName(snapshot.TargetSfxIntensityIndex) : "off")}, " +
+            $"Voice={(snapshot.TargetAutoVoiceEnabled ? "on" : "off")}, " +
+            $"Ducking={(snapshot.TargetAudioDuckingEnabled ? "on" : "off")}, " +
+            $"Fade={(snapshot.TargetAudioFadeEnabled ? "on" : "off")}";
         var removeSubtitle = snapshot.RemoveOriginalSubtitles
             ? $"开启，裁切底部 {snapshot.SubtitleCropPercent:F0}%"
             : "关闭";
@@ -674,11 +1315,46 @@ public partial class MainViewModel
             $"保存时间: {record.CreatedAt:yyyy-MM-dd HH:mm:ss}\n\n" +
             $"内容模板: {templateName}\n" +
             $"风格预设: {styleName}\n" +
+            $"Target Profile: {profileName}\n" +
+            $"Local AI Mode: {localAiMode}\n" +
+            $"Target Auto Audio: {autoAudio}\n" +
+            $"Audio Output: {audioOutput}\n" +
             $"处理强度: {intensity}\n\n" +
             $"水印文字: {watermark}\n" +
             $"BGM混音: {bgm}\n" +
             $"自动字幕: {subtitleMode}\n" +
             $"剔除原视频字幕: {removeSubtitle}";
+    }
+
+    private static string ResolveAudioModeName(int index)
+    {
+        return index switch
+        {
+            1 => "remove-original",
+            2 => "replace",
+            _ => "keep-original"
+        };
+    }
+
+    private static string ResolveAudioFitName(int index)
+    {
+        return index switch
+        {
+            1 => "trim",
+            2 => "pad-silence",
+            _ => "loop"
+        };
+    }
+
+    private static string ResolveTargetSfxIntensityName(int index)
+    {
+        return index switch
+        {
+            0 => "off",
+            2 => "medium",
+            3 => "high",
+            _ => "low"
+        };
     }
 
     private async Task<bool> EnsureAdvancedRenderOptionsReadyAsync(
@@ -785,6 +1461,8 @@ public partial class MainViewModel
 internal sealed class StrategyPresetSnapshot
 {
     public int ContentTemplateIndex { get; set; }
+    public int TargetContentProfileIndex { get; set; }
+    public int TargetLocalAiModeIndex { get; set; }
     public int StylePresetIndex { get; set; }
     public int IntensityLevel { get; set; }
     public bool EnableWatermarkText { get; set; }
@@ -792,6 +1470,21 @@ internal sealed class StrategyPresetSnapshot
     public bool EnableBgmMix { get; set; }
     public string BgmAudioPath { get; set; } = string.Empty;
     public double BgmVolume { get; set; } = 35;
+    public int AudioModeIndex { get; set; }
+    public string NewAudioPath { get; set; } = string.Empty;
+    public int AudioFitIndex { get; set; }
+    public double AudioVolume { get; set; } = 100;
+    public bool EnableFadeIn { get; set; } = true;
+    public double FadeInSeconds { get; set; } = 1.0;
+    public bool EnableFadeOut { get; set; } = true;
+    public double FadeOutSeconds { get; set; } = 1.5;
+    public string? TargetBgmAssetId { get; set; }
+    public bool TargetAutoBgmEnabled { get; set; } = true;
+    public bool TargetAutoSfxEnabled { get; set; } = true;
+    public bool TargetAutoVoiceEnabled { get; set; } = true;
+    public bool TargetAudioDuckingEnabled { get; set; } = true;
+    public bool TargetAudioFadeEnabled { get; set; } = true;
+    public int TargetSfxIntensityIndex { get; set; } = 1;
     public int BeatDetectionModeIndex { get; set; }
     public double BeatSyncMaxOffsetSeconds { get; set; } = 0.35;
     public double BeatRmsSensitivityDb { get; set; } = 3;

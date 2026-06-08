@@ -226,10 +226,14 @@
                                                                     <TextBlock Text="{Binding Index, StringFormat=片段 {0}}"
                                                                                Foreground="White" FontSize="9" FontWeight="SemiBold"
                                                                                TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding DurationText}"
-                                                                               Foreground="{StaticResource TextMuted}" FontSize="8" />
-                                                                </StackPanel>
-                                                            </Border>
+                                                                     <TextBlock Text="{Binding DurationText}"
+                                                                                Foreground="{StaticResource TextMuted}" FontSize="8" />
+                                                                     <TextBlock Text="{Binding SlotSummary}"
+                                                                                ToolTip="{Binding SlotPurpose}"
+                                                                                Foreground="{StaticResource AccentBrush}" FontSize="8"
+                                                                                TextTrimming="CharacterEllipsis" />
+                                                                 </StackPanel>
+                                                             </Border>
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>

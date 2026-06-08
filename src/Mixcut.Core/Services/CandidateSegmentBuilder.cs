@@ -61,6 +61,8 @@ public class CandidateSegmentBuilder
                 {
                     SourceFilePath = src.FilePath,
                     SourceFileName = src.FileName,
+                    SourceQuickHash = src.QuickHash,
+                    SourcePathHash = src.PathHash,
                     SourceIndex = srcIdx,
                     StartSeconds = Math.Round(pos, 2),
                     DurationSeconds = dur,
@@ -127,6 +129,8 @@ public class CandidateSegmentBuilder
                 {
                     SourceFilePath = src.FilePath,
                     SourceFileName = src.FileName,
+                    SourceQuickHash = src.QuickHash,
+                    SourcePathHash = src.PathHash,
                     SourceIndex = srcIdx,
                     StartSeconds = Math.Round(start, 2),
                     DurationSeconds = Math.Round(dur, 2),
@@ -164,6 +168,8 @@ public class CandidateSegmentBuilder
             {
                 SourceFilePath = src.FilePath,
                 SourceFileName = src.FileName,
+                SourceQuickHash = src.QuickHash,
+                SourcePathHash = src.PathHash,
                 SourceIndex = srcIdx,
                 StartSeconds = Math.Round(pos, 2),
                 DurationSeconds = Math.Round(dur, 2),

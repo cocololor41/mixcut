@@ -58,12 +58,27 @@
                     <DataGrid Grid.Row="2" Visibility="Collapsed" x:Name="VideoGrid"
                               ItemsSource="{Binding VideoMaterials}"
                               SelectedItem="{Binding SelectedVideoMaterial, Mode=TwoWay}"
+                              AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" HeadersVisibility="Column"
                               MouseDoubleClick="VideoGrid_MouseDoubleClick">
                         <DataGrid.Resources>
                             <local:DurationConverter x:Key="DurationConverter" />
                             <local:ResolutionConverter x:Key="ResConverter" />
                             <local:StatusConverter x:Key="StatusConverter" />
                         </DataGrid.Resources>
+                        <DataGrid.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="查看分析详情"
+                                          Command="{Binding PlacementTarget.DataContext.ShowMaterialAnalysisDetailsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="编辑标签"
+                                          Command="{Binding PlacementTarget.DataContext.EditMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="清除手动标签"
+                                          Command="{Binding PlacementTarget.DataContext.ClearMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            </ContextMenu>
+                        </DataGrid.ContextMenu>
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="预览" Width="64">
                                 <DataGridTemplateColumn.CellTemplate>
@@ -107,6 +122,15 @@
                             <DataGridTextColumn Header="帧率" Width="40" Binding="{Binding Fps, StringFormat={}{0:F1}}" />
                             <DataGridTextColumn Header="状态" Width="55"
                                                 Binding="{Binding Converter={StaticResource StatusConverter}, Mode=OneWay}" />
+                            <DataGridTextColumn Header="分析" Width="70" Binding="{Binding AnalysisStatusText}" />
+                            <DataGridTextColumn Header="类别" Width="92" Binding="{Binding PrimaryCategory}" />
+                            <DataGridTextColumn Header="标签" Width="140" Binding="{Binding SemanticTagsPreview}" />
+                            <DataGridTextColumn Header="来源" Width="88" Binding="{Binding CategorySourceText}" />
+                            <DataGridTextColumn Header="置信" Width="54" Binding="{Binding CategoryConfidenceText}" />
+                            <DataGridTextColumn Header="Cluster" Width="58" Binding="{Binding ClusterText}" />
+                            <DataGridTextColumn Header="语音" Width="44" Binding="{Binding HasSpeechText}" />
+                            <DataGridTextColumn Header="产品" Width="44" Binding="{Binding HasProductText}" />
+                            <DataGridTextColumn Header="文字" Width="44" Binding="{Binding HasTextOverlayText}" />
                         </DataGrid.Columns>
                     </DataGrid>
                 </Grid>

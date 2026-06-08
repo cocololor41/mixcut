@@ -15,6 +15,12 @@ public class VideoSegment
     [JsonPropertyName("source_file_name")]
     public string SourceFileName { get; set; } = string.Empty;
 
+    [JsonPropertyName("source_quick_hash")]
+    public string SourceQuickHash { get; set; } = string.Empty;
+
+    [JsonPropertyName("source_path_hash")]
+    public string SourcePathHash { get; set; } = string.Empty;
+
     /// <summary>来源视频在素材池中的索引</summary>
     [JsonPropertyName("source_index")]
     public int SourceIndex { get; set; }
@@ -67,6 +73,8 @@ public class VideoSegment
             SegmentId = SegmentId,
             SourceFilePath = SourceFilePath,
             SourceFileName = SourceFileName,
+            SourceQuickHash = SourceQuickHash,
+            SourcePathHash = SourcePathHash,
             SourceIndex = SourceIndex,
             StartSeconds = StartSeconds,
             DurationSeconds = newDuration,
@@ -75,10 +83,17 @@ public class VideoSegment
             RandomWeight = RandomWeight,
             HasAudio = HasAudio,
             Features = Features,
-            SemanticInfo = SemanticInfo,
+            SemanticInfo = SemanticInfo?.Clone(),
             Score = Score,
             IsRejected = IsRejected,
             RejectReason = RejectReason
         };
+    }
+
+    public VideoSegment CloneWithTimeline(double startSeconds, double durationSeconds)
+    {
+        var clone = CloneWithDuration(durationSeconds);
+        clone.StartSeconds = startSeconds;
+        return clone;
     }
 }

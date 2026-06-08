@@ -744,6 +744,20 @@
                         <ComboBox Margin="0,4,0,0"
                                   ItemsSource="{Binding ContentTemplateNames}"
                                   SelectedIndex="{Binding ContentTemplateIndex}" />
+                        <TextBlock Text="Target Profile"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11"
+                                   Margin="0,8,0,0" />
+                        <ComboBox Margin="0,4,0,0"
+                                  ItemsSource="{Binding TargetContentProfileNames}"
+                                  SelectedIndex="{Binding TargetContentProfileIndex}" />
+                        <TextBlock Text="Local AI Mode"
+                                   Foreground="{StaticResource TextSecondary}"
+                                   FontSize="11"
+                                   Margin="0,8,0,0" />
+                        <ComboBox Margin="0,4,0,0"
+                                  ItemsSource="{Binding TargetLocalAiModeNames}"
+                                  SelectedIndex="{Binding TargetLocalAiModeIndex}" />
                         <TextBlock Text="{Binding ContentTemplateIndex, StringFormat='业务场景：\{0\}'}" Visibility="Collapsed" />
                     </StackPanel>
                 </Border>
@@ -875,6 +889,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -897,11 +912,114 @@
                                         <Slider Grid.Column="1" Minimum="0" Maximum="200" Value="{Binding BgmVolume}" Margin="8,0,8,0" VerticalAlignment="Center" IsEnabled="{Binding EnableBgmMix}" />
                                         <TextBlock Grid.Column="2" Text="{Binding BgmVolume, StringFormat={}{0:F0}%}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
-                                    <CheckBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                            Background="{StaticResource PanelBrush}"
+                                            CornerRadius="4"
+                                            Padding="8,6"
+                                            Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="本地音频素材库"
+                                                       Foreground="{StaticResource TextSecondary}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       Margin="0,0,0,4" />
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBox Text="{Binding AudioLibraryRoot, UpdateSourceTrigger=PropertyChanged}"
+                                                         Margin="0,0,6,0"
+                                                         FontSize="11" />
+                                                <Button Grid.Column="1"
+                                                        Content="..."
+                                                        Command="{Binding BrowseAudioLibraryRootCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3"
+                                                        Margin="0,0,4,0" />
+                                                <Button Grid.Column="2"
+                                                        Content="扫描"
+                                                        Command="{Binding ScanAudioLibraryCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3"
+                                                        Margin="0,0,4,0" />
+                                                <Button Grid.Column="3"
+                                                        Content="Open"
+                                                        Command="{Binding OpenAudioLibraryRootCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3"
+                                                        Margin="0,0,4,0" />
+                                                <Button Grid.Column="4"
+                                                        Content="Cache"
+                                                        Command="{Binding ClearAudioLibraryCacheCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding AudioLibraryStatusText}"
+                                                       Foreground="{StaticResource TextMuted}"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Library BGM"
+                                                           Foreground="{StaticResource TextSecondary}"
+                                                           FontSize="11"
+                                                           VerticalAlignment="Center"
+                                                           Margin="0,0,8,0" />
+                                                <ComboBox Grid.Column="1"
+                                                          ItemsSource="{Binding TargetBgmAssetOptions}"
+                                                          SelectedIndex="{Binding TargetBgmAssetIndex}"
+                                                          DisplayMemberPath="DisplayName"
+                                                          FontSize="11" />
+                                            </Grid>
+                                            <Grid Margin="0,8,0,0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox Content="自动BGM"
+                                                          IsChecked="{Binding TargetAutoBgmEnabled}"
+                                                          Margin="0,0,10,0" />
+                                                <CheckBox Grid.Column="1"
+                                                          Content="固定配音"
+                                                          IsChecked="{Binding TargetAutoVoiceEnabled}"
+                                                          Margin="0,0,10,0" />
+                                                <CheckBox Grid.Column="2"
+                                                          Content="口播压低BGM"
+                                                          IsChecked="{Binding TargetAudioDuckingEnabled}"
+                                                          Margin="0,0,10,0" />
+                                                <CheckBox Grid.Column="3"
+                                                          Content="自动淡入淡出"
+                                                          IsChecked="{Binding TargetAudioFadeEnabled}"
+                                                          Margin="0,0,10,0" />
+                                                <StackPanel Grid.Column="4"
+                                                            Orientation="Horizontal"
+                                                            VerticalAlignment="Center">
+                                                    <CheckBox Content="转场音效"
+                                                              IsChecked="{Binding TargetAutoSfxEnabled}"
+                                                              Margin="0,0,6,0" />
+                                                    <ComboBox ItemsSource="{Binding TargetSfxIntensityNames}"
+                                                              SelectedIndex="{Binding TargetSfxIntensityIndex}"
+                                                              Width="64"
+                                                              IsEnabled="{Binding TargetAutoSfxEnabled}" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                    <CheckBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
                                               Content="卡点混剪"
                                               IsChecked="{Binding EnableBeatSync}"
                                               Margin="0,6,0,0" />
-                                    <StackPanel Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <StackPanel Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
                                                 Margin="0,6,0,0">
                                         <Grid Margin="0,0,0,6" IsEnabled="{Binding EnableBeatSync}">
                                             <Grid.ColumnDefinitions>
@@ -938,7 +1056,7 @@
                                             <TextBlock Grid.Column="2" Text="{Binding BeatRmsSensitivityDb, StringFormat={}{0:F1}dB}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
                                     </StackPanel>
-                                    <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
                                                Text="{Binding BeatQualityText}"
                                                Foreground="{StaticResource TextMuted}"
                                                FontSize="11"
@@ -974,6 +1092,7 @@
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto" />
@@ -998,11 +1117,166 @@
                                                 Margin="8,0,0,0"
                                                 Command="{Binding DownloadWhisperModelCommand}" />
                                     </StackPanel>
-                                    <CheckBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <Border Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
+                                            Background="{StaticResource PanelBrush}"
+                                            CornerRadius="4"
+                                            Padding="8,6"
+                                            Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,4">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="本地 AI 模型清单"
+                                                           Foreground="{StaticResource TextSecondary}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" />
+                                                <Button Grid.Column="1"
+                                                        Content="刷新"
+                                                        Command="{Binding RefreshLocalModelStatusCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3"
+                                                        Margin="0,0,4,0" />
+                                                <Button Grid.Column="2"
+                                                        Content="Open"
+                                                        Command="{Binding OpenLocalModelRootCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3" />
+                                                <Button Grid.Column="3"
+                                                        Content="..."
+                                                        Command="{Binding BrowseLocalModelRootCommand}"
+                                                        Style="{StaticResource ButtonSecondary}"
+                                                        Padding="8,3"
+                                                        Margin="4,0,0,0" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding LocalModelStatusText}"
+                                                       Foreground="{StaticResource TextMuted}"
+                                                       FontSize="11"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding LocalAiPolicySummaryText}"
+                                                       Foreground="{StaticResource TextSecondary}"
+                                                       FontSize="10"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,3,0,0" />
+                                            <TextBlock Text="{Binding LocalAiPolicyFallbackText}"
+                                                       Foreground="{StaticResource TextMuted}"
+                                                       FontSize="10"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,2,0,0" />
+                                            <ItemsControl ItemsSource="{Binding LocalAiPolicyProviderFallbacks}"
+                                                          Visibility="{Binding HasLocalAiPolicyProviderFallbacks, Converter={StaticResource BoolToVisibility}}"
+                                                          Margin="0,2,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}"
+                                                                   Foreground="{StaticResource TextMuted}"
+                                                                   FontSize="10"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,1,0,0" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBox Text="{Binding LocalModelRoot, UpdateSourceTrigger=PropertyChanged}"
+                                                     FontSize="10"
+                                                     Margin="0,4,0,0" />
+                                            <ItemsControl ItemsSource="{Binding LocalModelStatuses}"
+                                                          Margin="0,6,0,0">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border BorderBrush="{StaticResource BorderBrush}"
+                                                                BorderThickness="1,0,0,0"
+                                                                Padding="6,4"
+                                                                Margin="0,0,0,5">
+                                                            <StackPanel>
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Name}"
+                                                                               Foreground="{StaticResource TextSecondary}"
+                                                                               FontSize="11"
+                                                                               FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis" />
+                                                                    <TextBlock Grid.Column="1"
+                                                                               Text="{Binding StatusText}"
+                                                                               Foreground="{StaticResource TextMuted}"
+                                                                               FontSize="10"
+                                                                               Margin="8,0,0,0" />
+                                                                </Grid>
+                                                                <Button Content="Delete"
+                                                                        Command="{Binding DataContext.DeleteLocalModelCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}"
+                                                                        Style="{StaticResource ButtonSecondary}"
+                                                                        Padding="8,3"
+                                                                        Margin="0,4,0,0"
+                                                                        HorizontalAlignment="Left" />
+                                                                <TextBlock Text="{Binding DetailText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding ProviderTypeText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding PurposeText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding VersionText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding SizeText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding FallbackText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding DownloadHintText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding SourceText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding RecommendedProfilesText}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding ResolvedPath}"
+                                                                           Foreground="{StaticResource TextMuted}"
+                                                                           FontSize="10"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,2,0,0" />
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                    <CheckBox Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
                                               Content="OCR识别字幕裁切区"
                                               IsChecked="{Binding EnableOcrSubtitleRegionDetection}"
                                               Margin="0,6,0,0" />
-                                    <Grid Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <Grid Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
                                           Margin="0,6,0,0"
                                           IsEnabled="{Binding EnableOcrSubtitleRegionDetection}">
                                         <Grid.ColumnDefinitions>
@@ -1014,7 +1288,7 @@
                                         <Slider Grid.Column="1" Minimum="5" Maximum="35" Value="{Binding DetectedSubtitleBottomAreaPercent}" Margin="8,0,8,0" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding DetectedSubtitleBottomAreaPercent, StringFormat={}{0:F0}%}" Foreground="{StaticResource TextSecondary}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
                                     </Grid>
-                                    <Grid Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2"
+                                    <Grid Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2"
                                           Margin="0,6,0,0"
                                           IsEnabled="{Binding EnableOcrSubtitleRegionDetection}">
                                         <Grid.ColumnDefinitions>

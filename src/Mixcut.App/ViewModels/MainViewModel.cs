@@ -15,7 +15,9 @@ using Mixcut.App.Services;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Models.Audio;
 using Mixcut.Core.Models.Publishing;
+using Mixcut.Core.Models.Planning;
 using Mixcut.Core.Models.Quality;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Models.Subtitles;
@@ -44,6 +46,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly VideoAnalysisService _analysisService;
     private readonly AnalysisCacheService _cacheService;
     private readonly SegmentFeatureBuilder _featureBuilder;
+    private readonly ManualSemanticOverrideStore _manualOverrideStore;
     private readonly SegmentScorer _scorer;
     private readonly SegmentDeduplicator _deduplicator;
     private readonly OutputPlanner _outputPlanner;
@@ -325,6 +328,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private ObservableCollection<string> _taskErrors = new();
 
     [ObservableProperty]
+    private ObservableCollection<string> _targetModeDiagnostics = new();
+
+    [ObservableProperty]
+    private string _lastOutputPlanAuditPath = string.Empty;
+
+    [ObservableProperty]
     private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";
 
     // ==================== 任务区 Tab 切换 ====================
@@ -343,9 +352,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasOutputResults => OutputResults.Count > 0;
     public bool HasTaskLogs => TaskLogs.Count > 0;
     public bool HasTaskErrors => TaskErrors.Count > 0;
+    public bool HasTargetModeDiagnostics => TargetModeDiagnostics.Count > 0;
+    public bool HasOutputPlanAudit => !string.IsNullOrWhiteSpace(LastOutputPlanAuditPath) &&
+        File.Exists(LastOutputPlanAuditPath);
     public bool HasSubtitleCues => SubtitleCues.Count > 0;
     public bool HasEditableSegments => EditableSegments.Count > 0;
     public bool HasShortVideoCandidates => ShortVideoCandidates.Count > 0;
+
+    partial void OnLastOutputPlanAuditPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasOutputPlanAudit));
+        OpenLatestOutputPlanAuditCommand.NotifyCanExecuteChanged();
+    }
 
     partial void OnSelectedTaskChanged(MixTask? value)
     {
@@ -435,6 +453,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private int _stylePresetIndex;
 
     [ObservableProperty]
+    private int _targetContentProfileIndex;
+
+    [ObservableProperty]
+    private int _targetLocalAiModeIndex;
+
+    [ObservableProperty]
     private int _intensityLevel = 1; // 0=轻度 1=中度 2=强度
 
     [ObservableProperty]
@@ -475,6 +499,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
             Log($"加载持久化音频目录: {audioDir}");
         }
 
+        var audioLibraryRoot = _userSettings.Get("AudioLibraryRoot");
+        if (!string.IsNullOrWhiteSpace(audioLibraryRoot))
+        {
+            AudioLibraryRoot = audioLibraryRoot;
+            Log($"加载音频素材库目录: {audioLibraryRoot}");
+        }
+
+        var localModelRoot = _userSettings.Get("LocalModelRoot");
+        if (!string.IsNullOrWhiteSpace(localModelRoot))
+        {
+            LocalModelRoot = localModelRoot;
+            Log($"Loaded local model root: {localModelRoot}");
+        }
+
         var outputDir = _userSettings.Get("OutputDirectory");
         if (!string.IsNullOrWhiteSpace(outputDir) && Directory.Exists(outputDir))
         {
@@ -499,6 +537,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>输出文件名模板，支持 date / index / random 占位符。</summary>
+    partial void OnAudioLibraryRootChanged(string value)
+    {
+        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
+            SavePath("AudioLibraryRoot", value);
+    }
+
+    partial void OnLocalModelRootChanged(string value)
+    {
+        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
+            SavePath("LocalModelRoot", value);
+    }
+
     [ObservableProperty]
     private string _outputFileNameTemplate = "date_index";
 
@@ -641,6 +691,53 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private double _bgmVolume = 35;
 
     [ObservableProperty]
+    private bool _targetAutoBgmEnabled = true;
+
+    [ObservableProperty]
+    private bool _targetAutoSfxEnabled = true;
+
+    [ObservableProperty]
+    private bool _targetAutoVoiceEnabled = true;
+
+    [ObservableProperty]
+    private bool _targetAudioDuckingEnabled = true;
+
+    [ObservableProperty]
+    private bool _targetAudioFadeEnabled = true;
+
+    [ObservableProperty]
+    private int _targetSfxIntensityIndex = 1;
+
+    [ObservableProperty]
+    private string _audioLibraryRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Mixcut",
+        "AudioLibrary");
+
+    [ObservableProperty]
+    private string _audioLibraryStatusText = "未扫描";
+
+    [ObservableProperty]
+    private bool _isAudioLibraryScanning;
+
+    [ObservableProperty]
+    private int _audioLibraryBgmCount;
+
+    [ObservableProperty]
+    private int _audioLibrarySfxCount;
+
+    [ObservableProperty]
+    private int _audioLibraryVoiceCount;
+
+    [ObservableProperty]
+    private int _targetBgmAssetIndex;
+
+    public ObservableCollection<TargetBgmAssetOption> TargetBgmAssetOptions { get; } = new()
+    {
+        TargetBgmAssetOption.Auto
+    };
+
+    [ObservableProperty]
     private bool _enableAutoSubtitles;
 
     [ObservableProperty]
@@ -654,6 +751,42 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _whisperModelStatusText = "点击下载语音模型（~77MB）";
+
+    [ObservableProperty]
+    private string _localModelRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Mixcut",
+        "Models");
+
+    [ObservableProperty]
+    private string _localModelStatusText = "未检查本地模型";
+
+    [ObservableProperty]
+    private bool _isLocalModelStatusRefreshing;
+
+    [ObservableProperty]
+    private int _localModelTotalCount;
+
+    [ObservableProperty]
+    private int _localModelAvailableCount;
+
+    [ObservableProperty]
+    private int _localModelMissingCount;
+
+    [ObservableProperty]
+    private int _localModelInvalidCount;
+
+    [ObservableProperty]
+    private string _localAiPolicySummaryText = "Local AI policy not evaluated";
+
+    [ObservableProperty]
+    private string _localAiPolicyFallbackText = string.Empty;
+
+    public ObservableCollection<LocalModelStatusItem> LocalModelStatuses { get; } = new();
+
+    public ObservableCollection<string> LocalAiPolicyProviderFallbacks { get; } = new();
+
+    public bool HasLocalAiPolicyProviderFallbacks => LocalAiPolicyProviderFallbacks.Count > 0;
 
     [ObservableProperty]
     private string _subtitleFilePath = string.Empty;
@@ -858,6 +991,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public List<string> StylePresetNames { get; } =
         BuiltInMixcutStylePresets.All.Select(p => p.Name).ToList();
 
+    private static readonly ContentProfile[] TargetContentProfiles =
+    {
+        ContentProfile.GeneralMontage,
+        ContentProfile.NatureMontage,
+        ContentProfile.FastMontage,
+        ContentProfile.ECommerceSelling,
+        ContentProfile.ProductShowcase,
+        ContentProfile.TalkingHead,
+        ContentProfile.ShopExploration,
+        ContentProfile.Lifestyle,
+        ContentProfile.CityFastCut,
+        ContentProfile.SportsEnergy
+    };
+
+    public List<string> TargetContentProfileNames { get; } = new[] { "Auto" }
+        .Concat(TargetContentProfiles.Select(profile => profile.ToString()))
+        .ToList();
+
+    public List<string> TargetLocalAiModeNames { get; } = new()
+    {
+        "Auto",
+        "RulesOnly",
+        "Lightweight",
+        "Standard",
+        "HighQuality"
+    };
+
     public List<string> OutputFormatNames { get; } = new()
     {
         "MP4",
@@ -875,6 +1035,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public List<string> PublishingPlatformNames { get; } =
         PlatformPublishingPreset.BuiltIn.Select(p => p.Name).ToList();
+
+    public List<string> TargetSfxIntensityNames { get; } = new()
+    {
+        "关闭",
+        "低",
+        "中",
+        "高"
+    };
 
     public List<string> TransitionTypeNames { get; } = new()
     {
@@ -1373,13 +1541,105 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ExportDiagnostics()
+    private async Task ExportDiagnostics()
     {
-        _lastModelCheckSummary = CheckLocalModels(DiagnosticContext.Create());
-        var collector = new DiagnosticsCollector(_logManager, _ffEnv);
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        var zipPath = collector.CreateZip(desktop);
+        var zipPath = await ExportDiagnosticsPackageAsync(desktop);
         MessageBox.Show($"诊断包已保存到：{zipPath}", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+    }
+
+    private async Task<string> ExportDiagnosticsPackageAsync(string outputDir)
+    {
+        await RefreshDiagnosticSnapshotsForExportAsync();
+        var collector = new DiagnosticsCollector(_logManager, _ffEnv);
+        return await Task.Run(() => collector.CreateZip(outputDir));
+    }
+
+    private async Task RefreshDiagnosticSnapshotsForExportAsync()
+    {
+        _lastModelCheckSummary = await CheckLocalModelsAsync(DiagnosticContext.Create());
+        await RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync();
+        await RefreshAudioLibrarySnapshotForDiagnosticsAsync();
+    }
+
+    private async Task RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync()
+    {
+        try
+        {
+            var overrides = await _manualOverrideStore.LoadAllAsync();
+            WriteManualSemanticOverrideSnapshot(overrides, "diagnostic-export");
+        }
+        catch (Exception ex)
+        {
+            Log($"Manual semantic override diagnostic refresh failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "semantic.manual_override.export_refresh_failed",
+                "Manual semantic override snapshot refresh failed during diagnostic export.",
+                "semantic",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["reason"] = "diagnostic-export",
+                    ["fallback"] = "keep-existing-manual-override-snapshot"
+                },
+                ex);
+        }
+    }
+
+    private async Task RefreshAudioLibrarySnapshotForDiagnosticsAsync()
+    {
+        const string scanReason = "diagnostic-export";
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var service = CreateAudioLibraryService();
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.export_scan.started",
+                scanReason,
+                service.RootDirectory,
+                assets: null,
+                warning: null,
+                warnings: null,
+                elapsedMs: null);
+            var assets = (await Task.Run(async () => await service.ScanAsync()))
+                .Select(asset => NormalizeAudioAssetPath(asset, service.RootDirectory))
+                .ToList();
+            stopwatch.Stop();
+            var warning = BuildAudioLibraryWarning(assets, service.LastScanWarnings, warnWhenEmpty: false);
+            RefreshAudioLibraryStatus(assets, service.RootDirectory, warning);
+            WriteAudioLibraryStatusSnapshot(assets, service.RootDirectory, scanReason, warning, service.LastScanWarnings);
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.export_scan.completed",
+                scanReason,
+                service.RootDirectory,
+                assets,
+                warning,
+                service.LastScanWarnings,
+                stopwatch.Elapsed.TotalMilliseconds);
+            WriteAudioLibraryScanWarnings("audio.library.export_scan.warning", scanReason, service.RootDirectory, service.LastScanWarnings);
+        }
+        catch (Exception ex)
+        {
+            var root = ResolveAudioLibraryRoot();
+            var warning = "Audio library scan failed during diagnostic export; package was created with empty refreshed audio snapshot.";
+            WriteAudioLibraryStatusSnapshot(Array.Empty<AudioAssetMetadata>(), root, scanReason, warning, new[] { ex.GetType().Name });
+            AudioLibraryStatusText = "音频库诊断刷新失败，已写入空库快照";
+            Log($"Audio library diagnostic refresh failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.export_scan.failed",
+                "Audio library scan failed during diagnostic export; package export continues.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["scan_reason"] = scanReason,
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(root),
+                    ["fallback"] = "empty-audio-library-snapshot"
+                },
+                ex);
+        }
     }
 
     [RelayCommand]
@@ -1391,6 +1651,142 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void OpenLocalModelRoot()
+    {
+        try
+        {
+            var path = Environment.ExpandEnvironmentVariables(LocalModelRoot);
+            if (string.IsNullOrWhiteSpace(path))
+                path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "Mixcut",
+                    "Models");
+
+            Directory.CreateDirectory(path);
+            LocalModelRoot = path;
+            Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+            WriteLocalModelRootOpenEvent(path, succeeded: true);
+        }
+        catch (Exception ex)
+        {
+            Log($"打开本地模型目录失败: {ex.Message}");
+            WriteLocalModelRootOpenEvent(LocalModelRoot, succeeded: false, ex);
+            MessageBox.Show($"无法打开本地模型目录：{ex.Message}", "模型目录", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void WriteLocalModelRootOpenEvent(string modelRoot, bool succeeded, Exception? exception = null)
+    {
+        WriteDiagnostic(
+            succeeded ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
+            succeeded ? "model.root.opened" : "model.root.open_failed",
+            succeeded
+                ? "Local AI model directory opened for user inspection."
+                : "Local AI model directory open failed; model status checks and fallbacks remain available.",
+            "model",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["model_root"] = PathPrivacySanitizer.SanitizePath(modelRoot),
+                ["fallback"] = succeeded ? null : "continue-with-model-status-checks"
+            },
+            exception);
+    }
+
+    [RelayCommand]
+    private void BrowseLocalModelRoot()
+    {
+        var path = FolderBrowser.ShowDialog("Select local AI model directory");
+        if (!string.IsNullOrWhiteSpace(path))
+            LocalModelRoot = path;
+    }
+
+    [RelayCommand]
+    private async Task DeleteLocalModel(LocalModelStatusItem? model)
+    {
+        if (model == null || string.IsNullOrWhiteSpace(model.ResolvedPath))
+            return;
+
+        var message = $"Delete local model files for '{model.Name}'?\n\n{model.ResolvedPath}\n\nThis only deletes files under the configured model root.";
+        if (MessageBox.Show(message, "Delete local model", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            var deleted = DeleteLocalModelPath(model, LocalModelRoot, out var targetPath);
+            WriteLocalModelDeleteEvent(model, targetPath, deleted, null);
+            LocalModelStatusText = deleted
+                ? $"Deleted model files: {model.Name}"
+                : $"No model files found to delete: {model.Name}";
+            await RefreshLocalModelStatus();
+        }
+        catch (Exception ex)
+        {
+            WriteLocalModelDeleteEvent(model, model.ResolvedPath, false, ex);
+            Log($"删除本地模型失败: {ex.GetType().Name}: {ex.Message}");
+            MessageBox.Show($"无法删除本地模型：{ex.Message}", "Delete local model", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static bool DeleteLocalModelPath(LocalModelStatusItem model, string modelRoot, out string targetPath)
+    {
+        var root = NormalizeDirectoryBoundary(Environment.ExpandEnvironmentVariables(modelRoot));
+        targetPath = Path.GetFullPath(Environment.ExpandEnvironmentVariables(model.ResolvedPath));
+        var targetBoundary = NormalizeDirectoryBoundary(targetPath);
+        if (string.Equals(targetBoundary, root, StringComparison.OrdinalIgnoreCase) ||
+            !targetBoundary.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Model path is outside the configured local model root.");
+        }
+
+        if (File.Exists(targetPath))
+        {
+            File.Delete(targetPath);
+            return true;
+        }
+
+        if (Directory.Exists(targetPath))
+        {
+            Directory.Delete(targetPath, recursive: true);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string NormalizeDirectoryBoundary(string path)
+    {
+        var fullPath = Path.GetFullPath(path);
+        return fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    private void WriteLocalModelDeleteEvent(
+        LocalModelStatusItem model,
+        string modelPath,
+        bool succeeded,
+        Exception? exception)
+    {
+        WriteDiagnostic(
+            succeeded ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
+            succeeded ? "model.file.deleted" : "model.file.delete_failed",
+            succeeded
+                ? "Local AI model files deleted by user request."
+                : "Local AI model deletion did not remove files; model status checks and fallbacks remain available.",
+            "model",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["model_id"] = model.ModelId,
+                ["model_name"] = model.Name,
+                ["model_status"] = model.StatusText,
+                ["model_path"] = PathPrivacySanitizer.SanitizePath(modelPath),
+                ["model_root"] = PathPrivacySanitizer.SanitizePath(LocalModelRoot),
+                ["fallback"] = succeeded ? null : "continue-with-model-status-checks"
+            },
+            exception);
+    }
+
+    [RelayCommand]
     private void ClearLogs()
     {
         _logManager.Cleanup();
@@ -1399,6 +1795,48 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private ModelCheckSummary CheckLocalModels(DiagnosticContext context)
     {
+        var result = CheckLocalModelsCore(context);
+        ApplyLocalModelCheckResult(result);
+        return result.Summary;
+    }
+
+    private async Task<ModelCheckSummary> CheckLocalModelsAsync(DiagnosticContext context)
+    {
+        var result = await Task.Run(() => CheckLocalModelsCore(context));
+        ApplyLocalModelCheckResult(result);
+        return result.Summary;
+    }
+
+    private LocalModelCheckResult CheckLocalModelsCore(DiagnosticContext context)
+    {
+        var manifestPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Resources", "model-manifest.json");
+        if (File.Exists(manifestPath))
+        {
+            try
+            {
+                var manifestService = new ModelManifestService();
+                var manifest = manifestService.Load(manifestPath);
+                var modelRootOverride = string.IsNullOrWhiteSpace(LocalModelRoot) ? null : LocalModelRoot;
+                var localStatuses = new ModelStatusService(_logManager, manifestService)
+                    .Check(manifest, context, modelRootOverride);
+                var resolvedRoot = manifestService.ResolveModelRoot(manifest, modelRootOverride);
+                return new LocalModelCheckResult(
+                    BuildModelSummaryFromManifestStatuses(resolvedRoot, localStatuses),
+                    localStatuses,
+                    resolvedRoot);
+            }
+            catch (Exception ex)
+            {
+                _logManager.LogEvent(
+                    DiagnosticLogLevel.Warning,
+                    "model.manifest.fallback",
+                    "Model manifest could not be loaded; falling back to legacy model descriptors.",
+                    "model",
+                    context,
+                    exception: ex);
+            }
+        }
+
         var descriptors = new[]
         {
             new ModelDescriptor
@@ -1416,7 +1854,181 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
         };
 
-        return new ModelCheckService(_logManager).Check(descriptors, context);
+        var summary = new ModelCheckService(_logManager).Check(descriptors, context);
+        return new LocalModelCheckResult(summary);
+    }
+
+    private void ApplyLocalModelCheckResult(LocalModelCheckResult result)
+    {
+        if (result.ManifestStatuses != null && result.ManifestModelRoot != null)
+        {
+            RefreshLocalModelStatusPresentation(
+                result.ManifestStatuses,
+                result.ManifestModelRoot,
+                result.Warning);
+            return;
+        }
+
+        RefreshLegacyModelStatusPresentation(result.Summary);
+    }
+
+    private static ModelCheckSummary BuildModelSummaryFromManifestStatuses(
+        string modelRoot,
+        IReadOnlyList<LocalModelStatusInfo> statuses)
+    {
+        return new ModelCheckSummary
+        {
+            ModelDirectory = modelRoot,
+            DirectMLAvailable = OperatingSystem.IsWindows(),
+            CpuProviderAvailable = true,
+            OnnxRuntimeProvider = OperatingSystem.IsWindows() ? "DirectML/CPU" : "CPU",
+            CudaAvailable = statuses.Any(status =>
+                IsLocalModelAvailable(status.Status) &&
+                status.Name.Contains("yolo", StringComparison.OrdinalIgnoreCase)),
+            Statuses = statuses
+                .Select(status => new ModelStatus
+                {
+                    Name = status.Name,
+                    Path = status.ResolvedPath,
+                    SanitizedPath = PathPrivacySanitizer.SanitizePath(status.ResolvedPath),
+                    Exists = IsLocalModelAvailable(status.Status),
+                    SizeBytes = status.SizeBytes ?? 0,
+                    Version = status.StatusReason,
+                    Hash = status.QuickHash ?? status.Status.ToString(),
+                    Fallback = status.Fallback ?? "rules",
+                    Error = status.Status == LocalModelStatus.Invalid ? status.StatusReason : null
+                })
+                .ToList()
+        };
+    }
+
+    private static bool IsLocalModelAvailable(LocalModelStatus status)
+    {
+        return status is LocalModelStatus.Installed or LocalModelStatus.VersionUnknown;
+    }
+
+    [RelayCommand]
+    private async Task RefreshLocalModelStatus()
+    {
+        if (IsLocalModelStatusRefreshing)
+            return;
+
+        IsLocalModelStatusRefreshing = true;
+        try
+        {
+            _lastModelCheckSummary = await CheckLocalModelsAsync(DiagnosticContext.Create());
+        }
+        finally
+        {
+            IsLocalModelStatusRefreshing = false;
+        }
+    }
+
+    private void RefreshLocalModelStatusPresentation(
+        IReadOnlyList<LocalModelStatusInfo> statuses,
+        string modelRoot,
+        string? warning)
+    {
+        LocalModelRoot = modelRoot;
+        LocalModelTotalCount = statuses.Count;
+        LocalModelAvailableCount = statuses.Count(status =>
+            status.Status is LocalModelStatus.Installed or LocalModelStatus.VersionUnknown);
+        LocalModelMissingCount = statuses.Count(status => status.Status == LocalModelStatus.Missing);
+        LocalModelInvalidCount = statuses.Count(status => status.Status == LocalModelStatus.Invalid);
+        LocalModelStatusText = warning
+            ?? $"Models {LocalModelAvailableCount}/{LocalModelTotalCount} available, missing {LocalModelMissingCount}, invalid {LocalModelInvalidCount}";
+        LocalModelStatuses.Clear();
+        foreach (var status in statuses)
+            LocalModelStatuses.Add(LocalModelStatusItem.FromManifestStatus(status));
+        RefreshLocalAiPolicyPresentation(BuildModelSummaryFromManifestStatuses(modelRoot, statuses));
+    }
+
+    private void RefreshLegacyModelStatusPresentation(ModelCheckSummary summary)
+    {
+        LocalModelRoot = summary.ModelDirectory;
+        LocalModelTotalCount = summary.Statuses.Count;
+        LocalModelAvailableCount = summary.Statuses.Count(status => status.Exists);
+        LocalModelMissingCount = summary.Statuses.Count(status => !status.Exists);
+        LocalModelInvalidCount = 0;
+        LocalModelStatusText = $"Legacy models {LocalModelAvailableCount}/{LocalModelTotalCount} available, missing {LocalModelMissingCount}";
+        LocalModelStatuses.Clear();
+        foreach (var status in summary.Statuses)
+            LocalModelStatuses.Add(LocalModelStatusItem.FromLegacyStatus(status));
+        RefreshLocalAiPolicyPresentation(summary);
+    }
+
+    private void RefreshLocalAiPolicyPresentation(ModelCheckSummary summary)
+    {
+        var previousSummary = _lastModelCheckSummary;
+        _lastModelCheckSummary = summary;
+        try
+        {
+            var plan = BuildLocalAiExecutionPlan();
+            LocalAiPolicySummaryText =
+                $"Local AI policy: requested={plan.RequestedMode}, mode={plan.Mode}, hardware={plan.HardwareTier}, providers=YOLO:{FormatOnOff(plan.EnableYolo)} Whisper:{FormatOnOff(plan.EnableWhisper)} OCR:{FormatOnOff(plan.EnableOcr)}";
+            LocalAiPolicyFallbackText = plan.FallbackReasons.Count == 0
+                ? "Fallbacks: none"
+                : $"Fallbacks: {string.Join(", ", plan.FallbackReasons)}";
+            LocalAiPolicyProviderFallbacks.Clear();
+            foreach (var fallback in plan.ProviderFallbacks
+                         .Where(item => !string.IsNullOrWhiteSpace(item.DowngradePath))
+                         .Select(item => item.DowngradePath)
+                         .Distinct(StringComparer.OrdinalIgnoreCase)
+                         .Take(10))
+            {
+                LocalAiPolicyProviderFallbacks.Add(fallback);
+            }
+
+            WriteLocalAiPolicyStatusSnapshot(plan);
+            OnPropertyChanged(nameof(HasLocalAiPolicyProviderFallbacks));
+        }
+        finally
+        {
+            _lastModelCheckSummary = previousSummary ?? summary;
+        }
+    }
+
+    private static string FormatOnOff(bool enabled) => enabled ? "on" : "off";
+
+    private void WriteLocalAiPolicyStatusSnapshot(LocalAiExecutionPlan plan)
+    {
+        try
+        {
+            var dir = Path.Combine(_logManager.BaseDirectory, "model");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "local-ai-policy-status.json");
+            var snapshot = new Dictionary<string, object?>
+            {
+                ["schema_version"] = "local-ai-policy-status-v1",
+                ["created_at_utc"] = DateTime.UtcNow,
+                ["requested_mode"] = plan.RequestedMode,
+                ["mode"] = plan.Mode,
+                ["hardware_tier"] = plan.HardwareTier,
+                ["enable_yolo"] = plan.EnableYolo,
+                ["enable_whisper"] = plan.EnableWhisper,
+                ["enable_ocr"] = plan.EnableOcr,
+                ["yolo_model_path"] = PathPrivacySanitizer.SanitizePath(plan.YoloModelPath ?? string.Empty),
+                ["whisper_model_path"] = PathPrivacySanitizer.SanitizePath(plan.WhisperModelPath ?? string.Empty),
+                ["ocr_model_path"] = PathPrivacySanitizer.SanitizePath(plan.OcrModelPath ?? string.Empty),
+                ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
+                ["provider_fallbacks"] = plan.ProviderFallbacks.Select(fallback => new Dictionary<string, object?>
+                {
+                    ["analyzer"] = fallback.Analyzer,
+                    ["model"] = fallback.Model,
+                    ["success"] = fallback.Success,
+                    ["model_path"] = PathPrivacySanitizer.SanitizePath(fallback.ModelPath ?? string.Empty),
+                    ["fallback"] = fallback.Fallback,
+                    ["downgrade_path"] = fallback.DowngradePath
+                }).ToArray(),
+                ["cache_version"] = plan.CacheVersion
+            };
+            var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(path, json);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.WriteLine($"Local AI policy snapshot write failed: {ex.Message}");
+        }
     }
 
     [RelayCommand]
@@ -1532,12 +2144,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _analysisService = new VideoAnalysisService(_ffEnv);
         _cacheService = new AnalysisCacheService();
         _featureBuilder = new SegmentFeatureBuilder();
+        _manualOverrideStore = new ManualSemanticOverrideStore();
         _scorer = new SegmentScorer();
         _deduplicator = new SegmentDeduplicator();
         _outputPlanner = new OutputPlanner(debugLog: Log);
         _licenseTraceService = new LicenseTraceService(Log);
         _qualityChecker = new Mixcut.FFmpeg.Quality.OutputQualityChecker(_ffEnv);
-        _lastModelCheckSummary = CheckLocalModels(DiagnosticContext.Create());
         var dbPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data", "mixcut.db");
         _presetDb = new DatabaseContext(dbPath);
         _strategyPresetRepository = new StrategyPresetRepository(_presetDb);
@@ -1547,6 +2159,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         s_taskLogRepository = _taskLogRepository;
 #pragma warning restore CS0618
         LoadPersistedPaths();
+        _lastModelCheckSummary = CheckLocalModels(DiagnosticContext.Create());
         ApplyPublishingPresetByIndex(PublishingPlatformIndex);
         _licenseTraceService.InitializeAndCheck("1.0.0");
         OnPropertyChanged(nameof(LicenseStatusText));
@@ -1569,8 +2182,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             new Dictionary<string, object?>
             {
                 ["ffprobe_ready"] = IsFfprobeReady,
-                ["ffmpeg_path"] = _ffEnv.FfmpegPath,
-                ["ffprobe_path"] = _ffEnv.FfprobePath,
+                ["ffmpeg_path"] = PathPrivacySanitizer.SanitizePath(_ffEnv.FfmpegPath ?? string.Empty),
+                ["ffprobe_path"] = PathPrivacySanitizer.SanitizePath(_ffEnv.FfprobePath ?? string.Empty),
                 ["ffmpeg_source"] = _ffEnv.Source.ToString(),
                 ["gpu_encoders"] = _ffEnv.AvailableEncoders.Select(e => e.CodecName).ToArray(),
                 ["system"] = HardwareInfoCollector.Collect(_ffEnv)
@@ -1656,5 +2269,155 @@ public partial class MainViewModel : ObservableObject, IDisposable
         };
     }
 
+    private sealed record LocalModelCheckResult(
+        ModelCheckSummary Summary,
+        IReadOnlyList<LocalModelStatusInfo>? ManifestStatuses = null,
+        string? ManifestModelRoot = null,
+        string? Warning = null);
 
+
+}
+
+public sealed class LocalModelStatusItem
+{
+    public string ModelId { get; init; } = string.Empty;
+    public string Name { get; init; } = string.Empty;
+    public string StatusText { get; init; } = string.Empty;
+    public string DetailText { get; init; } = string.Empty;
+    public string ProviderTypeText { get; init; } = string.Empty;
+    public string VersionText { get; init; } = string.Empty;
+    public string SizeText { get; init; } = string.Empty;
+    public string PurposeText { get; init; } = string.Empty;
+    public string ResolvedPath { get; init; } = string.Empty;
+    public string FallbackText { get; init; } = string.Empty;
+    public string DownloadHintText { get; init; } = string.Empty;
+    public string SourceText { get; init; } = string.Empty;
+    public string RecommendedProfilesText { get; init; } = string.Empty;
+
+    public static LocalModelStatusItem FromManifestStatus(LocalModelStatusInfo status)
+    {
+        var missingFiles = status.MissingFiles
+            .Select(Path.GetFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name))
+            .Take(3)
+            .ToList();
+        var moreMissing = status.MissingFiles.Count > missingFiles.Count
+            ? $", +{status.MissingFiles.Count - missingFiles.Count} more"
+            : string.Empty;
+        var detail = missingFiles.Count > 0
+            ? $"Missing files: {string.Join(", ", missingFiles)}{moreMissing}"
+            : status.StatusReason;
+
+        return new LocalModelStatusItem
+        {
+            ModelId = status.ModelId,
+            Name = string.IsNullOrWhiteSpace(status.Name) ? status.ModelId : status.Name,
+            StatusText = status.Status.ToString(),
+            DetailText = detail,
+            ProviderTypeText = string.IsNullOrWhiteSpace(status.Provider) && string.IsNullOrWhiteSpace(status.Type)
+                ? "Provider: not declared"
+                : $"Provider: {DisplayValue(status.Provider)} / Type: {DisplayValue(status.Type)}",
+            VersionText = string.IsNullOrWhiteSpace(status.QuickHash)
+                ? $"Version: {DisplayValue(status.StatusReason)}"
+                : $"Version: {DisplayValue(status.StatusReason)} / Hash: {status.QuickHash[..Math.Min(12, status.QuickHash.Length)]}",
+            SizeText = status.SizeBytes.HasValue
+                ? $"Size: {FormatBytes(status.SizeBytes.Value)}"
+                : "Size: not installed",
+            PurposeText = string.IsNullOrWhiteSpace(status.Type)
+                ? "Use: not declared"
+                : $"Use: {status.Type}",
+            ResolvedPath = status.ResolvedPath,
+            FallbackText = string.IsNullOrWhiteSpace(status.Fallback)
+                ? "Fallback: none declared"
+                : $"Fallback: {status.Fallback}",
+            DownloadHintText = string.IsNullOrWhiteSpace(status.DownloadHint)
+                ? "Download: see model documentation"
+                : $"Download: {status.DownloadHint}",
+            SourceText = string.IsNullOrWhiteSpace(status.SourceUrl)
+                ? "Source: not declared"
+                : $"Source: {status.SourceUrl}",
+            RecommendedProfilesText = status.RecommendedForProfiles.Count == 0
+                ? "Profiles: all / not declared"
+                : $"Profiles: {string.Join(", ", status.RecommendedForProfiles)}"
+        };
+    }
+
+    public static LocalModelStatusItem FromLegacyStatus(ModelStatus status)
+    {
+        return new LocalModelStatusItem
+        {
+            ModelId = status.Name,
+            Name = status.Name,
+            StatusText = status.Exists ? LocalModelStatus.Installed.ToString() : LocalModelStatus.Missing.ToString(),
+            DetailText = status.Exists ? $"Legacy check: {status.Version}" : "Legacy check: model file missing",
+            ProviderTypeText = "Provider: legacy descriptor",
+            VersionText = $"Version: {DisplayValue(status.Version)} / Hash: {DisplayValue(status.Hash)}",
+            SizeText = status.SizeBytes > 0 ? $"Size: {FormatBytes(status.SizeBytes)}" : "Size: not installed",
+            PurposeText = "Use: legacy local AI provider",
+            ResolvedPath = status.Path,
+            FallbackText = string.IsNullOrWhiteSpace(status.Fallback)
+                ? "Fallback: rules"
+                : $"Fallback: {status.Fallback}",
+            DownloadHintText = "Download: legacy model path",
+            SourceText = "Source: legacy model descriptor",
+            RecommendedProfilesText = "Profiles: legacy descriptor"
+        };
+    }
+
+    private static string DisplayValue(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? "not declared" : value;
+
+    private static string FormatBytes(long bytes)
+    {
+        if (bytes <= 0)
+            return "0 KB";
+
+        const double kb = 1024d;
+        const double mb = kb * 1024d;
+        const double gb = mb * 1024d;
+        return bytes switch
+        {
+            >= 1024L * 1024 * 1024 => $"{bytes / gb:F1} GB",
+            >= 1024L * 1024 => $"{bytes / mb:F1} MB",
+            _ => $"{bytes / kb:F1} KB"
+        };
+    }
+}
+
+public sealed class TargetBgmAssetOption
+{
+    public static TargetBgmAssetOption Auto { get; } = new()
+    {
+        AssetId = string.Empty,
+        DisplayName = "Auto match from library"
+    };
+
+    public string AssetId { get; init; } = string.Empty;
+    public string DisplayName { get; init; } = string.Empty;
+
+    public static TargetBgmAssetOption FromAsset(AudioAssetMetadata asset)
+    {
+        var name = Path.GetFileNameWithoutExtension(asset.FilePath);
+        if (string.IsNullOrWhiteSpace(name))
+            name = asset.Id;
+
+        var tags = asset.Tags.Count > 0
+            ? string.Join(", ", asset.Tags.Take(3))
+            : string.Join(", ", asset.Mood.Take(3));
+        var suffixParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(tags))
+            suffixParts.Add(tags);
+        if (asset.Bpm.HasValue)
+            suffixParts.Add($"{asset.Bpm.Value:F0} BPM");
+        if (!string.IsNullOrWhiteSpace(asset.License))
+            suffixParts.Add(asset.License);
+
+        return new TargetBgmAssetOption
+        {
+            AssetId = asset.Id,
+            DisplayName = suffixParts.Count == 0
+                ? $"{name} ({asset.Id})"
+                : $"{name} ({string.Join(" / ", suffixParts)})"
+        };
+    }
 }

@@ -1,9 +1,16 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
+using System.Text.Json;
+using System.Windows;
+using System.Windows.Controls;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Mixcut.Core.Models;
+using Mixcut.Core.Models.Analysis;
+using Mixcut.Core.Services.Analysis;
+using Mixcut.Infrastructure.Logging;
 
 namespace Mixcut.App.ViewModels;
 
@@ -19,6 +26,44 @@ public partial class MainViewModel
     {
         ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"
     };
+
+    private static string BuildReadableMaterialAnalysisDetails(
+        MediaInfo media,
+        VideoAnalysisResult? analysis,
+        SourceReference? source)
+    {
+        var semantic = media.SemanticSummary;
+        var fileNameLabel = "\u6587\u4ef6\u540d";
+        var analysisStatusLabel = "\u5206\u6790\u72b6\u6001";
+        var analysisCacheLabel = "\u5206\u6790\u7f13\u5b58";
+        var speechSegmentCount = analysis?.SpeechSegments.Count ?? semantic?.SpeechSegments.Count ?? 0;
+        return string.Join(Environment.NewLine, new[]
+        {
+            $"{fileNameLabel}: {media.FileName}",
+            $"QuickHash: {source?.QuickHash ?? "-"}",
+            $"{analysisStatusLabel}: {media.AnalysisStatusText}",
+            $"AnalysisCacheStatus: {ResolveAnalysisCacheStatus(analysis)}",
+            $"PrimaryCategory: {media.PrimaryCategory}",
+            $"CategorySource: {media.CategorySourceText}",
+            $"CategoryConfidence: {media.CategoryConfidenceText}",
+            $"Tags: {media.SemanticTagsPreview}",
+            $"Objects: {FormatList(semantic?.Objects)}",
+            $"TextTags: {FormatList(semantic?.TextTags)}",
+            $"ClusterId: {media.ClusterText}",
+            $"ClusterDistance: {semantic?.ClusterDistance.ToString("F3", CultureInfo.InvariantCulture) ?? "-"}",
+            $"KeyFrameCount: {analysis?.Frames.Count ?? 0}",
+            $"pHash: {ResolveRepresentativeHash(analysis)}",
+            $"HasSpeech: {media.HasSpeechText}",
+            $"SpeechSegments: {speechSegmentCount}",
+            $"SpeechOverlapSeconds: {semantic?.SpeechOverlapSeconds.ToString("F2", CultureInfo.InvariantCulture) ?? "0"}",
+            $"HasProduct: {media.HasProductText}",
+            $"HasTextOverlay: {media.HasTextOverlayText}",
+            $"{analysisCacheLabel}: {(string.IsNullOrWhiteSpace(analysis?.CacheKey) ? "-" : analysis.CacheKey)}",
+            $"RecommendedBgmMood: {InferRecommendedBgmMood(media.PrimaryCategory)}",
+            $"RecommendedBgmEnergy: {InferRecommendedBgmEnergy(media.PrimaryCategory)}",
+            $"RecommendedBgmBpmRange: {InferRecommendedBgmBpmRange(media.PrimaryCategory)}"
+        });
+    }
 
     [RelayCommand]
     private void AddVideoFiles()
@@ -422,4 +467,505 @@ public partial class MainViewModel
             _materialAssetGenerationGate.Release();
         }
     }
+
+    private void RefreshMaterialSemanticSummaries(IReadOnlyList<ManualSemanticOverride>? manualOverrides = null)
+    {
+        for (var i = 0; i < VideoMaterials.Count; i++)
+        {
+            var material = VideoMaterials[i];
+            var analysis = _analysisResults.FirstOrDefault(result =>
+                string.Equals(result.VideoPath, material.Path, StringComparison.OrdinalIgnoreCase));
+            ApplySemanticSummary(material, analysis, manualOverrides);
+            VideoMaterials.RemoveAt(i);
+            VideoMaterials.Insert(i, material);
+        }
+    }
+
+    private static void ApplySemanticSummary(
+        MediaInfo material,
+        VideoAnalysisResult? analysis,
+        IReadOnlyList<ManualSemanticOverride>? manualOverrides = null)
+    {
+        var manualOverride = FindManualOverrideForMaterial(material, manualOverrides);
+        if (analysis == null)
+        {
+            if (manualOverride != null)
+            {
+                ApplyManualOverrideSummary(material, manualOverride, "未分析");
+                return;
+            }
+
+            material.AnalysisStatusText = "未分析";
+            material.PrimaryCategory = "-";
+            material.SemanticTagsPreview = "-";
+            material.CategorySource = "-";
+            material.CategoryConfidence = 0;
+            material.ClusterId = -1;
+            material.HasSpeech = false;
+            material.HasProduct = false;
+            material.HasTextOverlay = false;
+            material.SemanticSummary = null;
+            return;
+        }
+
+        var semantics = analysis.SegmentSemantics
+            .Select(item => item.SemanticInfo)
+            .Where(item => item != null)
+            .ToList();
+        material.AnalysisStatusText = analysis.Status.ToString();
+        if (semantics.Count == 0)
+        {
+            if (manualOverride != null)
+            {
+                ApplyManualOverrideSummary(material, manualOverride, analysis.Status.ToString());
+                return;
+            }
+
+            material.PrimaryCategory = "-";
+            material.SemanticTagsPreview = "-";
+            material.CategorySource = "-";
+            material.CategoryConfidence = 0;
+            material.ClusterId = -1;
+            material.HasSpeech = analysis.SpeechSegments.Count > 0;
+            material.HasProduct = false;
+            material.HasTextOverlay = false;
+            material.SemanticSummary = null;
+            return;
+        }
+
+        var manual = semantics.FirstOrDefault(item => item.IsManualOverride);
+        var topCategory = semantics
+            .GroupBy(item => item.PrimaryCategory, StringComparer.OrdinalIgnoreCase)
+            .OrderByDescending(group => group.Count())
+            .First();
+        var representative = manual ?? semantics
+            .OrderByDescending(item => item.CategoryConfidence)
+            .First();
+        var tags = manual != null
+            ? (manual.EffectiveTags.Count > 0 ? manual.EffectiveTags : manual.Tags)
+                .Where(tag => !string.IsNullOrWhiteSpace(tag))
+                .Select(tag => tag.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(3)
+                .ToList()
+            : semantics
+                .SelectMany(item => item.Tags)
+                .Where(tag => !string.IsNullOrWhiteSpace(tag))
+                .GroupBy(tag => tag, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(group => group.Count())
+                .ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+                .Take(3)
+                .Select(group => group.Key)
+                .ToList();
+        var cluster = semantics
+            .Where(item => item.ClusterId >= 0)
+            .GroupBy(item => item.ClusterId)
+            .OrderByDescending(group => group.Count())
+            .Select(group => group.Key)
+            .FirstOrDefault(-1);
+
+        material.PrimaryCategory = string.IsNullOrWhiteSpace(representative.PrimaryCategory)
+            ? string.IsNullOrWhiteSpace(topCategory.Key) ? "Unknown" : topCategory.Key
+            : representative.PrimaryCategory;
+        material.SemanticTagsPreview = tags.Count == 0 ? "-" : string.Join(", ", tags);
+        material.CategorySource = representative.CategorySource;
+        material.CategoryConfidence = representative.CategoryConfidence;
+        material.ClusterId = cluster;
+        material.HasSpeech = semantics.Any(item => item.HasSpeech);
+        material.HasProduct = semantics.Any(item => item.HasProduct);
+        material.HasTextOverlay = semantics.Any(item => item.HasTextOverlay);
+        material.SemanticSummary = representative.Clone();
+    }
+
+    private static ManualSemanticOverride? FindManualOverrideForMaterial(
+        MediaInfo material,
+        IReadOnlyList<ManualSemanticOverride>? manualOverrides)
+    {
+        if (manualOverrides == null || manualOverrides.Count == 0)
+            return null;
+
+        var pathHash = ManualOverrideSemanticTagProvider.ComputePathHash(material.Path);
+        return manualOverrides.FirstOrDefault(item =>
+            (!string.IsNullOrWhiteSpace(item.SourcePath) &&
+             string.Equals(item.SourcePath, material.Path, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(item.PathHash) &&
+                string.Equals(item.PathHash, pathHash, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(item.SourceId) &&
+                (string.Equals(item.SourceId, pathHash, StringComparison.OrdinalIgnoreCase)
+                 || string.Equals(item.SourceId, $"path-{pathHash}", StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private static void ApplyManualOverrideSummary(
+        MediaInfo material,
+        ManualSemanticOverride manualOverride,
+        string analysisStatus)
+    {
+        var manualTags = manualOverride.Tags
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Select(tag => tag.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(3)
+            .ToList();
+        material.AnalysisStatusText = analysisStatus;
+        material.PrimaryCategory = string.IsNullOrWhiteSpace(manualOverride.PrimaryCategory)
+            ? "-"
+            : manualOverride.PrimaryCategory.Trim();
+        material.SemanticTagsPreview = manualTags.Count == 0 ? "-" : string.Join(", ", manualTags);
+        material.CategorySource = "ManualOverride";
+        material.CategoryConfidence = manualOverride.CategoryConfidence;
+        material.ClusterId = -1;
+        material.HasSpeech = manualOverride.HasSpeech == true;
+        material.HasProduct = manualOverride.HasProduct == true;
+        material.HasTextOverlay = manualOverride.HasTextOverlay == true;
+        material.SemanticSummary = new SegmentSemanticInfo
+        {
+            PrimaryCategory = string.IsNullOrWhiteSpace(manualOverride.PrimaryCategory)
+                ? "Unknown"
+                : manualOverride.PrimaryCategory.Trim(),
+            CategorySource = "ManualOverride",
+            CategoryConfidence = manualOverride.CategoryConfidence,
+            Tags = manualOverride.Tags.ToList(),
+            ManualTags = manualOverride.Tags.ToList(),
+            EffectiveTags = manualOverride.Tags.ToList(),
+            Objects = manualOverride.Objects.ToList(),
+            TextTags = manualOverride.TextTags.ToList(),
+            IsManualOverride = true,
+            HasSpeech = manualOverride.HasSpeech == true,
+            HasProduct = manualOverride.HasProduct == true,
+            HasTextOverlay = manualOverride.HasTextOverlay == true,
+            ManualNotes = manualOverride.Notes,
+            ClusterId = -1
+        };
+    }
+
+    [RelayCommand]
+    private async Task ShowMaterialAnalysisDetails(MediaInfo? media)
+    {
+        media ??= SelectedVideoMaterial;
+        if (media == null)
+            return;
+
+        var analysis = _analysisResults.FirstOrDefault(result =>
+            string.Equals(result.VideoPath, media.Path, StringComparison.OrdinalIgnoreCase));
+        var source = File.Exists(media.Path)
+            ? PathPrivacySanitizer.CreateSourceReference(media.Path)
+            : null;
+        var readableDetails = BuildReadableMaterialAnalysisDetails(media, analysis, source);
+        var result = MessageBox.Show(
+            BuildMaterialAnalysisDetailsPrompt(readableDetails),
+            "素材分析详情",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Information);
+        if (result == MessageBoxResult.Yes)
+            await EditMaterialSemanticTags(media);
+    }
+
+    private static string BuildMaterialAnalysisDetailsPrompt(string details)
+    {
+        return string.Join(
+            Environment.NewLine,
+            details,
+            string.Empty,
+            "是否继续编辑该素材的语义标签？");
+    }
+
+    [RelayCommand]
+    private async Task EditMaterialSemanticTags(MediaInfo? media)
+    {
+        media ??= SelectedVideoMaterial;
+        if (media == null)
+            return;
+
+        var dialogResult = ShowSemanticEditDialog(media);
+        if (dialogResult == null)
+            return;
+
+        if (dialogResult.ClearRequested)
+        {
+            await ClearMaterialSemanticTagsCoreAsync(media, "manual-clear-from-edit-dialog").ConfigureAwait(false);
+            return;
+        }
+
+        var edited = dialogResult.Override;
+        if (edited == null)
+            return;
+
+        await _manualOverrideStore.SaveAsync(edited).ConfigureAwait(false);
+        await RebuildScoredPoolForCurrentMaterialsAsync().ConfigureAwait(false);
+        WriteManualSemanticOverrideSnapshot(
+            await _manualOverrideStore.LoadAllAsync().ConfigureAwait(false),
+            "manual-save");
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "semantic.manual_override.saved",
+            "手动语义标签已保存",
+            "semantic",
+            DiagnosticContext.Create().WithSource(media.Path),
+            new Dictionary<string, object?>
+            {
+                ["primary_category"] = edited.PrimaryCategory,
+                ["tags"] = edited.Tags.ToArray(),
+                ["has_speech"] = edited.HasSpeech,
+                ["has_product"] = edited.HasProduct,
+                ["has_text_overlay"] = edited.HasTextOverlay
+            });
+    }
+
+    [RelayCommand]
+    private async Task ClearMaterialSemanticTags(MediaInfo? media)
+    {
+        media ??= SelectedVideoMaterial;
+        if (media == null)
+            return;
+
+        if (MessageBox.Show($"清除 {media.FileName} 的手动语义标签？", "清除手动标签", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            return;
+
+        await ClearMaterialSemanticTagsCoreAsync(media, "manual-clear").ConfigureAwait(false);
+    }
+
+    private async Task ClearMaterialSemanticTagsCoreAsync(MediaInfo media, string reason)
+    {
+        await _manualOverrideStore.ClearAsync(CreateOverrideShell(media)).ConfigureAwait(false);
+        await RebuildScoredPoolForCurrentMaterialsAsync().ConfigureAwait(false);
+        WriteManualSemanticOverrideSnapshot(
+            await _manualOverrideStore.LoadAllAsync().ConfigureAwait(false),
+            reason);
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "semantic.manual_override.cleared",
+            "手动语义标签已清除",
+            "semantic",
+            DiagnosticContext.Create().WithSource(media.Path),
+            new Dictionary<string, object?>
+            {
+                ["reason"] = reason
+            });
+    }
+
+    private SemanticEditDialogResult? ShowSemanticEditDialog(MediaInfo media)
+    {
+        var semantic = media.SemanticSummary;
+        var categoryBox = new TextBox { Text = media.PrimaryCategory == "-" ? string.Empty : media.PrimaryCategory, MinWidth = 280 };
+        var tagsBox = new TextBox { Text = media.SemanticTagsPreview == "-" ? string.Empty : media.SemanticTagsPreview, MinWidth = 280 };
+        var hasSpeechBox = new CheckBox { Content = "HasSpeech", IsChecked = media.HasSpeech };
+        var hasProductBox = new CheckBox { Content = "HasProduct", IsChecked = media.HasProduct };
+        var hasTextBox = new CheckBox { Content = "HasTextOverlay", IsChecked = media.HasTextOverlay };
+        var notesBox = new TextBox { Text = semantic?.ManualNotes ?? string.Empty, MinWidth = 280, MinHeight = 54, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+        var ok = false;
+        var clear = false;
+
+        var panel = new StackPanel { Margin = new Thickness(14) };
+        AddLabeledControl(panel, "PrimaryCategory", categoryBox);
+        AddLabeledControl(panel, "Tags（逗号分隔）", tagsBox);
+        panel.Children.Add(hasSpeechBox);
+        panel.Children.Add(hasProductBox);
+        panel.Children.Add(hasTextBox);
+        AddLabeledControl(panel, "Notes", notesBox);
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+        var save = new Button { Content = "保存", Width = 72, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
+        var clearButton = new Button { Content = "清除", Width = 72, Margin = new Thickness(0, 0, 8, 0) };
+        var cancel = new Button { Content = "取消", Width = 72, IsCancel = true };
+        buttons.Children.Add(save);
+        buttons.Children.Add(clearButton);
+        buttons.Children.Add(cancel);
+        panel.Children.Add(buttons);
+
+        var window = new Window
+        {
+            Title = $"编辑标签 - {media.FileName}",
+            Content = panel,
+            SizeToContent = SizeToContent.WidthAndHeight,
+            ResizeMode = ResizeMode.NoResize,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = Application.Current?.MainWindow
+        };
+        save.Click += (_, _) =>
+        {
+            ok = true;
+            window.Close();
+        };
+        clearButton.Click += (_, _) =>
+        {
+            clear = true;
+            window.Close();
+        };
+        window.ShowDialog();
+        if (clear)
+            return SemanticEditDialogResult.Clear;
+        if (!ok)
+            return null;
+
+        var result = CreateOverrideShell(media);
+        result.PrimaryCategory = string.IsNullOrWhiteSpace(categoryBox.Text) ? null : categoryBox.Text.Trim();
+        result.Tags = SplitSemanticTags(tagsBox.Text);
+        result.HasSpeech = hasSpeechBox.IsChecked == true;
+        result.HasProduct = hasProductBox.IsChecked == true;
+        result.HasTextOverlay = hasTextBox.IsChecked == true;
+        result.Notes = string.IsNullOrWhiteSpace(notesBox.Text) ? null : notesBox.Text.Trim();
+        return SemanticEditDialogResult.Save(result);
+    }
+
+    private sealed class SemanticEditDialogResult
+    {
+        private SemanticEditDialogResult(bool clearRequested, ManualSemanticOverride? semanticOverride)
+        {
+            ClearRequested = clearRequested;
+            Override = semanticOverride;
+        }
+
+        public bool ClearRequested { get; }
+
+        public ManualSemanticOverride? Override { get; }
+
+        public static SemanticEditDialogResult Clear { get; } = new(true, null);
+
+        public static SemanticEditDialogResult Save(ManualSemanticOverride semanticOverride) => new(false, semanticOverride);
+    }
+
+    private static void AddLabeledControl(Panel panel, string label, Control control)
+    {
+        panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 8, 0, 3) });
+        panel.Children.Add(control);
+    }
+
+    private static ManualSemanticOverride CreateOverrideShell(MediaInfo media)
+    {
+        var pathHash = ManualOverrideSemanticTagProvider.ComputePathHash(media.Path);
+        return new ManualSemanticOverride
+        {
+            SourceId = $"path-{pathHash}",
+            PathHash = pathHash,
+            SourcePath = media.Path
+        };
+    }
+
+    private static List<string> SplitSemanticTags(string text)
+    {
+        return text
+            .Split(new[] { ',', '\uFF0C', ';', '\uFF1B', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+            .Select(tag => tag.Trim())
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private void WriteManualSemanticOverrideSnapshot(
+        IReadOnlyList<ManualSemanticOverride> overrides,
+        string reason)
+    {
+        try
+        {
+            var semanticDir = Path.Combine(_logManager.BaseDirectory, "semantic");
+            Directory.CreateDirectory(semanticDir);
+            var snapshot = new
+            {
+                schema_version = "manual-semantic-overrides-v1",
+                created_at_utc = DateTime.UtcNow,
+                reason,
+                total_count = overrides.Count,
+                overrides = overrides
+                    .OrderBy(ResolveManualOverrideAuditId, StringComparer.OrdinalIgnoreCase)
+                    .Take(200)
+                    .Select(item => new
+                    {
+                        source_id = item.SourceId,
+                        segment_id = item.SegmentId,
+                        quick_hash = item.QuickHash,
+                        path_hash = item.PathHash,
+                        source_path = PathPrivacySanitizer.SanitizePath(item.SourcePath ?? string.Empty),
+                        primary_category = item.PrimaryCategory,
+                        category_confidence = item.CategoryConfidence,
+                        tags = item.Tags.ToList(),
+                        objects = item.Objects.ToList(),
+                        text_tags = item.TextTags.ToList(),
+                        has_speech = item.HasSpeech,
+                        has_product = item.HasProduct,
+                        has_text_overlay = item.HasTextOverlay,
+                        notes_present = !string.IsNullOrWhiteSpace(item.Notes),
+                        updated_at = item.UpdatedAt,
+                        version = item.Version
+                    })
+                    .ToList()
+            };
+
+            var json = JsonSerializer.Serialize(snapshot, new JsonSerializerOptions { WriteIndented = true });
+            File.WriteAllText(Path.Combine(semanticDir, "manual-overrides-status.json"), json);
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "semantic.manual_override.snapshot",
+                "Manual semantic override snapshot written for diagnostics.",
+                "semantic",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["reason"] = reason,
+                    ["total_count"] = overrides.Count
+                });
+        }
+        catch (Exception ex)
+        {
+            Log($"Manual semantic override snapshot failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    private static string ResolveManualOverrideAuditId(ManualSemanticOverride item)
+    {
+        if (!string.IsNullOrWhiteSpace(item.SourceId))
+            return item.SourceId;
+        if (!string.IsNullOrWhiteSpace(item.QuickHash))
+            return item.QuickHash;
+        if (!string.IsNullOrWhiteSpace(item.PathHash))
+            return item.PathHash;
+        if (!string.IsNullOrWhiteSpace(item.SegmentId))
+            return item.SegmentId;
+        return item.SourcePath ?? string.Empty;
+    }
+
+    private static string FormatList(IReadOnlyCollection<string>? values)
+    {
+        return values == null || values.Count == 0 ? "-" : string.Join(", ", values);
+    }
+
+    private static string ResolveAnalysisCacheStatus(VideoAnalysisResult? analysis)
+    {
+        if (analysis == null)
+            return "NotAnalyzed";
+        if (!string.IsNullOrWhiteSpace(analysis.CacheKey))
+            return "Available";
+        return analysis.Status == AnalysisStatus.NotAnalyzed ? "NotAnalyzed" : "NoCacheKey";
+    }
+
+    private static string ResolveRepresentativeHash(VideoAnalysisResult? analysis)
+    {
+        var hash = analysis?.SegmentSemantics
+            .Select(item => item.SemanticInfo)
+            .FirstOrDefault()?
+            .FallbackReason;
+        var frameHash = analysis?.Frames.FirstOrDefault()?.PerceptualHash;
+        return frameHash is > 0 ? frameHash.Value.ToString("X") : hash ?? "-";
+    }
+
+    private static string InferRecommendedBgmMood(string category) => category.ToLowerInvariant() switch
+    {
+        var value when value.Contains("water") || value.Contains("forest") || value.Contains("nature") || value.Contains("ocean") => "nature, calm, cinematic",
+        var value when value.Contains("product") => "clean, commercial, upbeat",
+        var value when value.Contains("city") || value.Contains("sport") => "energetic, electronic",
+        _ => "background, upbeat"
+    };
+
+    private static string InferRecommendedBgmEnergy(string category) => category.ToLowerInvariant() switch
+    {
+        var value when value.Contains("sport") || value.Contains("city") => "High",
+        var value when value.Contains("forest") || value.Contains("ocean") || value.Contains("water") => "Low/Medium",
+        _ => "Medium"
+    };
+
+    private static string InferRecommendedBgmBpmRange(string category) => category.ToLowerInvariant() switch
+    {
+        var value when value.Contains("sport") || value.Contains("city") => "120-160",
+        var value when value.Contains("product") => "90-130",
+        var value when value.Contains("forest") || value.Contains("ocean") || value.Contains("water") => "60-100",
+        _ => "70-140"
+    };
 }

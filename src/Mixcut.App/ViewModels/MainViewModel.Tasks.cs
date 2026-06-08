@@ -2,20 +2,30 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Threading;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Mixcut.AI;
 using Mixcut.AI.Ocr;
+using Mixcut.AI.Vision;
 using Mixcut.Core.Enums;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Models.Analysis;
 using Mixcut.Core.Models.Audit;
+using Mixcut.Core.Models.Audio;
 using Mixcut.Core.Models.Dedup;
+using Mixcut.Core.Models.Evaluation;
+using Mixcut.Core.Models.Planning;
 using Mixcut.Core.Models.Quality;
 using Mixcut.Core.Models.Scoring;
 using Mixcut.Core.Services;
+using Mixcut.Core.Services.Analysis;
+using Mixcut.Core.Services.Audio;
+using Mixcut.Core.Services.Evaluation;
+using Mixcut.Core.Services.Planning;
 using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.Core.Services.Subtitles;
@@ -174,6 +184,8 @@ public partial class MainViewModel
                 SourceRangeText = $"{FormatPlaybackTime(segment.SourceStartSeconds)} - {FormatPlaybackTime(segment.SourceEndSeconds)}",
                 SourcePath = segment.MediaPath,
                 SourceStartSeconds = segment.SourceStartSeconds,
+                SlotSummary = BuildSlotSummary(segment),
+                SlotPurpose = segment.SlotPurpose ?? string.Empty,
                 ThumbnailPath = source?.ThumbnailPath ?? string.Empty,
                 HasThumbnail = !string.IsNullOrWhiteSpace(source?.ThumbnailPath),
                 Width = width,
@@ -530,10 +542,12 @@ public partial class MainViewModel
         OutputAuditRecord? auditRecord = null,
         double dedupScore = 0,
         Core.Models.Dedup.DedupRiskLevel dedupRiskLevel = Core.Models.Dedup.DedupRiskLevel.Low,
-        QualityCheckResult? qualityCheck = null)
+        QualityCheckResult? qualityCheck = null,
+        string? outputValidationAuditPath = null)
     {
         var fi = new FileInfo(filePath);
         qualityCheck ??= _qualityCheckByOutputPath.GetValueOrDefault(filePath);
+        var targetModeValidation = ReadTargetModeValidationSummary(outputValidationAuditPath);
         OutputResults.Add(new OutputVideoInfo
         {
             FileName = fi.Name,
@@ -541,12 +555,397 @@ public partial class MainViewModel
             Status = status,
             QualityStatus = qualityCheck?.Status ?? QualityCheckStatus.Pending,
             QualitySummary = qualityCheck?.Summary ?? string.Empty,
+            TargetContentProfile = targetModeValidation.ContentProfile,
+            TargetModeValidationStatus = targetModeValidation.Status,
+            TargetModeValidationReasons = targetModeValidation.Reasons,
+            TargetModeSegmentCount = targetModeValidation.SegmentCount,
+            TargetModeSlotSegmentCount = targetModeValidation.SlotSegmentCount,
+            TargetModeSlotSummaries = targetModeValidation.SlotSummaries,
+            TargetModeAudioSummaries = targetModeValidation.AudioSummaries,
+            TargetModeSemanticSummaries = targetModeValidation.SemanticSummaries,
+            OutputValidationAuditPath = outputValidationAuditPath,
             DedupScore = dedupScore,
             DedupRiskLevel = dedupRiskLevel,
             AuditRecord = auditRecord
         });
         OnPropertyChanged(nameof(HasOutputResults));
+        RefreshTargetModeDiagnostics();
     }
+
+    private void RefreshTargetModeDiagnostics()
+    {
+        TargetModeDiagnostics.Clear();
+        if (OutputResults.Count == 0)
+        {
+            OnPropertyChanged(nameof(HasTargetModeDiagnostics));
+            return;
+        }
+
+        var statusCounts = OutputResults
+            .GroupBy(result => string.IsNullOrWhiteSpace(result.TargetModeValidationStatus)
+                ? "Unknown"
+                : result.TargetModeValidationStatus)
+            .OrderBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{group.Key}:{group.Count()}")
+            .ToList();
+        TargetModeDiagnostics.Add($"Target mode outputs: {OutputResults.Count} | {string.Join(" | ", statusCounts)}");
+
+        var totalSegmentCount = OutputResults.Sum(result => result.TargetModeSegmentCount);
+        if (totalSegmentCount > 0)
+        {
+            var totalSlotSegmentCount = OutputResults.Sum(result => result.TargetModeSlotSegmentCount);
+            TargetModeDiagnostics.Add($"Target mode slot coverage: {totalSlotSegmentCount}/{totalSegmentCount}");
+        }
+
+        var reasonCounts = OutputResults
+            .SelectMany(result => result.TargetModeValidationReasons)
+            .Where(reason => !string.IsNullOrWhiteSpace(reason))
+            .GroupBy(reason => reason)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => $"{group.Key} x{group.Count()}")
+            .ToList();
+        if (reasonCounts.Count > 0)
+            TargetModeDiagnostics.Add($"Target mode reasons: {string.Join(" | ", reasonCounts)}");
+
+        var semanticSummaries = OutputResults
+            .SelectMany(result => result.TargetModeSemanticSummaries)
+            .Where(summary => !string.IsNullOrWhiteSpace(summary))
+            .GroupBy(summary => summary)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group.Count() == 1 ? group.Key : $"{group.Key} x{group.Count()}")
+            .ToList();
+        if (semanticSummaries.Count > 0)
+            TargetModeDiagnostics.Add($"Target mode semantics: {string.Join(" | ", semanticSummaries)}");
+
+        var audioSummaries = OutputResults
+            .SelectMany(result => result.TargetModeAudioSummaries)
+            .Where(summary => !string.IsNullOrWhiteSpace(summary))
+            .GroupBy(summary => summary)
+            .OrderByDescending(group => group.Count())
+            .ThenBy(group => group.Key, StringComparer.Ordinal)
+            .Select(group => group.Count() == 1 ? group.Key : $"{group.Key} x{group.Count()}")
+            .ToList();
+        if (audioSummaries.Count > 0)
+            TargetModeDiagnostics.Add($"Target mode audio: {string.Join(" | ", audioSummaries)}");
+
+        foreach (var result in OutputResults.Where(result =>
+                     !string.Equals(result.TargetModeValidationStatus, "Clean", StringComparison.OrdinalIgnoreCase)))
+        {
+            var reasons = result.TargetModeValidationReasons.Count == 0
+                ? "no validation reason"
+                : string.Join("; ", result.TargetModeValidationReasons);
+            TargetModeDiagnostics.Add($"{result.FileName}: {result.TargetModeValidationSummary} | {reasons}");
+            if (result.TargetModeSemanticSummaries.Count > 0)
+                TargetModeDiagnostics.Add($"{result.FileName} semantics: {string.Join("; ", result.TargetModeSemanticSummaries)}");
+            if (result.TargetModeAudioSummaries.Count > 0)
+                TargetModeDiagnostics.Add($"{result.FileName} audio: {string.Join("; ", result.TargetModeAudioSummaries)}");
+            if (result.TargetModeSlotSummaries.Count > 0)
+                TargetModeDiagnostics.Add($"{result.FileName} slots: {string.Join("; ", result.TargetModeSlotSummaries)}");
+        }
+
+        OnPropertyChanged(nameof(HasTargetModeDiagnostics));
+    }
+
+    private static TargetModeValidationSummary ReadTargetModeValidationSummary(string? auditPath)
+    {
+        if (string.IsNullOrWhiteSpace(auditPath) || !File.Exists(auditPath))
+            return TargetModeValidationSummary.NotAvailable;
+
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(auditPath));
+            if (!document.RootElement.TryGetProperty("target_mode", out var targetMode) ||
+                targetMode.ValueKind != JsonValueKind.Object)
+            {
+                return TargetModeValidationSummary.NotAvailable;
+            }
+
+            var contentProfile = ReadString(targetMode, "content_profile");
+            var status = ReadString(targetMode, "validation_status");
+            var reasons = ReadStringArray(targetMode, "validation_reasons");
+            var slots = ReadTargetModeSlotSummaries(targetMode);
+            var semantics = ReadTargetModeSemanticSummaries(targetMode);
+            var audio = ReadTargetModeAudioSummaries(document.RootElement);
+            return new TargetModeValidationSummary(
+                contentProfile,
+                string.IsNullOrWhiteSpace(status) ? "Unknown" : status,
+                reasons,
+                slots.SegmentCount,
+                slots.SlotSegmentCount,
+                slots.Summaries,
+                semantics,
+                audio);
+        }
+        catch
+        {
+            return TargetModeValidationSummary.NotAvailable;
+        }
+    }
+
+    private static string ReadString(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+    }
+
+    private static List<string> ReadStringArray(JsonElement parent, string propertyName)
+    {
+        if (!parent.TryGetProperty(propertyName, out var value) || value.ValueKind != JsonValueKind.Array)
+            return new List<string>();
+
+        return value.EnumerateArray()
+            .Where(item => item.ValueKind == JsonValueKind.String)
+            .Select(item => item.GetString())
+            .Where(item => !string.IsNullOrWhiteSpace(item))
+            .Select(item => item!)
+            .ToList();
+    }
+
+    private static List<string> ReadTargetModeAudioSummaries(JsonElement root)
+    {
+        var summaries = new List<string>();
+        if (!root.TryGetProperty("render_audio_plan", out var renderAudioPlan) ||
+            renderAudioPlan.ValueKind != JsonValueKind.Object)
+        {
+            return summaries;
+        }
+
+        var enableBgm = ReadBool(renderAudioPlan, "enable_bgm_mix");
+        var bgmExists = ReadNullableBool(renderAudioPlan, "bgm_file_exists");
+        var loopBgm = ReadBool(renderAudioPlan, "bgm_loop");
+        var enableDucking = ReadBool(renderAudioPlan, "enable_ducking");
+        var overlayCount = CountArray(renderAudioPlan, "audio_overlays");
+        var audioWarnings = ReadStringArray(root, "audio_validation_warnings");
+
+        if (enableBgm || overlayCount > 0 || audioWarnings.Count > 0)
+        {
+            var bgmState = !enableBgm
+                ? "off"
+                : bgmExists == false
+                    ? "missing"
+                    : "ready";
+            summaries.Add($"audio bgm={bgmState}, loop={FormatBool(loopBgm)}, ducking={FormatBool(enableDucking)}, overlays={overlayCount}");
+        }
+
+        if (renderAudioPlan.TryGetProperty("ffmpeg_audio_mix_summary", out var ffmpegSummary) &&
+            ffmpegSummary.ValueKind == JsonValueKind.Object)
+        {
+            var usesMix = ReadBool(ffmpegSummary, "uses_filter_complex_audio_mix");
+            var usesAmix = ReadBool(ffmpegSummary, "uses_amix");
+            var renderableInputs = ReadInt(ffmpegSummary, "renderable_input_count");
+            if (usesMix || usesAmix || renderableInputs > 0)
+                summaries.Add($"ffmpeg audio mix={FormatBool(usesMix)}, amix={FormatBool(usesAmix)}, inputs={renderableInputs}");
+        }
+
+        foreach (var warning in audioWarnings.Take(5))
+            summaries.Add($"audio warning: {warning}");
+
+        return summaries;
+    }
+
+    private static List<string> ReadTargetModeSemanticSummaries(JsonElement targetMode)
+    {
+        if (!targetMode.TryGetProperty("segments", out var segments) || segments.ValueKind != JsonValueKind.Array)
+            return new List<string>();
+
+        var summaries = new List<string>();
+        var manualCount = 0;
+        var fallbackReasons = new List<string>();
+        foreach (var segment in segments.EnumerateArray())
+        {
+            if (segment.ValueKind != JsonValueKind.Object)
+                continue;
+
+            var source = ReadString(segment, "source_file_name");
+            var category = ReadString(segment, "primary_category");
+            var sourceText = ReadString(segment, "category_source_text");
+            if (string.IsNullOrWhiteSpace(sourceText))
+                sourceText = ReadString(segment, "category_source");
+            var tags = ReadStringArray(segment, "effective_tags");
+            if (tags.Count == 0)
+                tags = ReadStringArray(segment, "tags");
+            var fallbackReason = ReadString(segment, "semantic_fallback_reason");
+            if (!string.IsNullOrWhiteSpace(fallbackReason))
+                fallbackReasons.Add(fallbackReason);
+            if (ReadBool(segment, "is_manual_override"))
+                manualCount++;
+
+            var parts = new List<string>();
+            if (!string.IsNullOrWhiteSpace(sourceText))
+                parts.Add(sourceText);
+            if (!string.IsNullOrWhiteSpace(category))
+                parts.Add(category);
+            if (tags.Count > 0)
+                parts.Add($"tags={string.Join(",", tags.Take(3))}");
+            if (!string.IsNullOrWhiteSpace(fallbackReason))
+                parts.Add($"fallback={fallbackReason}");
+            if (!string.IsNullOrWhiteSpace(source) && parts.Count > 0)
+                summaries.Add($"{source}: {string.Join(" ", parts)}");
+        }
+
+        if (manualCount > 0)
+            summaries.Insert(0, $"manual semantic overrides={manualCount}");
+        foreach (var fallback in fallbackReasons
+                     .Distinct(StringComparer.Ordinal)
+                     .Take(3))
+        {
+            summaries.Add($"semantic fallback: {fallback}");
+        }
+
+        return summaries;
+    }
+
+    private static int CountArray(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Array
+            ? value.GetArrayLength()
+            : 0;
+    }
+
+    private static bool ReadBool(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) &&
+               value.ValueKind is JsonValueKind.True or JsonValueKind.False &&
+               value.GetBoolean();
+    }
+
+    private static bool? ReadNullableBool(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) &&
+               value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean()
+            : null;
+    }
+
+    private static int ReadInt(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt32()
+            : 0;
+    }
+
+    private static string FormatBool(bool value) => value ? "on" : "off";
+
+    private static TargetModeSlotSummaryReadResult ReadTargetModeSlotSummaries(JsonElement targetMode)
+    {
+        if (!targetMode.TryGetProperty("segments", out var segments) || segments.ValueKind != JsonValueKind.Array)
+            return TargetModeSlotSummaryReadResult.Empty;
+
+        var segmentCount = 0;
+        var slotSegmentCount = 0;
+        var summaries = new List<string>();
+        foreach (var segment in segments.EnumerateArray())
+        {
+            if (segment.ValueKind != JsonValueKind.Object)
+                continue;
+
+            segmentCount++;
+            var slotIndex = ReadNullableInt(segment, "slot_index");
+            if (slotIndex.HasValue)
+                slotSegmentCount++;
+
+            var role = ReadString(segment, "slot_role");
+            var purpose = ReadString(segment, "slot_purpose");
+            var source = ReadString(segment, "source_file_name");
+            var label = slotIndex.HasValue ? $"slot {slotIndex.Value}" : "slot -";
+            if (!string.IsNullOrWhiteSpace(role))
+                label += $" {role}";
+            if (!string.IsNullOrWhiteSpace(source))
+                label += $" <- {source}";
+            if (!string.IsNullOrWhiteSpace(purpose))
+                label += $" ({purpose})";
+            summaries.Add(label);
+        }
+
+        return new TargetModeSlotSummaryReadResult(segmentCount, slotSegmentCount, summaries);
+    }
+
+    private static int? ReadNullableInt(JsonElement parent, string propertyName)
+    {
+        return parent.TryGetProperty(propertyName, out var value) && value.ValueKind == JsonValueKind.Number
+            ? value.GetInt32()
+            : null;
+    }
+
+    private sealed record TargetModeValidationSummary(
+        string ContentProfile,
+        string Status,
+        List<string> Reasons,
+        int SegmentCount,
+        int SlotSegmentCount,
+        List<string> SlotSummaries,
+        List<string> SemanticSummaries,
+        List<string> AudioSummaries)
+    {
+        public static TargetModeValidationSummary NotAvailable { get; } = new(
+            string.Empty,
+            "NotAvailable",
+            new List<string>(),
+            0,
+            0,
+            new List<string>(),
+            new List<string>(),
+            new List<string>());
+    }
+
+    private sealed record TargetModeSlotSummaryReadResult(
+        int SegmentCount,
+        int SlotSegmentCount,
+        List<string> Summaries)
+    {
+        public static TargetModeSlotSummaryReadResult Empty { get; } = new(0, 0, new List<string>());
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenOutputValidationAudit))]
+    private void OpenOutputValidationAudit(OutputVideoInfo? result)
+    {
+        if (result?.OutputValidationAuditPath is not { Length: > 0 } path || !File.Exists(path))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"打开输出 audit 失败: {ex.Message}");
+            MessageBox.Show($"无法打开输出 audit：{ex.Message}", "输出审计", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static bool CanOpenOutputValidationAudit(OutputVideoInfo? result)
+    {
+        return !string.IsNullOrWhiteSpace(result?.OutputValidationAuditPath) &&
+            File.Exists(result.OutputValidationAuditPath);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenLatestOutputPlanAudit))]
+    private void OpenLatestOutputPlanAudit()
+    {
+        if (!CanOpenLatestOutputPlanAudit())
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(LastOutputPlanAuditPath)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"打开生成计划 audit 失败: {ex.Message}");
+            MessageBox.Show($"无法打开生成计划 audit：{ex.Message}", "生成审计", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private bool CanOpenLatestOutputPlanAudit() => HasOutputPlanAudit;
 
     // ==================== 任务队列命令 ====================
 
@@ -631,7 +1030,7 @@ public partial class MainViewModel
 
         var correlationId = DiagnosticContext.NewId("corr");
         var queueContext = DiagnosticContext.Create(correlationId);
-        _lastModelCheckSummary = CheckLocalModels(queueContext);
+        _lastModelCheckSummary = await CheckLocalModelsAsync(queueContext);
 
         if (IsAnalysisRunning)
         {
@@ -661,32 +1060,34 @@ public partial class MainViewModel
         CapacityStatusText = $"分析队列已创建：{jobs.Count} 个任务。";
 
         var allSources = BuildSourceSnapshot(VideoMaterials);
+        var existingAnalysisResults = clearPreviousResults
+            ? new List<VideoAnalysisResult>()
+            : _analysisResults.ToList();
+        var progress = new Progress<AnalysisQueueProgress>(update =>
+        {
+            AnalysisRunningCount = update.RunningCount;
+            AnalysisQueuedCount = update.QueuedCount;
+            CapacityStatusText = $"分析中... ({update.CompletedCount}/{update.TotalCount})";
+        });
         var stopwatch = Stopwatch.StartNew();
         try
         {
-            await Task.Run(async () =>
-            {
-                if (clearPreviousResults)
-                    _analysisResults.Clear();
+            var runResult = await Task.Run(
+                () => RunAnalysisQueueAsync(
+                    jobs,
+                    existingAnalysisResults,
+                    allSources,
+                    options,
+                    resolved,
+                    version,
+                    progress,
+                    ct),
+                ct);
 
-                for (var i = 0; i < jobs.Count; i++)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    while (IsAnalysisPaused)
-                        await Task.Delay(200, ct).ConfigureAwait(false);
-
-                    AnalysisRunningCount = 1;
-                    AnalysisQueuedCount = jobs.Count - i - 1;
-                    var job = jobs[i];
-                    var result = await ExecuteAnalysisJobAsync(job, version, ct).ConfigureAwait(false);
-                    UpsertAnalysisResult(result);
-
-                    PostToUi(() =>
-                        CapacityStatusText = $"分析中... ({i + 1}/{jobs.Count})");
-                }
-
-                RebuildScoredPoolFromAnalysis(allSources, options, resolved);
-            }, ct);
+            _analysisResults = runResult.AnalysisResults;
+            _scoredCandidatePool = runResult.ScoredCandidatePool;
+            ApplyCapacityEstimate(runResult.Capacity);
+            RefreshMaterialSemanticSummaries(runResult.ManualOverrides);
 
             stopwatch.Stop();
             CapacityStatusText = $"分析完成：有效片段 {_scoredCandidatePool.Count}，"
@@ -745,6 +1146,55 @@ public partial class MainViewModel
         string CacheKey,
         DiagnosticContext Context);
 
+    private sealed record AnalysisQueueProgress(
+        int CompletedCount,
+        int TotalCount,
+        int QueuedCount,
+        int RunningCount);
+
+    private sealed record AnalysisQueueRunResult(
+        List<VideoAnalysisResult> AnalysisResults,
+        List<VideoSegment> ScoredCandidatePool,
+        MixCapacityResult Capacity,
+        IReadOnlyList<ManualSemanticOverride> ManualOverrides);
+
+    private async Task<AnalysisQueueRunResult> RunAnalysisQueueAsync(
+        IReadOnlyList<AnalysisQueueItem> jobs,
+        List<VideoAnalysisResult> analysisResults,
+        List<SourceVideoInfo> allSources,
+        AutoMixOptions options,
+        ResolvedMixcutOptions resolved,
+        AnalysisVersionInfo version,
+        IProgress<AnalysisQueueProgress> progress,
+        CancellationToken ct)
+    {
+        for (var i = 0; i < jobs.Count; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            while (IsAnalysisPaused)
+                await Task.Delay(200, ct).ConfigureAwait(false);
+
+            progress.Report(new AnalysisQueueProgress(i, jobs.Count, jobs.Count - i - 1, 1));
+            var result = await ExecuteAnalysisJobAsync(jobs[i], version, ct).ConfigureAwait(false);
+            UpsertAnalysisResult(analysisResults, result);
+            progress.Report(new AnalysisQueueProgress(i + 1, jobs.Count, jobs.Count - i - 1, 0));
+        }
+
+        var rebuild = await RebuildScoredPoolFromAnalysisAsync(
+            allSources,
+            analysisResults,
+            options,
+            resolved,
+            jobs,
+            ct).ConfigureAwait(false);
+
+        return new AnalysisQueueRunResult(
+            analysisResults,
+            rebuild.ScoredCandidatePool,
+            rebuild.Capacity,
+            rebuild.ManualOverrides);
+    }
+
     private List<AnalysisQueueItem> BuildAnalysisJobs(
         IReadOnlyCollection<MediaInfo> materials,
         AnalysisVersionInfo version,
@@ -770,7 +1220,7 @@ public partial class MainViewModel
                     context,
                     new Dictionary<string, object?>
                     {
-                        ["source_path"] = source.FilePath,
+                        ["source_path"] = PathPrivacySanitizer.SanitizePath(source.FilePath),
                         ["cache_key"] = cacheKey,
                         ["queue_length"] = AnalysisQueuedCount,
                         ["running_count"] = AnalysisRunningCount
@@ -811,7 +1261,7 @@ public partial class MainViewModel
                 context,
                 new Dictionary<string, object?>
                 {
-                    ["source_path"] = source.FilePath,
+                    ["source_path"] = PathPrivacySanitizer.SanitizePath(source.FilePath),
                     ["cache_key"] = cacheKey,
                     ["queue_length"] = AnalysisQueuedCount,
                     ["running_count"] = AnalysisRunningCount
@@ -869,7 +1319,6 @@ public partial class MainViewModel
                     ["analysis_status"] = result.Status.ToString()
                 },
                 elapsedMs: analysisSw.Elapsed.TotalMilliseconds);
-            LogOptionalAnalyzerFallbacks(context);
         }
         catch (OperationCanceledException)
         {
@@ -914,6 +1363,8 @@ public partial class MainViewModel
         result.VideoPath = source.FilePath;
         result.AnalysisJobId = context.AnalysisJobId;
         result.CacheKey = job.CacheKey;
+        await TryApplyLocalAiAnalysisAsync(result, source, context, ct).ConfigureAwait(false);
+        LogLightweightAnalyzerFallbacks(context);
 
         var cacheWrite = Stopwatch.StartNew();
         try
@@ -929,7 +1380,7 @@ public partial class MainViewModel
                 new Dictionary<string, object?>
                 {
                     ["cache_key"] = job.CacheKey,
-                    ["cache_path"] = _cacheService.GetCachePath(job.CacheKey),
+                    ["cache_path"] = PathPrivacySanitizer.SanitizePath(_cacheService.GetCachePath(job.CacheKey)),
                     ["analysis_status"] = result.Status.ToString()
                 },
                 elapsedMs: cacheWrite.Elapsed.TotalMilliseconds);
@@ -946,7 +1397,7 @@ public partial class MainViewModel
                 new Dictionary<string, object?>
                 {
                     ["cache_key"] = job.CacheKey,
-                    ["cache_path"] = _cacheService.GetCachePath(job.CacheKey)
+                    ["cache_path"] = PathPrivacySanitizer.SanitizePath(_cacheService.GetCachePath(job.CacheKey))
                 },
                 ex,
                 cacheWrite.Elapsed.TotalMilliseconds);
@@ -955,13 +1406,260 @@ public partial class MainViewModel
         return result;
     }
 
-    private void LogOptionalAnalyzerFallbacks(DiagnosticContext context)
+    private async Task TryApplyLocalAiAnalysisAsync(
+        VideoAnalysisResult result,
+        SourceVideoInfo source,
+        DiagnosticContext context,
+        CancellationToken ct)
+    {
+        var plan = BuildLocalAiExecutionPlan();
+
+        LogLocalAiPolicy(context, plan);
+        if (!plan.EnableYolo && !plan.EnableWhisper && !plan.EnableOcr)
+        {
+            result.AiAnalysis = BuildLocalAiPolicyFallbackAnalysis(source, plan);
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "analysis.analyzer.local_ai.policy_fallback",
+                "本地 AI 策略禁用全部增强分析，已写入结构化降级结果",
+                "analysis",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["analyzer"] = "LocalAiAnalyzer",
+                    ["success"] = false,
+                    ["downgrade_path"] = "LocalAiPolicy -> RuleBasedSemanticTagProvider",
+                    ["policy_mode"] = plan.Mode,
+                    ["requested_mode"] = plan.RequestedMode,
+                    ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
+                    ["warnings"] = result.AiAnalysis.Warnings.ToArray()
+                });
+            LogAiAnalyzerFallbacks(context, plan);
+            return;
+        }
+
+        var aiSw = Stopwatch.StartNew();
+        try
+        {
+            Func<string, CancellationToken, Task<List<VisualTag>>>? visualProvider = plan.EnableYolo
+                ? null
+                : (_, _) => Task.FromResult(new List<VisualTag>());
+            Func<string, CancellationToken, Task<List<OcrTextBlock>>>? ocrProvider = plan.EnableOcr
+                ? null
+                : (_, _) => Task.FromResult(new List<OcrTextBlock>());
+            var generator = new WhisperSubtitleGenerator(plan.EnableWhisper && !string.IsNullOrWhiteSpace(plan.WhisperModelPath)
+                ? plan.WhisperModelPath
+                : "__mixcut_whisper_disabled__");
+            var aiService = new MixcutAiService(
+                generator,
+                ffEnv: _ffEnv,
+                visualTagProvider: visualProvider,
+                ocrBlockProvider: ocrProvider,
+                debugLog: Log,
+                yoloModelPath: plan.YoloModelPath);
+
+            var ai = await aiService.AnalyzeAsync(source.FilePath, ct).ConfigureAwait(false);
+            result.AiAnalysis = ai;
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "analysis.analyzer.local_ai.complete",
+                "本地 AI 增强分析完成",
+                "analysis",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["analyzer"] = "LocalAiAnalyzer",
+                    ["success"] = ai.Warnings.Count == 0,
+                    ["policy_mode"] = plan.Mode,
+                    ["yolo_enabled"] = plan.EnableYolo,
+                    ["whisper_enabled"] = plan.EnableWhisper,
+                    ["ocr_enabled"] = plan.EnableOcr,
+                    ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
+                    ["visual_tag_count"] = ai.VisualTags.Count,
+                    ["ocr_block_count"] = ai.OcrBlocks.Count,
+                    ["transcript_segment_count"] = ai.TranscriptSegments.Count,
+                    ["warnings"] = ai.Warnings
+                        .Select(PathPrivacySanitizer.SanitizeText)
+                        .ToArray()
+                },
+                elapsedMs: aiSw.Elapsed.TotalMilliseconds);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            result.AiAnalysis = new AiAnalysisResult
+            {
+                FilePath = source.FilePath,
+                AssetId = Path.GetFileNameWithoutExtension(source.FilePath),
+                Provider = "LocalAiAnalyzer"
+            };
+            result.AiAnalysis.Warnings.Add(BuildLocalAiFailureWarning(ex));
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "analysis.analyzer.local_ai.failed",
+                "本地 AI 增强分析失败，已降级为规则语义",
+                "analysis",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["analyzer"] = "LocalAiAnalyzer",
+                    ["success"] = false,
+                    ["downgrade_path"] = "LocalAiAnalyzer -> RuleBasedSemanticTagProvider",
+                    ["policy_mode"] = plan.Mode,
+                    ["yolo_enabled"] = plan.EnableYolo,
+                    ["whisper_enabled"] = plan.EnableWhisper,
+                    ["ocr_enabled"] = plan.EnableOcr,
+                    ["fallback_reasons"] = plan.FallbackReasons.ToArray()
+                },
+                ex,
+                aiSw.Elapsed.TotalMilliseconds);
+        }
+        finally
+        {
+            aiSw.Stop();
+        }
+
+        LogAiAnalyzerFallbacks(context, plan);
+    }
+
+    private static string BuildLocalAiFailureWarning(Exception ex)
+    {
+        return PathPrivacySanitizer.SanitizeText($"{ex.GetType().Name}: {ex.Message}");
+    }
+
+    private static AiAnalysisResult BuildLocalAiPolicyFallbackAnalysis(
+        SourceVideoInfo source,
+        LocalAiExecutionPlan plan)
+    {
+        var result = new AiAnalysisResult
+        {
+            FilePath = source.FilePath,
+            AssetId = Path.GetFileNameWithoutExtension(source.FilePath),
+            Provider = "LocalAiAnalyzer"
+        };
+
+        foreach (var reason in plan.FallbackReasons
+                     .Where(reason => !string.IsNullOrWhiteSpace(reason))
+                     .Select(reason => PathPrivacySanitizer.SanitizeText($"LocalAiPolicy:{reason.Trim()}"))
+                     .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            result.Warnings.Add(reason);
+        }
+
+        if (result.Warnings.Count == 0)
+            result.Warnings.Add("LocalAiPolicy:AllProvidersDisabled");
+
+        result.ProviderStatuses.AddRange(plan.ProviderFallbacks.Select(fallback => new AiProviderStatus
+        {
+            Analyzer = fallback.Analyzer,
+            Model = fallback.Model,
+            Status = fallback.Success ? "FallbackReady" : "PolicyDisabled",
+            Success = fallback.Success,
+            ModelPath = PathPrivacySanitizer.SanitizePath(fallback.ModelPath ?? string.Empty),
+            Fallback = fallback.Fallback,
+            Warning = string.IsNullOrWhiteSpace(fallback.Fallback)
+                ? string.Empty
+                : $"LocalAiPolicy:{fallback.Fallback}",
+            SignalCount = 0
+        }));
+
+        return result;
+    }
+
+    private LocalAiExecutionPlan BuildLocalAiExecutionPlan()
+    {
+        var plan = LocalAiExecutionPolicy.Build(new LocalAiPolicyContext
+        {
+            ModelSummary = _lastModelCheckSummary,
+            OcrRequested = EnableOcrSubtitleRegionDetection,
+            RequestedMode = ResolveTargetLocalAiMode(),
+            Hardware = new LocalAiHardwareProfile
+            {
+                ProcessorCount = Environment.ProcessorCount,
+                TotalMemoryMb = HardwareInfoCollector.TryGetTotalPhysicalMemoryMb(),
+                AvailableEncoders = AvailableGpuEncoders.ToList()
+            }
+        });
+        return plan;
+    }
+
+    private void LogLocalAiPolicy(DiagnosticContext context, LocalAiExecutionPlan plan)
+    {
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "analysis.local_ai.policy",
+            "本地 AI 执行策略已生成",
+            "analysis",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["requested_mode"] = plan.RequestedMode,
+                ["mode"] = plan.Mode,
+                ["hardware_tier"] = plan.HardwareTier,
+                ["yolo_enabled"] = plan.EnableYolo,
+                ["whisper_enabled"] = plan.EnableWhisper,
+                ["ocr_enabled"] = plan.EnableOcr,
+                ["yolo_model_path"] = PathPrivacySanitizer.SanitizePath(plan.YoloModelPath ?? string.Empty),
+                ["whisper_model_path"] = PathPrivacySanitizer.SanitizePath(plan.WhisperModelPath ?? string.Empty),
+                ["ocr_model_path"] = PathPrivacySanitizer.SanitizePath(plan.OcrModelPath ?? string.Empty),
+                ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
+                ["provider_fallback_count"] = plan.ProviderFallbacks.Count,
+                ["provider_fallbacks"] = plan.ProviderFallbacks.Select(fallback => new
+                {
+                    analyzer = fallback.Analyzer,
+                    model = fallback.Model,
+                    success = fallback.Success,
+                    model_path = PathPrivacySanitizer.SanitizePath(fallback.ModelPath ?? string.Empty),
+                    fallback = fallback.Fallback,
+                    downgrade_path = fallback.DowngradePath
+                }).ToArray(),
+                ["cache_version"] = plan.CacheVersion
+            });
+    }
+
+    private string ResolveTargetLocalAiMode()
+    {
+        return TargetLocalAiModeIndex >= 0 && TargetLocalAiModeIndex < TargetLocalAiModeNames.Count
+            ? TargetLocalAiModeNames[TargetLocalAiModeIndex]
+            : "Auto";
+    }
+
+    private void LogAiAnalyzerFallbacks(DiagnosticContext context, LocalAiExecutionPlan plan)
     {
         var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
-        LogOptionalAnalyzer("YoloAnalyzer", "YOLO", "model-missing-or-disabled", modelStatuses, context);
-        LogOptionalAnalyzer("OcrAnalyzer", "OCR", "windows-ocr-not-in-analysis-queue", modelStatuses, context);
-        LogOptionalAnalyzer("VadAnalyzer", "VAD", "ffmpeg-silencedetect-lightweight-vad", modelStatuses, context, success: true);
-        LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", "model-missing-or-disabled", modelStatuses, context);
+        if (!plan.EnableYolo)
+            LogOptionalAnalyzer("YoloAnalyzer", "YOLO", ResolveFallbackReason(plan, "Yolo"), modelStatuses, context);
+        if (!plan.EnableOcr)
+            LogOptionalAnalyzer("OcrAnalyzer", "OCR", ResolveFallbackReason(plan, "Ocr"), modelStatuses, context);
+        if (!plan.EnableWhisper)
+            LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", ResolveFallbackReason(plan, "Whisper"), modelStatuses, context);
+        LogOptionalAnalyzer(
+            "FaceAnalyzer",
+            "Face",
+            ResolveReservedProviderFallback(modelStatuses, "Face", "face-detection-provider-not-wired"),
+            modelStatuses,
+            context);
+        LogOptionalAnalyzer(
+            "ClipAnalyzer",
+            "MobileCLIP",
+            ResolveReservedProviderFallback(modelStatuses, "MobileCLIP", "clip-embedding-provider-not-wired"),
+            modelStatuses,
+            context);
+    }
+
+    private void LogLightweightAnalyzerFallbacks(DiagnosticContext context)
+    {
+        var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
+        LogOptionalAnalyzer(
+            "VadAnalyzer",
+            "VAD",
+            ResolveReservedProviderFallback(modelStatuses, "VAD", "ffmpeg-silencedetect-lightweight-vad"),
+            modelStatuses,
+            context,
+            success: true);
         LogOptionalAnalyzer("EmbeddingExtractor", "Embedding", "rule-feature-fallback", modelStatuses, context);
         LogOptionalAnalyzer("Clusterer", "Clusterer", "lightweight-rule-cluster", modelStatuses, context, success: true);
     }
@@ -975,7 +1673,8 @@ public partial class MainViewModel
         bool success = false)
     {
         var model = modelStatuses.FirstOrDefault(m =>
-            string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase));
+            string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase)
+            || m.Name.Contains(modelName, StringComparison.OrdinalIgnoreCase));
         WriteDiagnostic(
             success ? DiagnosticLogLevel.Debug : DiagnosticLogLevel.Information,
             $"analysis.analyzer.{analyzerName.ToLowerInvariant()}.fallback",
@@ -987,10 +1686,39 @@ public partial class MainViewModel
                 ["analyzer"] = analyzerName,
                 ["success"] = success,
                 ["model_exists"] = model?.Exists,
-                ["model_path"] = model?.Path,
+                ["model_path"] = PathPrivacySanitizer.SanitizePath(model?.Path ?? string.Empty),
                 ["fallback"] = fallback,
                 ["downgrade_path"] = $"{analyzerName} -> {fallback}"
             });
+    }
+
+    private static string ResolveReservedProviderFallback(
+        IReadOnlyList<ModelStatus> modelStatuses,
+        string modelName,
+        string notWiredFallback)
+    {
+        var model = FindOptionalAnalyzerModel(modelStatuses, modelName);
+        if (model == null)
+            return notWiredFallback;
+        if (!model.Exists || !string.IsNullOrWhiteSpace(model.Error))
+            return string.IsNullOrWhiteSpace(model.Fallback) ? notWiredFallback : model.Fallback;
+        return notWiredFallback;
+    }
+
+    private static ModelStatus? FindOptionalAnalyzerModel(
+        IReadOnlyList<ModelStatus> modelStatuses,
+        string modelName)
+    {
+        return modelStatuses.FirstOrDefault(m =>
+            string.Equals(m.Name, modelName, StringComparison.OrdinalIgnoreCase)
+            || m.Name.Contains(modelName, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string ResolveFallbackReason(LocalAiExecutionPlan plan, string analyzerPrefix)
+    {
+        return plan.FallbackReasons.FirstOrDefault(reason =>
+            reason.StartsWith(analyzerPrefix, StringComparison.OrdinalIgnoreCase))
+            ?? "disabled-by-local-ai-policy";
     }
 
     private void LogCacheLookup(
@@ -1010,27 +1738,41 @@ public partial class MainViewModel
             new Dictionary<string, object?>
             {
                 ["cache_key"] = job.CacheKey,
-                ["cache_path"] = lookup.CachePath,
+                ["cache_path"] = PathPrivacySanitizer.SanitizePath(lookup.CachePath),
                 ["cache_status"] = lookup.Status.ToString(),
                 ["stale_reasons"] = lookup.StaleReasons.ToArray(),
-                ["source_path"] = job.Source.FilePath
+                ["source_path"] = PathPrivacySanitizer.SanitizePath(job.Source.FilePath)
             },
             lookup.Exception,
             elapsedMs);
     }
 
-    private void RebuildScoredPoolFromAnalysis(
+    private sealed record AnalysisRebuildResult(
+        List<VideoSegment> ScoredCandidatePool,
+        MixCapacityResult Capacity,
+        IReadOnlyList<ManualSemanticOverride> ManualOverrides);
+
+    private async Task<AnalysisRebuildResult> RebuildScoredPoolFromAnalysisAsync(
         List<SourceVideoInfo> allSources,
+        List<VideoAnalysisResult> analysisResults,
         AutoMixOptions options,
-        ResolvedMixcutOptions resolved)
+        ResolvedMixcutOptions resolved,
+        IReadOnlyList<AnalysisQueueItem> jobs,
+        CancellationToken ct)
     {
         var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
             allSources,
-            _analysisResults,
+            analysisResults,
             resolved.MinSegmentDurationSeconds,
             resolved.MaxSegmentDurationSeconds);
 
-        _featureBuilder.ComputeFeatures(candidates, _analysisResults);
+        var overrides = await _manualOverrideStore.LoadAllAsync(ct).ConfigureAwait(false);
+        WriteManualSemanticOverrideSnapshot(overrides, "analysis-rebuild");
+        var semanticProvider = new ManualOverrideSemanticTagProvider(
+            overrides,
+            new AiAnalysisSemanticTagProvider());
+        var featureBuilder = new SegmentFeatureBuilder(semanticProvider);
+        featureBuilder.ComputeFeatures(candidates, analysisResults);
         var weights = BuildScoringWeights(resolved);
         _scorer.ScoreAll(candidates, weights);
         foreach (var candidate in candidates)
@@ -1039,19 +1781,119 @@ public partial class MainViewModel
                 candidate.SemanticInfo.QualityScore = candidate.Score;
         }
 
-        _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
+        var scoredCandidatePool = _deduplicator.Deduplicate(candidates);
         var capacity = _capacityCalc.Calculate(candidates, options);
-        PostToUi(() => ApplyCapacityEstimate(capacity));
+        await PersistSegmentSemanticCachesAsync(jobs, analysisResults, ct).ConfigureAwait(false);
+        return new AnalysisRebuildResult(scoredCandidatePool, capacity, overrides);
+    }
+
+    private async Task RebuildScoredPoolForCurrentMaterialsAsync(CancellationToken ct = default)
+    {
+        var overrides = await _manualOverrideStore.LoadAllAsync(ct).ConfigureAwait(false);
+        if (VideoMaterials.Count == 0 || _analysisResults.Count == 0)
+        {
+            RefreshMaterialSemanticSummaries(overrides);
+            return;
+        }
+
+        var options = BuildUserMixOptions();
+        var resolved = BuildResolvedOptions(options);
+        var sources = BuildSourceSnapshot(VideoMaterials);
+        var candidates = _segmentBuilder.BuildCandidatePoolFromAnalysis(
+            sources,
+            _analysisResults,
+            resolved.MinSegmentDurationSeconds,
+            resolved.MaxSegmentDurationSeconds);
+        WriteManualSemanticOverrideSnapshot(overrides, "current-materials-rebuild");
+        var semanticProvider = new ManualOverrideSemanticTagProvider(
+            overrides,
+            new AiAnalysisSemanticTagProvider());
+        var featureBuilder = new SegmentFeatureBuilder(semanticProvider);
+        featureBuilder.ComputeFeatures(candidates, _analysisResults);
+        _scorer.ScoreAll(candidates, BuildScoringWeights(resolved));
+        foreach (var candidate in candidates)
+        {
+            if (candidate.SemanticInfo != null)
+                candidate.SemanticInfo.QualityScore = candidate.Score;
+        }
+
+        _scoredCandidatePool = _deduplicator.Deduplicate(candidates);
+        PostToUi(() =>
+        {
+            ApplyCapacityEstimate(_capacityCalc.Calculate(candidates, options));
+            RefreshMaterialSemanticSummaries(overrides);
+        });
+    }
+
+    private async Task PersistSegmentSemanticCachesAsync(
+        IReadOnlyList<AnalysisQueueItem> jobs,
+        List<VideoAnalysisResult> analysisResults,
+        CancellationToken ct)
+    {
+        foreach (var job in jobs)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (string.IsNullOrWhiteSpace(job.CacheKey))
+                continue;
+
+            var result = analysisResults.FirstOrDefault(r =>
+                string.Equals(r.VideoPath, job.Source.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (result == null || result.SegmentSemantics.Count == 0)
+                continue;
+
+            var sw = Stopwatch.StartNew();
+            try
+            {
+                await _cacheService.SaveAsync(job.CacheKey, result, job.Metadata, ct).ConfigureAwait(false);
+                sw.Stop();
+                WriteDiagnostic(
+                    DiagnosticLogLevel.Debug,
+                    "analysis.cache.semantic_write",
+                    "写入片段语义缓存成功",
+                    "cache",
+                    job.Context,
+                    new Dictionary<string, object?>
+                    {
+                        ["cache_key"] = job.CacheKey,
+                        ["cache_path"] = PathPrivacySanitizer.SanitizePath(_cacheService.GetCachePath(job.CacheKey)),
+                        ["segment_semantic_count"] = result.SegmentSemantics.Count
+                    },
+                    elapsedMs: sw.Elapsed.TotalMilliseconds);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                sw.Stop();
+                WriteDiagnostic(
+                    DiagnosticLogLevel.Warning,
+                    "analysis.cache.semantic_write_failed",
+                    "写入片段语义缓存失败",
+                    "cache",
+                    job.Context,
+                    new Dictionary<string, object?>
+                    {
+                        ["cache_key"] = job.CacheKey,
+                        ["cache_path"] = PathPrivacySanitizer.SanitizePath(_cacheService.GetCachePath(job.CacheKey)),
+                        ["segment_semantic_count"] = result.SegmentSemantics.Count
+                    },
+                    ex,
+                    sw.Elapsed.TotalMilliseconds);
+            }
+        }
     }
 
     private void UpsertAnalysisResult(VideoAnalysisResult result)
     {
-        var index = _analysisResults.FindIndex(r =>
+        UpsertAnalysisResult(_analysisResults, result);
+    }
+
+    private static void UpsertAnalysisResult(List<VideoAnalysisResult> analysisResults, VideoAnalysisResult result)
+    {
+        var index = analysisResults.FindIndex(r =>
             string.Equals(r.VideoPath, result.VideoPath, StringComparison.OrdinalIgnoreCase));
         if (index >= 0)
-            _analysisResults[index] = result;
+            analysisResults[index] = result;
         else
-            _analysisResults.Add(result);
+            analysisResults.Add(result);
     }
 
     private static List<SourceVideoInfo> BuildSourceSnapshot(IEnumerable<MediaInfo> materials)
@@ -1060,6 +1902,8 @@ public partial class MainViewModel
         {
             FilePath = m.Path,
             FileName = m.FileName,
+            QuickHash = ResolveSourceQuickHash(m.Path),
+            PathHash = ResolveSourcePathHash(m.Path),
             DurationSeconds = m.Duration,
             Width = m.Width,
             Height = m.Height,
@@ -1068,16 +1912,35 @@ public partial class MainViewModel
         }).ToList();
     }
 
-    private static AnalysisVersionInfo BuildAnalysisVersionInfo()
+    private static string ResolveSourceQuickHash(string path)
+    {
+        return string.IsNullOrWhiteSpace(path)
+            ? string.Empty
+            : PathPrivacySanitizer.CreateSourceReference(path).QuickHash;
+    }
+
+    private static string ResolveSourcePathHash(string path)
+    {
+        return string.IsNullOrWhiteSpace(path)
+            ? string.Empty
+            : PathPrivacySanitizer.CreateSourceReference(path).PathHash;
+    }
+
+    private AnalysisVersionInfo BuildAnalysisVersionInfo()
     {
         return new AnalysisVersionInfo
         {
-            LocalAiMode = "LightweightRules",
+            LocalAiMode = BuildLocalAiModeVersion(),
             AnalyzerVersion = AnalysisVersionInfo.DefaultAnalyzerVersion,
             RuleVersion = AnalysisVersionInfo.DefaultRuleVersion,
             FeatureVersion = AnalysisVersionInfo.DefaultFeatureVersion,
             ModelVersion = AnalysisVersionInfo.DefaultModelVersion
         };
+    }
+
+    private string BuildLocalAiModeVersion()
+    {
+        return BuildLocalAiExecutionPlan().CacheVersion;
     }
 
     private static ScoringWeights BuildScoringWeights(ResolvedMixcutOptions resolved)
@@ -1103,7 +1966,7 @@ public partial class MainViewModel
     {
         return new Dictionary<string, object?>
         {
-            ["source_path"] = source.FilePath,
+            ["source_path"] = PathPrivacySanitizer.SanitizePath(source.FilePath),
             ["file_size"] = metadata.FileSize,
             ["last_write_time_utc"] = metadata.LastWriteTimeUtc,
             ["segment_start"] = metadata.SegmentStart,
@@ -1127,8 +1990,7 @@ public partial class MainViewModel
 
     private string GetCurrentContentProfileName()
     {
-        var template = GetSelectedContentTemplate();
-        return template == null ? "GeneralMontage" : $"{template.Id}:{template.Name}";
+        return ResolveCurrentContentProfile().ToString();
     }
 
     private string WriteOutputPlanAudit(
@@ -1142,7 +2004,17 @@ public partial class MainViewModel
         ResolvedMixcutOptions resolved,
         bool userSkippedUnanalyzed,
         int fallbackCount,
-        int failedCount)
+        int failedCount,
+        IReadOnlyList<TimelineSlot>? timelineSlots = null,
+        AudioMixPlan? audioMixPlan = null,
+        IReadOnlyList<AudioAssetMetadata>? audioLibraryAssets = null,
+        string? audioLibraryRoot = null,
+        string? audioLibraryScanReason = null,
+        string? audioLibraryWarning = null,
+        IReadOnlyList<SelectedSegment>? slotSelections = null,
+        bool slotBasedPlannerEnabled = false,
+        string? slotBasedPlannerFallbackReason = null,
+        AudioSettings? audioSettings = null)
     {
         var auditService = new OutputPlanAuditService(_logManager);
         var warnings = new List<string>();
@@ -1152,12 +2024,17 @@ public partial class MainViewModel
             warnings.Add($"{fallbackCount} 个素材使用降级分析结果。");
         if (failedCount > 0)
             warnings.Add($"{failedCount} 个素材分析失败。");
+        var localAiPolicy = BuildLocalAiExecutionPlan();
+        var downgradeRecords = new List<string>();
+        if (fallbackCount > 0)
+            downgradeRecords.Add("部分素材 BasicAnalyzer -> RuleBasedFeatureFallback");
+        downgradeRecords.AddRange(localAiPolicy.FallbackReasons.Select(reason => $"LocalAiPolicy -> {reason}"));
 
         var document = auditService.BuildDocument(
             outputPlanId,
             correlationId,
             GetCurrentContentProfileName(),
-            "LightweightRules",
+            localAiPolicy.CacheVersion,
             sources,
             analysisResults,
             candidates,
@@ -1178,12 +2055,22 @@ public partial class MainViewModel
                 debug_log_mode = DebugLogModes[Math.Clamp(DebugLogModeIndex, 0, DebugLogModes.Count - 1)]
             },
             warnings,
-            fallbackCount > 0
-                ? new[] { "部分素材 BasicAnalyzer -> RuleBasedFeatureFallback" }
-                : Array.Empty<string>(),
-            includeAllCandidates: IsTraceDiagnosticsEnabled);
+            downgradeRecords,
+            includeAllCandidates: IsTraceDiagnosticsEnabled,
+            timelineSlots: timelineSlots,
+            audioMixPlan: audioMixPlan,
+            audioLibraryAssets: audioLibraryAssets,
+            audioLibraryRoot: audioLibraryRoot,
+            audioLibraryScanReason: audioLibraryScanReason,
+            audioLibraryWarning: audioLibraryWarning,
+            slotBasedPlannerEnabled: slotBasedPlannerEnabled,
+            slotBasedPlannerFallbackReason: slotBasedPlannerFallbackReason,
+            localAiPolicy: localAiPolicy,
+            slotSelections: slotSelections,
+            audioSettings: audioSettings);
 
         var path = auditService.WriteAudit(document);
+        LastOutputPlanAuditPath = path;
         var context = DiagnosticContext.Create(correlationId);
         context.OutputPlanId = outputPlanId;
         WriteDiagnostic(
@@ -1194,7 +2081,7 @@ public partial class MainViewModel
             context,
             new Dictionary<string, object?>
             {
-                ["audit_path"] = path,
+                ["audit_path"] = PathPrivacySanitizer.SanitizePath(path),
                 ["candidate_total"] = candidates.Count,
                 ["logged_candidate_count"] = document.CandidateSummary.TopCandidates.Count,
                 ["includes_all_candidates"] = document.CandidateSummary.IncludesAllCandidates
@@ -1225,16 +2112,7 @@ public partial class MainViewModel
 
     private List<VideoSegment> BuildCapacityEstimateCandidatePool(AutoMixOptions options, ResolvedMixcutOptions resolved)
     {
-        var sources = VideoMaterials.Select(m => new SourceVideoInfo
-        {
-            FilePath = m.Path,
-            FileName = m.FileName,
-            DurationSeconds = m.Duration,
-            Width = m.Width,
-            Height = m.Height,
-            FrameRate = m.Fps,
-            HasAudio = m.HasAudio
-        }).ToList();
+        var sources = BuildSourceSnapshot(VideoMaterials);
 
         if (_analysisResults.Count > 0 && _analysisResults.Count == sources.Count)
         {
@@ -1255,6 +2133,1004 @@ public partial class MainViewModel
         AverageSegmentDuration = capacity.AverageSegmentDurationSeconds;
         RecommendedCount = capacity.RecommendedMaxCount;
         TheoreticalMaxCount = capacity.TheoreticalMaxCount;
+    }
+
+    private TargetModeGenerationResult BuildTargetModeGenerationResult(
+        List<VideoSegment> scoredSnapshot,
+        IReadOnlyList<SourceVideoInfo> sourceSnapshot,
+        AutoMixOptions userOptions,
+        ResolvedMixcutOptions resolved,
+        int count,
+        DiagnosticContext generationContext)
+    {
+        var profile = ResolveCurrentContentProfile();
+        var preset = GetSelectedStylePreset() ?? new MixcutStylePreset();
+        var targetDuration = ResolveSlotTargetDuration(resolved);
+        var slotPlannerEnabled = false;
+        string? slotFallbackReason = null;
+        IReadOnlyList<TimelineSlot> timelineSlots = Array.Empty<TimelineSlot>();
+        IReadOnlyList<SelectedSegment> selectedSegments = Array.Empty<SelectedSegment>();
+        var baselinePlans = scoredSnapshot.Count > 0
+            ? GenerateRuleEnginePlans(scoredSnapshot, userOptions, resolved, count)
+            : new List<OutputVideoPlan>();
+        List<OutputVideoPlan> plans;
+
+        if (scoredSnapshot.Count > 0)
+        {
+            var slotResult = new SlotBasedOutputPlanner().BuildPlan(scoredSnapshot, targetDuration, preset, profile);
+            timelineSlots = slotResult.TimelineSlots;
+            if (slotResult.Enabled && slotResult.OutputPlan is { Segments.Count: > 0 } slotPlan)
+            {
+                slotPlan.OutputIndex = 0;
+                slotPlan.OutputFileName = "output_001.mp4";
+                slotPlan.TotalDurationSeconds = slotPlan.Segments.Sum(segment => segment.DurationSeconds);
+                AddTargetModeTransitions(slotPlan, resolved);
+
+                if (slotPlan.TotalDurationSeconds >= Math.Max(1, resolved.MinOutputDurationSeconds * 0.75))
+                {
+                    slotPlannerEnabled = true;
+                    selectedSegments = slotResult.SelectedSegments;
+                    plans = new List<OutputVideoPlan> { slotPlan };
+                    Log($"SlotBasedOutputPlanner: profile={profile}, slots={timelineSlots.Count}, duration={slotPlan.TotalDurationSeconds:F2}s");
+                }
+                else
+                {
+                    slotFallbackReason = $"SlotPlanTooShort:{slotPlan.TotalDurationSeconds:F2}s";
+                    plans = baselinePlans;
+                }
+            }
+            else
+            {
+                slotFallbackReason = slotResult.FallbackReason ?? "SlotPlannerReturnedNoPlan";
+                plans = baselinePlans;
+            }
+
+            if (!slotPlannerEnabled)
+            {
+                WriteDiagnostic(
+                    DiagnosticLogLevel.Warning,
+                    "generation.slotplanner.fallback",
+                    "目标模式 slot planner 已回退到评分规划器",
+                    "generation",
+                    generationContext,
+                    new Dictionary<string, object?>
+                    {
+                        ["profile"] = profile.ToString(),
+                        ["fallback_reason"] = slotFallbackReason,
+                        ["timeline_slot_count"] = timelineSlots.Count
+                    });
+            }
+
+            WriteTargetModeSlotPlannerDiagnostics(
+                profile,
+                targetDuration,
+                scoredSnapshot.Count,
+                slotPlannerEnabled,
+                slotFallbackReason,
+                timelineSlots,
+                selectedSegments,
+                generationContext);
+        }
+        else
+        {
+            slotFallbackReason = "NoScoredCandidatePool";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "generation.outputplanner.fallback",
+                "未找到评分候选池，使用旧 AutoMixPlanner fallback",
+                "generation",
+                generationContext);
+            var candidates = _segmentBuilder.BuildCandidatePool(sourceSnapshot.ToList(), userOptions);
+            plans = _planner.GeneratePlans(candidates, userOptions, resolved);
+            WriteTargetModeSlotPlannerDiagnostics(
+                profile,
+                targetDuration,
+                scoredSnapshot.Count,
+                false,
+                slotFallbackReason,
+                timelineSlots,
+                selectedSegments,
+                generationContext);
+            baselinePlans = plans.Select(CloneOutputPlan).ToList();
+        }
+
+        var primary = plans.Count;
+        plans = EnsureRequestedPlanCount(plans, count, userOptions, resolved).Take(count).ToList();
+        baselinePlans = EnsureRequestedPlanCount(baselinePlans, count, userOptions, resolved).Take(count).ToList();
+        var audioMixPlan = BuildTargetModeAudioMixPlan(profile, preset, plans, selectedSegments, timelineSlots, out var audioLibraryScan);
+        WriteTargetModeAudioMixDiagnostics(audioMixPlan, profile, generationContext);
+        var audioOverlays = BuildTimedAudioOverlays(audioMixPlan, audioLibraryScan.Assets);
+        if (!string.IsNullOrWhiteSpace(audioMixPlan?.BgmFilePath))
+        {
+            foreach (var plan in plans)
+                plan.AudioFilePath ??= audioMixPlan.BgmFilePath;
+        }
+
+        return new TargetModeGenerationResult(
+            plans,
+            primary,
+            profile.ToString(),
+            timelineSlots,
+            audioMixPlan,
+            audioOverlays,
+            audioLibraryScan.Assets,
+            audioLibraryScan.RootDirectory,
+            audioLibraryScan.ScanReason,
+            audioLibraryScan.Warning,
+            selectedSegments,
+            slotPlannerEnabled,
+            slotFallbackReason,
+            baselinePlans);
+    }
+
+    private string? WriteOutputPlanEvaluationReport(
+        string outputPlanId,
+        TargetModeGenerationResult planningResult,
+        DiagnosticContext generationContext)
+    {
+        var targetPlan = planningResult.FinalPlans.FirstOrDefault();
+        var baselinePlan = planningResult.BaselinePlans.FirstOrDefault();
+        if (targetPlan == null && baselinePlan == null)
+            return null;
+
+        var inputs = new List<OutputPlanEvaluationInput>();
+        if (baselinePlan != null)
+        {
+            inputs.Add(new OutputPlanEvaluationInput
+            {
+                VariantName = "legacy-rule-engine",
+                Plan = baselinePlan
+            });
+        }
+
+        if (targetPlan != null)
+        {
+            inputs.Add(new OutputPlanEvaluationInput
+            {
+                VariantName = planningResult.SlotBasedPlannerEnabled ? "target-mode-slot-planner" : "target-mode-fallback",
+                Plan = targetPlan,
+                SelectedSegments = planningResult.SlotSelections,
+                AudioMixPlan = planningResult.AudioMixPlan
+            });
+        }
+
+        if (inputs.Count == 0)
+            return null;
+
+        var report = new OutputPlanEvaluationService().Evaluate(inputs.ToArray());
+        var path = new OutputPlanEvaluationReportService(_logManager).WriteReport(report, outputPlanId);
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "generation.evaluation.report.write",
+            "目标模式 A/B 评估报告已写入",
+            "evaluation",
+            generationContext,
+            new Dictionary<string, object?>
+            {
+                ["report_path_sanitized"] = PathPrivacySanitizer.SanitizePath(path),
+                ["variant_count"] = report.Variants.Count,
+                ["comparison_count"] = report.Comparisons.Count
+            });
+        return path;
+    }
+
+    private void WriteTargetModeSlotPlannerDiagnostics(
+        ContentProfile profile,
+        double targetDurationSeconds,
+        int candidateCount,
+        bool enabled,
+        string? fallbackReason,
+        IReadOnlyList<TimelineSlot> timelineSlots,
+        IReadOnlyList<SelectedSegment> selectedSegments,
+        DiagnosticContext context)
+    {
+        var hasSelectionFallback = selectedSegments.Any(selection =>
+            selection.ScoreBreakdown.FallbackReasons.Count > 0);
+        WriteDiagnostic(
+            enabled ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
+            enabled ? "generation.slotplanner.completed" : "generation.slotplanner.fallback.summary",
+            enabled
+                ? "目标模式 slot planner 已完成选片"
+                : "目标模式 slot planner 已降级到规则规划器",
+            "generation",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["profile"] = profile.ToString(),
+                ["enabled"] = enabled,
+                ["fallback_reason"] = fallbackReason,
+                ["target_duration_seconds"] = targetDurationSeconds,
+                ["candidate_count"] = candidateCount,
+                ["timeline_slot_count"] = timelineSlots.Count,
+                ["selected_slot_count"] = selectedSegments.Count,
+                ["selection_fallback_count"] = selectedSegments.Count(selection =>
+                    selection.ScoreBreakdown.FallbackReasons.Count > 0),
+                ["has_selection_fallback"] = hasSelectionFallback
+            });
+
+        foreach (var selection in selectedSegments)
+        {
+            var segment = selection.Segment;
+            var score = selection.ScoreBreakdown;
+            var slot = timelineSlots.FirstOrDefault(item => item.Index == selection.SlotIndex);
+            WriteDiagnostic(
+                score.FallbackReasons.Count == 0 ? DiagnosticLogLevel.Debug : DiagnosticLogLevel.Warning,
+                score.FallbackReasons.Count == 0
+                    ? "generation.slotplanner.slot.selected"
+                    : "generation.slotplanner.slot.selection_warning",
+                "目标模式 slot 已选择片段",
+                "generation",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["profile"] = profile.ToString(),
+                    ["slot_index"] = selection.SlotIndex,
+                    ["slot_role"] = slot?.Role.ToString(),
+                    ["slot_purpose"] = slot?.Purpose,
+                    ["output_start_seconds"] = selection.OutputStartSeconds,
+                    ["source_path"] = PathPrivacySanitizer.SanitizePath(segment.SourceFilePath),
+                    ["source_file_name"] = segment.SourceFileName,
+                    ["segment_id"] = segment.SegmentId,
+                    ["segment_start_seconds"] = segment.StartSeconds,
+                    ["segment_duration_seconds"] = segment.DurationSeconds,
+                    ["primary_category"] = segment.SemanticInfo?.PrimaryCategory,
+                    ["category_source"] = segment.SemanticInfo?.CategorySource,
+                    ["tags"] = segment.SemanticInfo?.EffectiveTags.Count > 0
+                        ? segment.SemanticInfo.EffectiveTags.Take(12).ToArray()
+                        : segment.SemanticInfo?.Tags.Take(12).ToArray(),
+                    ["quality_score"] = score.QualityScore,
+                    ["role_fit_score"] = score.RoleFitScore,
+                    ["tag_fit_score"] = score.TagFitScore,
+                    ["cluster_diversity_score"] = score.ClusterDiversityScore,
+                    ["semantic_diversity_score"] = score.SemanticDiversityScore,
+                    ["energy_fit_score"] = score.EnergyFitScore,
+                    ["speech_fit_score"] = score.SpeechFitScore,
+                    ["product_fit_score"] = score.ProductFitScore,
+                    ["duration_fit_score"] = score.DurationFitScore,
+                    ["total_score"] = score.TotalScore,
+                    ["fallback_reasons"] = score.FallbackReasons.ToArray()
+                });
+        }
+    }
+
+    private List<OutputVideoPlan> GenerateRuleEnginePlans(
+        List<VideoSegment> scoredSnapshot,
+        AutoMixOptions userOptions,
+        ResolvedMixcutOptions resolved,
+        int count)
+    {
+        var weights = BuildScoringWeights(resolved);
+        var engine = new MixRuleEngine(Log);
+        var result = engine.GeneratePlans(
+            scoredSnapshot,
+            resolved,
+            count,
+            resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
+            resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
+            resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
+            resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
+            weights,
+            GetMaxSegmentReuse(userOptions.ReuseLevel));
+        Log($"MixRuleEngine: 去重 {result.PreDedupCount}→{result.PostDedupCount}，转场 {result.TotalTransitions}，耗时 {result.Elapsed.TotalMilliseconds:F0}ms");
+        return result.Plans;
+    }
+
+    private ContentProfile ResolveCurrentContentProfile()
+    {
+        if (TargetContentProfileIndex > 0 &&
+            TargetContentProfileIndex <= TargetContentProfiles.Length)
+        {
+            return TargetContentProfiles[TargetContentProfileIndex - 1];
+        }
+
+        var templateId = GetSelectedContentTemplate()?.Id;
+        var styleId = GetSelectedStylePreset()?.Id;
+        return templateId switch
+        {
+            "ecommerce" => ContentProfile.ECommerceSelling,
+            "talking_head" => ContentProfile.TalkingHead,
+            "local_life" => ContentProfile.ShopExploration,
+            "movie_commentary" => ContentProfile.TalkingHead,
+            _ when string.Equals(styleId, "fast_impact", StringComparison.OrdinalIgnoreCase) => ContentProfile.FastMontage,
+            _ when string.Equals(styleId, "ecommerce_bright", StringComparison.OrdinalIgnoreCase) => ContentProfile.ProductShowcase,
+            _ when string.Equals(styleId, "talking_stable", StringComparison.OrdinalIgnoreCase) => ContentProfile.TalkingHead,
+            _ => ContentProfile.GeneralMontage
+        };
+    }
+
+    private static double ResolveSlotTargetDuration(ResolvedMixcutOptions resolved)
+    {
+        var min = Math.Max(1, resolved.MinOutputDurationSeconds);
+        var max = Math.Max(min, resolved.MaxOutputDurationSeconds);
+        return Math.Clamp((min + max) / 2.0, min, max);
+    }
+
+    private void AddTargetModeTransitions(OutputVideoPlan plan, ResolvedMixcutOptions resolved)
+    {
+        if (plan.Segments.Count < 2 || plan.Transitions.Count > 0)
+            return;
+
+        var rng = new Random();
+        var probability = Math.Clamp(resolved.TransitionProbability, 0, 1);
+        var minDuration = Math.Clamp(resolved.TransitionDurationMin, 0.05, 2);
+        var maxDuration = Math.Clamp(resolved.TransitionDurationMax, minDuration, 2);
+        for (var i = 0; i < plan.Segments.Count - 1; i++)
+        {
+            if (rng.NextDouble() >= probability)
+                continue;
+
+            plan.Transitions.Add(new TransitionHint
+            {
+                SegmentIndex = i,
+                TransitionType = resolved.TransitionType switch
+                {
+                    1 => "fade",
+                    2 => "dissolve",
+                    _ => rng.Next(2) == 0 ? "fade" : "dissolve"
+                },
+                DurationSeconds = minDuration + rng.NextDouble() * (maxDuration - minDuration)
+            });
+        }
+    }
+
+    private AudioMixPlan? BuildTargetModeAudioMixPlan(
+        ContentProfile profile,
+        MixcutStylePreset preset,
+        IReadOnlyList<OutputVideoPlan> plans,
+        IReadOnlyList<SelectedSegment> selectedSegments,
+        IReadOnlyList<TimelineSlot> timelineSlots,
+        out AudioLibraryScanResult audioLibraryScan)
+    {
+        var primaryPlan = plans.FirstOrDefault(plan => plan.Segments.Count > 0);
+        if (primaryPlan == null)
+        {
+            audioLibraryScan = AudioLibraryScanResult.Empty;
+            return null;
+        }
+
+        var targetDuration = primaryPlan.TotalDurationSeconds > 0
+            ? primaryPlan.TotalDurationSeconds
+            : primaryPlan.Segments.Sum(segment => segment.DurationSeconds);
+        var slots = timelineSlots.Count > 0
+            ? timelineSlots
+            : new TimelineStructurePlanner().BuildSlots(targetDuration, preset, profile);
+        var selected = selectedSegments.Count > 0
+            ? selectedSegments
+            : BuildSelectedSegmentsFromPlan(primaryPlan);
+        audioLibraryScan = LoadAudioAssetsForAudit(profile);
+        var assets = audioLibraryScan.Assets;
+        var sfxIntensity = TargetAutoSfxEnabled
+            ? ResolveTargetSfxIntensity()
+            : SfxIntensity.Off;
+
+        var preferredBgmAssetId = ResolvePreferredBgmAssetId(assets);
+        return new AudioMixPlanner().BuildPlan(
+            profile,
+            targetDuration,
+            selected,
+            slots,
+            assets,
+            new AudioMixOptions
+            {
+                EnableBgm = TargetAutoBgmEnabled || EnableBgmMix || !string.IsNullOrWhiteSpace(preferredBgmAssetId),
+                EnableSfx = TargetAutoSfxEnabled && sfxIntensity != SfxIntensity.Off,
+                EnableVoiceAssets = TargetAutoVoiceEnabled,
+                EnableDucking = TargetAudioDuckingEnabled,
+                EnableFadeInOut = TargetAudioFadeEnabled,
+                PreferredBgmAssetId = preferredBgmAssetId,
+                ManualBgmVolumeDb = EnableBgmMix ? PercentToDb(BgmVolume) : null,
+                SfxIntensity = sfxIntensity
+            });
+    }
+
+    private void WriteTargetModeAudioMixDiagnostics(
+        AudioMixPlan? plan,
+        ContentProfile profile,
+        DiagnosticContext context)
+    {
+        if (plan == null)
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.mix.plan.missing",
+                "Target-mode audio mix plan was not created; generation continues without automatic audio mix.",
+                "audio",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["profile"] = profile.ToString(),
+                    ["target_auto_bgm_enabled"] = TargetAutoBgmEnabled,
+                    ["target_auto_sfx_enabled"] = TargetAutoSfxEnabled,
+                    ["target_auto_voice_enabled"] = TargetAutoVoiceEnabled,
+                    ["target_audio_ducking_enabled"] = TargetAudioDuckingEnabled,
+                    ["target_audio_fade_enabled"] = TargetAudioFadeEnabled,
+                    ["target_sfx_intensity_index"] = TargetSfxIntensityIndex,
+                    ["target_sfx_intensity"] = ResolveTargetSfxIntensity().ToString(),
+                    ["effective_sfx_intensity"] = TargetAutoSfxEnabled
+                        ? ResolveTargetSfxIntensity().ToString()
+                        : SfxIntensity.Off.ToString(),
+                    ["fallback"] = "continue-without-audio-mix-plan"
+                });
+            return;
+        }
+
+        var hasFallback = plan.Warnings.Count > 0 ||
+                          IsAudioMixFallbackReason(plan.SelectionReason) ||
+                          (plan.EnableBgm && string.IsNullOrWhiteSpace(plan.BgmAssetId));
+        var duckingReason = ResolveAudioMixDuckingReason(plan);
+        WriteDiagnostic(
+            hasFallback ? DiagnosticLogLevel.Warning : DiagnosticLogLevel.Information,
+            "audio.mix.plan.created",
+            "Target-mode audio mix plan created.",
+            "audio",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["profile"] = profile.ToString(),
+                ["target_auto_bgm_enabled"] = TargetAutoBgmEnabled,
+                ["target_auto_sfx_enabled"] = TargetAutoSfxEnabled,
+                ["target_auto_voice_enabled"] = TargetAutoVoiceEnabled,
+                ["target_audio_ducking_enabled"] = TargetAudioDuckingEnabled,
+                ["target_audio_fade_enabled"] = TargetAudioFadeEnabled,
+                ["target_sfx_intensity_index"] = TargetSfxIntensityIndex,
+                ["target_sfx_intensity"] = ResolveTargetSfxIntensity().ToString(),
+                ["effective_sfx_intensity"] = TargetAutoSfxEnabled
+                    ? ResolveTargetSfxIntensity().ToString()
+                    : SfxIntensity.Off.ToString(),
+                ["selection_reason"] = plan.SelectionReason,
+                ["enable_bgm"] = plan.EnableBgm,
+                ["bgm_asset_id"] = plan.BgmAssetId,
+                ["bgm_path"] = PathPrivacySanitizer.SanitizePath(plan.BgmFilePath ?? string.Empty),
+                ["bgm_source"] = plan.BgmSource,
+                ["bgm_license"] = plan.BgmLicense,
+                ["bgm_attribution_required"] = plan.BgmAttributionRequired,
+                ["bgm_volume_db"] = plan.BgmVolumeDb,
+                ["bgm_semantic_moods"] = plan.BgmSemanticMoods.ToList(),
+                ["bgm_semantic_tags"] = plan.BgmSemanticTags.ToList(),
+                ["fade_in_seconds"] = plan.FadeInSeconds,
+                ["fade_out_seconds"] = plan.FadeOutSeconds,
+                ["loop_bgm"] = plan.LoopBgm,
+                ["enable_ducking"] = plan.EnableDucking,
+                ["ducking_volume_db"] = plan.DuckingVolumeDb,
+                ["ducking_reason"] = duckingReason,
+                ["sfx_count"] = plan.SfxPlacements.Count,
+                ["voice_count"] = plan.VoicePlacements.Count,
+                ["warnings"] = plan.Warnings.ToList()
+            });
+
+        WriteDiagnostic(
+            hasFallback ? DiagnosticLogLevel.Warning : DiagnosticLogLevel.Information,
+            "audio.mix.bgm.selection",
+            "Target-mode BGM selection result recorded.",
+            "audio",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["profile"] = profile.ToString(),
+                ["enable_bgm"] = plan.EnableBgm,
+                ["bgm_selected"] = !string.IsNullOrWhiteSpace(plan.BgmAssetId),
+                ["bgm_asset_id"] = plan.BgmAssetId,
+                ["bgm_path"] = PathPrivacySanitizer.SanitizePath(plan.BgmFilePath ?? string.Empty),
+                ["bgm_source"] = plan.BgmSource,
+                ["bgm_license"] = plan.BgmLicense,
+                ["bgm_attribution_required"] = plan.BgmAttributionRequired,
+                ["bgm_mood"] = plan.BgmMood.ToList(),
+                ["bgm_rule_tags"] = plan.BgmRuleTags.ToList(),
+                ["bgm_semantic_moods"] = plan.BgmSemanticMoods.ToList(),
+                ["bgm_semantic_tags"] = plan.BgmSemanticTags.ToList(),
+                ["bgm_bpm"] = plan.BgmBpm,
+                ["bgm_energy"] = plan.BgmEnergy?.ToString(),
+                ["selection_reason"] = plan.SelectionReason,
+                ["fallback"] = hasFallback ? "continue-with-partial-audio-mix" : null,
+                ["warnings"] = plan.Warnings.ToList()
+            });
+
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "audio.mix.ducking.status",
+            "Target-mode audio ducking status recorded.",
+            "audio",
+            context,
+            new Dictionary<string, object?>
+            {
+                ["profile"] = profile.ToString(),
+                ["target_audio_ducking_enabled"] = TargetAudioDuckingEnabled,
+                ["enable_ducking"] = plan.EnableDucking,
+                ["ducking_volume_db"] = plan.DuckingVolumeDb,
+                ["ducking_reason"] = duckingReason
+            });
+
+        foreach (var warning in plan.Warnings.Where(item => !string.IsNullOrWhiteSpace(item)).Take(20))
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.mix.plan.warning",
+                "Target-mode audio mix plan warning; generation continues with available audio inputs.",
+                "audio",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["profile"] = profile.ToString(),
+                    ["warning"] = warning,
+                    ["selection_reason"] = plan.SelectionReason,
+                    ["fallback"] = "continue-with-partial-audio-mix"
+                });
+        }
+
+        foreach (var placement in plan.SfxPlacements.Take(50))
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.mix.sfx.placement",
+                "Target-mode SFX placement planned.",
+                "audio",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["profile"] = profile.ToString(),
+                    ["audio_asset_id"] = placement.AudioAssetId,
+                    ["audio_path"] = PathPrivacySanitizer.SanitizePath(placement.AudioFilePath),
+                    ["source"] = placement.Source,
+                    ["license"] = placement.License,
+                    ["attribution_required"] = placement.AttributionRequired,
+                    ["start_seconds"] = placement.StartSeconds,
+                    ["volume_db"] = placement.VolumeDb,
+                    ["reason"] = placement.Reason
+                });
+        }
+
+        foreach (var placement in plan.VoicePlacements.Take(50))
+        {
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.mix.voice.placement",
+                "Target-mode voice placement planned.",
+                "audio",
+                context,
+                new Dictionary<string, object?>
+                {
+                    ["profile"] = profile.ToString(),
+                    ["audio_asset_id"] = placement.AudioAssetId,
+                    ["audio_path"] = PathPrivacySanitizer.SanitizePath(placement.AudioFilePath),
+                    ["source"] = placement.Source,
+                    ["license"] = placement.License,
+                    ["attribution_required"] = placement.AttributionRequired,
+                    ["start_seconds"] = placement.StartSeconds,
+                    ["volume_db"] = placement.VolumeDb,
+                    ["reason"] = placement.Reason
+                });
+        }
+    }
+
+    private string ResolveAudioMixDuckingReason(AudioMixPlan plan)
+    {
+        if (plan.EnableDucking)
+            return "SpeechSegmentsDetected";
+
+        return TargetAudioDuckingEnabled
+            ? "NoSpeechSegmentsDetected"
+            : "TargetDuckingDisabled";
+    }
+
+    private static bool IsAudioMixFallbackReason(string? reason)
+    {
+        return !string.IsNullOrWhiteSpace(reason) &&
+               reason.Contains("Fallback", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static IReadOnlyList<TimedAudioOverlay> BuildTimedAudioOverlays(
+        AudioMixPlan? plan,
+        IReadOnlyList<AudioAssetMetadata> audioAssets)
+    {
+        if (plan == null)
+            return Array.Empty<TimedAudioOverlay>();
+
+        var byId = audioAssets
+            .Where(asset => !string.IsNullOrWhiteSpace(asset.Id) &&
+                            !string.IsNullOrWhiteSpace(asset.RenderableFilePath))
+            .ToDictionary(asset => asset.Id, asset => asset, StringComparer.OrdinalIgnoreCase);
+        var overlays = new List<TimedAudioOverlay>();
+
+        foreach (var placement in plan.SfxPlacements)
+        {
+            var filePath = ResolvePlacementAudioPath(placement.AudioAssetId, placement.AudioFilePath, byId, out var durationSeconds);
+            overlays.Add(new TimedAudioOverlay
+            {
+                FilePath = filePath,
+                AudioAssetId = placement.AudioAssetId,
+                OverlayType = AudioAssetType.Sfx.ToString(),
+                Source = placement.Source,
+                License = placement.License,
+                AttributionRequired = placement.AttributionRequired,
+                Reason = placement.Reason,
+                StartSeconds = Math.Max(0, placement.StartSeconds),
+                DurationSeconds = durationSeconds > 0 ? durationSeconds : null,
+                VolumeDb = placement.VolumeDb
+            });
+        }
+
+        foreach (var placement in plan.VoicePlacements)
+        {
+            var filePath = ResolvePlacementAudioPath(placement.AudioAssetId, placement.AudioFilePath, byId, out var durationSeconds);
+            overlays.Add(new TimedAudioOverlay
+            {
+                FilePath = filePath,
+                AudioAssetId = placement.AudioAssetId,
+                OverlayType = AudioAssetType.Voice.ToString(),
+                Source = placement.Source,
+                License = placement.License,
+                AttributionRequired = placement.AttributionRequired,
+                Reason = placement.Reason,
+                StartSeconds = Math.Max(0, placement.StartSeconds),
+                DurationSeconds = durationSeconds > 0 ? durationSeconds : null,
+                VolumeDb = placement.VolumeDb
+            });
+        }
+
+        return overlays;
+    }
+
+    private static string ResolvePlacementAudioPath(
+        string audioAssetId,
+        string placementAudioFilePath,
+        IReadOnlyDictionary<string, AudioAssetMetadata> audioAssetsById,
+        out double durationSeconds)
+    {
+        durationSeconds = 0;
+        if (!string.IsNullOrWhiteSpace(audioAssetId) &&
+            audioAssetsById.TryGetValue(audioAssetId, out var asset))
+        {
+            durationSeconds = asset.DurationSeconds;
+            return asset.RenderableFilePath;
+        }
+
+        return placementAudioFilePath ?? string.Empty;
+    }
+
+    private static BgmMixRenderOptions? BuildBgmMixRenderOptions(AudioMixPlan? audioMixPlan, OutputVideoPlan plan)
+    {
+        if (audioMixPlan == null || string.IsNullOrWhiteSpace(audioMixPlan.BgmFilePath))
+            return null;
+
+        var bgm = new BgmMixRenderOptions
+        {
+            LoopBgm = audioMixPlan.LoopBgm,
+            VolumeDb = audioMixPlan.BgmVolumeDb,
+            FadeInSeconds = Math.Max(0, audioMixPlan.FadeInSeconds),
+            FadeOutSeconds = Math.Max(0, audioMixPlan.FadeOutSeconds),
+            EnableDucking = audioMixPlan.EnableDucking,
+            DuckingVolumeDb = audioMixPlan.DuckingVolumeDb
+        };
+
+        if (!bgm.EnableDucking)
+            return bgm;
+
+        var cursor = 0.0;
+        foreach (var segment in plan.Segments)
+        {
+            if (segment.SemanticInfo?.HasSpeech == true)
+                AddSpeechDuckingRanges(bgm.DuckingRanges, segment, cursor);
+
+            cursor += segment.DurationSeconds;
+        }
+
+        bgm.EnableDucking = bgm.DuckingRanges.Count > 0;
+        return bgm;
+    }
+
+    private static void AddSpeechDuckingRanges(
+        ICollection<AudioDuckingRange> ranges,
+        VideoSegment segment,
+        double outputStartSeconds)
+    {
+        var semantic = segment.SemanticInfo;
+        var segmentEnd = segment.StartSeconds + segment.DurationSeconds;
+        var speechRanges = semantic?.SpeechSegments
+            .Where(speech => speech.EndSeconds > speech.StartSeconds)
+            .Select(speech =>
+            {
+                var overlapStart = Math.Max(segment.StartSeconds, speech.StartSeconds);
+                var overlapEnd = Math.Min(segmentEnd, speech.EndSeconds);
+                return new AudioDuckingRange
+                {
+                    StartSeconds = outputStartSeconds + Math.Max(0, overlapStart - segment.StartSeconds),
+                    EndSeconds = outputStartSeconds + Math.Max(0, overlapEnd - segment.StartSeconds)
+                };
+            })
+            .Where(range => range.EndSeconds - range.StartSeconds >= 0.05)
+            .OrderBy(range => range.StartSeconds)
+            .ToList() ?? new List<AudioDuckingRange>();
+
+        if (speechRanges.Count == 0)
+        {
+            ranges.Add(new AudioDuckingRange
+            {
+                StartSeconds = outputStartSeconds,
+                EndSeconds = outputStartSeconds + Math.Max(0.1, segment.DurationSeconds)
+            });
+            return;
+        }
+
+        foreach (var range in speechRanges)
+            ranges.Add(range);
+    }
+
+    private static IReadOnlyList<SelectedSegment> BuildSelectedSegmentsFromPlan(OutputVideoPlan plan)
+    {
+        var selected = new List<SelectedSegment>();
+        var cursor = 0.0;
+        for (var i = 0; i < plan.Segments.Count; i++)
+        {
+            var segment = plan.Segments[i];
+            selected.Add(new SelectedSegment
+            {
+                Segment = segment,
+                SlotIndex = i,
+                OutputStartSeconds = cursor
+            });
+            cursor += segment.DurationSeconds;
+        }
+
+        return selected;
+    }
+
+    private static ClipSegment BuildClipSegment(
+        VideoSegment segment,
+        IReadOnlyList<SelectedSegment> slotSelections,
+        IReadOnlyList<TimelineSlot> timelineSlots)
+    {
+        var selection = FindSlotSelectionForSegment(segment, slotSelections);
+        var slot = selection == null
+            ? null
+            : timelineSlots.FirstOrDefault(item => item.Index == selection.SlotIndex);
+        return new ClipSegment
+        {
+            MediaId = segment.SourceFilePath,
+            MediaPath = segment.SourceFilePath,
+            SourceStartSeconds = segment.StartSeconds,
+            SourceEndSeconds = segment.StartSeconds + segment.DurationSeconds,
+            Order = segment.SourceIndex,
+            RenderSeed = segment.RenderSeed != 0
+                ? segment.RenderSeed
+                : BuildSegmentRenderSeed(segment.SourceFilePath, segment.StartSeconds, segment.DurationSeconds, segment.SourceIndex),
+            HasAudio = segment.HasAudio,
+            Locked = false,
+            SlotIndex = selection?.SlotIndex,
+            SlotRole = slot?.Role.ToString(),
+            SlotPurpose = slot?.Purpose,
+            ProfileScoreBreakdown = selection == null
+                ? null
+                : BuildClipSegmentProfileScoreBreakdown(selection.ScoreBreakdown),
+            SemanticInfo = segment.SemanticInfo?.Clone()
+        };
+    }
+
+    private static ClipSegmentProfileScoreBreakdown BuildClipSegmentProfileScoreBreakdown(SlotScoreBreakdown score)
+    {
+        return new ClipSegmentProfileScoreBreakdown
+        {
+            QualityScore = score.QualityScore,
+            RoleFitScore = score.RoleFitScore,
+            TagFitScore = score.TagFitScore,
+            ClusterDiversityScore = score.ClusterDiversityScore,
+            SemanticDiversityScore = score.SemanticDiversityScore,
+            EnergyFitScore = score.EnergyFitScore,
+            SpeechFitScore = score.SpeechFitScore,
+            ProductFitScore = score.ProductFitScore,
+            DurationFitScore = score.DurationFitScore,
+            TotalScore = score.TotalScore,
+            FallbackReasons = score.FallbackReasons.ToList()
+        };
+    }
+
+    private static SelectedSegment? FindSlotSelectionForSegment(
+        VideoSegment segment,
+        IReadOnlyList<SelectedSegment> slotSelections)
+    {
+        return slotSelections.FirstOrDefault(selection =>
+            string.Equals(selection.Segment.SourceFilePath, segment.SourceFilePath, StringComparison.OrdinalIgnoreCase) &&
+            Math.Abs(selection.Segment.StartSeconds - segment.StartSeconds) <= 0.001 &&
+            Math.Abs(selection.Segment.DurationSeconds - segment.DurationSeconds) <= 0.001);
+    }
+
+    private static string BuildSlotSummary(ClipSegment segment)
+    {
+        if (!segment.SlotIndex.HasValue)
+            return string.Empty;
+
+        var role = string.IsNullOrWhiteSpace(segment.SlotRole) ? string.Empty : $" {segment.SlotRole}";
+        return $"S{segment.SlotIndex.Value}{role}";
+    }
+
+    private AudioLibraryScanResult LoadAudioAssetsForAudit(ContentProfile profile)
+    {
+        var assets = new List<AudioAssetMetadata>();
+        var rootDirectory = ResolveAudioLibraryRoot();
+        var scanReason = "target-mode-planning";
+        string? warning = null;
+        try
+        {
+            var stopwatch = Stopwatch.StartNew();
+            var library = CreateAudioLibraryService();
+            rootDirectory = library.RootDirectory;
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.plan_scan.started",
+                scanReason,
+                library.RootDirectory,
+                assets: null,
+                warning: null,
+                warnings: null,
+                elapsedMs: null);
+            var scanned = library.ScanAsync().GetAwaiter().GetResult()
+                .Select(asset => NormalizeAudioAssetPath(asset, library.RootDirectory))
+                .ToList();
+            stopwatch.Stop();
+            assets.AddRange(scanned);
+            warning = BuildAudioLibraryWarning(scanned, library.LastScanWarnings, warnWhenEmpty: true);
+            WriteAudioLibraryStatusSnapshot(
+                scanned,
+                library.RootDirectory,
+                scanReason,
+                warning,
+                library.LastScanWarnings);
+            WriteAudioLibraryScanLifecycleEvent(
+                "audio.library.plan_scan.completed",
+                scanReason,
+                library.RootDirectory,
+                scanned,
+                warning,
+                library.LastScanWarnings,
+                stopwatch.Elapsed.TotalMilliseconds);
+            WriteAudioLibraryScanWarnings("audio.library.plan_scan.warning", scanReason, library.RootDirectory, library.LastScanWarnings);
+        }
+        catch (Exception ex)
+        {
+            warning = "Audio library scan failed; target-mode generation will continue without local audio assets.";
+            Log($"AudioLibraryService scan failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.plan_scan.failed",
+                "Audio library scan failed during target-mode planning; generation will continue without library assets.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["scan_reason"] = scanReason,
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot),
+                    ["fallback"] = "continue-without-audio-library"
+                },
+                ex);
+        }
+
+        var selectedBgm = BuildSelectedBgmMetadata(profile);
+        if (selectedBgm != null && assets.All(asset => !string.Equals(asset.Id, selectedBgm.Id, StringComparison.OrdinalIgnoreCase)))
+            assets.Add(selectedBgm);
+
+        return new AudioLibraryScanResult(assets, rootDirectory, scanReason, warning);
+    }
+
+    private static AudioAssetMetadata NormalizeAudioAssetPath(AudioAssetMetadata source, string rootDirectory)
+    {
+        var resolvedFilePath = source.ResolvedFilePath;
+        if (string.IsNullOrWhiteSpace(resolvedFilePath) && !string.IsNullOrWhiteSpace(source.FilePath))
+        {
+            resolvedFilePath = Path.IsPathRooted(source.FilePath)
+                ? source.FilePath
+                : Path.GetFullPath(Path.Combine(rootDirectory, source.FilePath));
+        }
+
+        return new AudioAssetMetadata
+        {
+            Id = source.Id,
+            FilePath = source.FilePath,
+            ResolvedFilePath = resolvedFilePath,
+            Type = source.Type,
+            Mood = source.Mood.ToList(),
+            Tags = source.Tags.ToList(),
+            Bpm = source.Bpm,
+            Energy = source.Energy,
+            DurationSeconds = source.DurationSeconds,
+            Loopable = source.Loopable,
+            License = source.License,
+            Source = source.Source,
+            AttributionRequired = source.AttributionRequired,
+            DefaultVolumeDb = source.DefaultVolumeDb,
+            UpdatedAt = source.UpdatedAt
+        };
+    }
+
+    private AudioAssetMetadata? BuildSelectedBgmMetadata(ContentProfile profile)
+    {
+        if (!EnableBgmMix || string.IsNullOrWhiteSpace(BgmAudioPath) || !File.Exists(BgmAudioPath))
+            return null;
+
+        var moods = profile switch
+        {
+            ContentProfile.ECommerceSelling or ContentProfile.ProductShowcase => new[] { "commercial", "upbeat" },
+            ContentProfile.TalkingHead => new[] { "background", "minimal" },
+            ContentProfile.FastMontage or ContentProfile.CityFastCut or ContentProfile.SportsEnergy => new[] { "energetic" },
+            ContentProfile.NatureMontage => new[] { "nature", "calm" },
+            _ => new[] { "background" }
+        };
+
+        return new AudioAssetMetadata
+        {
+            Id = $"ui_bgm_{Path.GetFileNameWithoutExtension(BgmAudioPath).ToLowerInvariant().Replace(' ', '_')}",
+            FilePath = BgmAudioPath,
+            ResolvedFilePath = BgmAudioPath,
+            Type = AudioAssetType.Bgm,
+            Mood = moods.ToList(),
+            Tags = moods.ToList(),
+            Energy = profile is ContentProfile.FastMontage or ContentProfile.CityFastCut or ContentProfile.SportsEnergy
+                ? AudioEnergy.High
+                : AudioEnergy.Medium,
+            Loopable = true,
+            License = "UserSelected",
+            Source = "UI",
+            DefaultVolumeDb = PercentToDb(BgmVolume),
+            UpdatedAt = File.GetLastWriteTimeUtc(BgmAudioPath)
+        };
+    }
+
+    private string? ResolvePreferredBgmAssetId(IReadOnlyList<AudioAssetMetadata> assets)
+    {
+        var selectedLibraryBgmId = ResolveSelectedTargetBgmAssetId();
+        if (!string.IsNullOrWhiteSpace(selectedLibraryBgmId) &&
+            assets.Any(asset =>
+                asset.Type == AudioAssetType.Bgm &&
+                string.Equals(asset.Id, selectedLibraryBgmId, StringComparison.OrdinalIgnoreCase)))
+        {
+            return selectedLibraryBgmId;
+        }
+
+        if (!EnableBgmMix || string.IsNullOrWhiteSpace(BgmAudioPath))
+            return null;
+
+        return assets.FirstOrDefault(asset =>
+            asset.Type == AudioAssetType.Bgm &&
+            string.Equals(Path.GetFullPath(asset.RenderableFilePath), Path.GetFullPath(BgmAudioPath), StringComparison.OrdinalIgnoreCase))?.Id;
+    }
+
+    private static double PercentToDb(double percent)
+    {
+        var normalized = Math.Clamp(percent, 1, 200) / 100.0;
+        return 20 * Math.Log10(normalized);
+    }
+
+    private sealed record TargetModeGenerationResult(
+        List<OutputVideoPlan> FinalPlans,
+        int PrimaryGeneratedCount,
+        string ContentProfile,
+        IReadOnlyList<TimelineSlot> TimelineSlots,
+        AudioMixPlan? AudioMixPlan,
+        IReadOnlyList<TimedAudioOverlay> AudioOverlays,
+        IReadOnlyList<AudioAssetMetadata> AudioLibraryAssets,
+        string AudioLibraryRoot,
+        string AudioLibraryScanReason,
+        string? AudioLibraryWarning,
+        IReadOnlyList<SelectedSegment> SlotSelections,
+        bool SlotBasedPlannerEnabled,
+        string? SlotBasedPlannerFallbackReason,
+        IReadOnlyList<OutputVideoPlan> BaselinePlans);
+
+    private static bool HasAudioLibraryScanResult(TargetModeGenerationResult result)
+    {
+        return !string.IsNullOrWhiteSpace(result.AudioLibraryRoot) ||
+               result.AudioLibraryAssets.Count > 0 ||
+               !string.IsNullOrWhiteSpace(result.AudioLibraryWarning);
+    }
+
+    private sealed record AudioLibraryScanResult(
+        IReadOnlyList<AudioAssetMetadata> Assets,
+        string RootDirectory,
+        string ScanReason,
+        string? Warning)
+    {
+        public static AudioLibraryScanResult Empty { get; } = new(
+            Array.Empty<AudioAssetMetadata>(),
+            string.Empty,
+            string.Empty,
+            null);
     }
 
     /// <summary>
@@ -1298,16 +3174,7 @@ public partial class MainViewModel
         try
         {
             var generationTimestamp = DateTime.Now;
-            var sourceSnapshot = VideoMaterials.Select(m => new SourceVideoInfo
-            {
-                FilePath = m.Path,
-                FileName = m.FileName,
-                DurationSeconds = m.Duration,
-                Width = m.Width,
-                Height = m.Height,
-                FrameRate = m.Fps,
-                HasAudio = m.HasAudio
-            }).ToList();
+            var sourceSnapshot = BuildSourceSnapshot(VideoMaterials);
             var scoredSnapshot = _scoredCandidatePool.ToList();
             var analyzedPaths = _analysisResults
                 .Where(r => r.Status is AnalysisStatus.Completed or AnalysisStatus.CompletedWithFallback)
@@ -1349,7 +3216,7 @@ public partial class MainViewModel
                 userSkippedUnanalyzed = true;
             }
 
-            _lastModelCheckSummary = CheckLocalModels(generationContext);
+            _lastModelCheckSummary = await CheckLocalModelsAsync(generationContext);
             WriteDiagnostic(
                 DiagnosticLogLevel.Information,
                 "generation.start",
@@ -1369,45 +3236,22 @@ public partial class MainViewModel
                     ["using_scored_pool"] = scoredSnapshot.Count > 0
                 });
 
-            // 如果已有评分候选池，使用新的 OutputPlanner
-            var (finalPlans, primaryGeneratedCount) = await Task.Run(() =>
+            var planningResult = await Task.Run(() => BuildTargetModeGenerationResult(
+                scoredSnapshot,
+                sourceSnapshot,
+                userOptions,
+                resolved,
+                count,
+                generationContext));
+            if (HasAudioLibraryScanResult(planningResult))
             {
-                List<OutputVideoPlan> plans;
-                if (scoredSnapshot.Count > 0)
-                {
-                    var weights = BuildScoringWeights(resolved);
-
-                    var engine = new MixRuleEngine(Log);
-                    var result = engine.GeneratePlans(
-                        scoredSnapshot,
-                        resolved,
-                        count,
-                        resolved.MinSegmentsPerOutput > 0 ? resolved.MinSegmentsPerOutput : 3,
-                        resolved.MaxSegmentsPerOutput > 0 ? resolved.MaxSegmentsPerOutput : 8,
-                        resolved.MinOutputDurationSeconds > 0 ? resolved.MinOutputDurationSeconds : 15,
-                        resolved.MaxOutputDurationSeconds > 0 ? resolved.MaxOutputDurationSeconds : 60,
-                        weights,
-                        GetMaxSegmentReuse(userOptions.ReuseLevel));
-                    plans = result.Plans;
-                    Log($"MixRuleEngine: 去重 {result.PreDedupCount}→{result.PostDedupCount}，转场 {result.TotalTransitions}，耗时 {result.Elapsed.TotalMilliseconds:F0}ms");
-                }
-                else
-                {
-                    // 兜底: 未分析时使用旧逻辑
-                    WriteDiagnostic(
-                        DiagnosticLogLevel.Warning,
-                        "generation.outputplanner.fallback",
-                        "未找到评分候选池，使用旧 AutoMixPlanner fallback",
-                        "generation",
-                        generationContext);
-                    var candidates = _segmentBuilder.BuildCandidatePool(sourceSnapshot, userOptions);
-                    plans = _planner.GeneratePlans(candidates, userOptions, resolved);
-                }
-
-                var primary = plans.Count;
-                plans = EnsureRequestedPlanCount(plans, count, userOptions, resolved);
-                return (plans.Take(count).ToList(), primary);
-            });
+                RefreshAudioLibraryStatus(
+                    planningResult.AudioLibraryAssets,
+                    planningResult.AudioLibraryRoot,
+                    planningResult.AudioLibraryWarning);
+            }
+            var finalPlans = planningResult.FinalPlans;
+            var primaryGeneratedCount = planningResult.PrimaryGeneratedCount;
 
             if (finalPlans.Count == 0)
             {
@@ -1431,24 +3275,15 @@ public partial class MainViewModel
                 CapacityStatusText = $"原始规划生成 {primaryGeneratedCount}/{count} 个任务，已在不放宽当前策略的前提下尽量补齐。";
             }
 
+            var generationAudioSettings = BuildAudioSettings();
             for (var index = 0; index < finalPlans.Count; index++)
             {
                 var plan = finalPlans[index];
                 var outputFileName = BuildOutputFileName(index + 1, generationTimestamp, count);
                 plan.OutputFileName = outputFileName;
-                var planSegments = plan.Segments.Select(s => new ClipSegment
-                {
-                    MediaId = s.SourceFilePath,
-                    MediaPath = s.SourceFilePath,
-                    SourceStartSeconds = s.StartSeconds,
-                    SourceEndSeconds = s.StartSeconds + s.DurationSeconds,
-                    Order = s.SourceIndex,
-                    RenderSeed = s.RenderSeed != 0
-                        ? s.RenderSeed
-                        : BuildSegmentRenderSeed(s.SourceFilePath, s.StartSeconds, s.DurationSeconds, s.SourceIndex),
-                    HasAudio = s.HasAudio,
-                    Locked = false
-                }).ToList();
+                var planSegments = plan.Segments
+                    .Select(s => BuildClipSegment(s, planningResult.SlotSelections, planningResult.TimelineSlots))
+                    .ToList();
                 if (lockedSegmentsByTaskIndex.TryGetValue(index, out var lockedSegments))
                     planSegments = MergeLockedSegmentsInOrder(planSegments, lockedSegments);
 
@@ -1466,9 +3301,23 @@ public partial class MainViewModel
                         }).ToList(),
                         RhythmPoints = plan.RhythmPoints.ToList(),
                         Bpm = plan.Bpm,
-                        BeatQuality = plan.BeatQuality
+                        BeatQuality = plan.BeatQuality,
+                        AudioFilePath = plan.AudioFilePath,
+                        ContentProfile = planningResult.ContentProfile,
+                        SlotBasedPlannerEnabled = planningResult.SlotBasedPlannerEnabled,
+                        SlotBasedPlannerFallbackReason = planningResult.SlotBasedPlannerFallbackReason,
+                        TimelineSlotCount = planningResult.TimelineSlots.Count,
+                        AudioMixSelectionReason = planningResult.AudioMixPlan?.SelectionReason ?? string.Empty,
+                        AudioMixWarnings = planningResult.AudioMixPlan?.Warnings.ToList() ?? new List<string>(),
+                        BgmAssetId = planningResult.AudioMixPlan?.BgmAssetId,
+                        BgmRuleTags = planningResult.AudioMixPlan?.BgmRuleTags.ToList() ?? new List<string>(),
+                        BgmSemanticMoods = planningResult.AudioMixPlan?.BgmSemanticMoods.ToList() ?? new List<string>(),
+                        BgmSemanticTags = planningResult.AudioMixPlan?.BgmSemanticTags.ToList() ?? new List<string>(),
+                        SfxRuleTags = planningResult.AudioMixPlan?.SfxRuleTags.ToList() ?? new List<string>(),
+                        BgmMix = BuildBgmMixRenderOptions(planningResult.AudioMixPlan, plan),
+                        AudioOverlays = planningResult.AudioOverlays.Select(CloneTimedAudioOverlay).ToList()
                     },
-                    AudioSettings = BuildAudioSettings(),
+                    AudioSettings = CloneAudioSettings(generationAudioSettings),
                     OutputPath = Path.GetFullPath(Path.Combine(
                         ResolveOutputDirectory(),
                         outputFileName)),
@@ -1487,10 +3336,24 @@ public partial class MainViewModel
                 resolved,
                 userSkippedUnanalyzed,
                 fallbackCount,
-                failedCount);
+                failedCount,
+                planningResult.TimelineSlots,
+                planningResult.AudioMixPlan,
+                audioLibraryAssets: planningResult.AudioLibraryAssets,
+                audioLibraryRoot: planningResult.AudioLibraryRoot,
+                audioLibraryScanReason: planningResult.AudioLibraryScanReason,
+                audioLibraryWarning: planningResult.AudioLibraryWarning,
+                slotSelections: planningResult.SlotSelections,
+                slotBasedPlannerEnabled: planningResult.SlotBasedPlannerEnabled,
+                slotBasedPlannerFallbackReason: planningResult.SlotBasedPlannerFallbackReason,
+                audioSettings: generationAudioSettings);
+            var evaluationReportPath = WriteOutputPlanEvaluationReport(
+                outputPlanId,
+                planningResult,
+                generationContext);
 
             RefreshTaskDashboard();
-            Log($"GenerateTaskList completed: primary={primaryGeneratedCount}, final={finalPlans.Count}, tasks={Tasks.Count}, audit={auditPath}");
+            Log($"GenerateTaskList completed: primary={primaryGeneratedCount}, final={finalPlans.Count}, tasks={Tasks.Count}, slotPlanner={planningResult.SlotBasedPlannerEnabled}, audit={auditPath}, evaluation={evaluationReportPath}");
         }
         catch (Exception ex)
         {
@@ -1556,16 +3419,7 @@ public partial class MainViewModel
         }
         else
         {
-            var sources = VideoMaterials.Select(m => new SourceVideoInfo
-            {
-                FilePath = m.Path,
-                FileName = m.FileName,
-                DurationSeconds = m.Duration,
-                Width = m.Width,
-                Height = m.Height,
-                FrameRate = m.Fps,
-                HasAudio = m.HasAudio
-            }).ToList();
+            var sources = BuildSourceSnapshot(VideoMaterials);
 
             fallbackPool = _segmentBuilder.BuildCandidatePool(sources, topUpOptions);
         }
@@ -1648,6 +3502,7 @@ public partial class MainViewModel
             RandomWeight = segment.RandomWeight,
             HasAudio = segment.HasAudio,
             Features = segment.Features,
+            SemanticInfo = segment.SemanticInfo?.Clone(),
             Score = segment.Score,
             IsRejected = segment.IsRejected,
             RejectReason = segment.RejectReason
@@ -1665,7 +3520,34 @@ public partial class MainViewModel
             Order = segment.Order,
             RenderSeed = segment.RenderSeed,
             HasAudio = segment.HasAudio,
-            Locked = segment.Locked
+            Locked = segment.Locked,
+            SlotIndex = segment.SlotIndex,
+            SlotRole = segment.SlotRole,
+            SlotPurpose = segment.SlotPurpose,
+            ProfileScoreBreakdown = CloneClipSegmentProfileScoreBreakdown(segment.ProfileScoreBreakdown),
+            SemanticInfo = segment.SemanticInfo?.Clone()
+        };
+    }
+
+    private static ClipSegmentProfileScoreBreakdown? CloneClipSegmentProfileScoreBreakdown(
+        ClipSegmentProfileScoreBreakdown? score)
+    {
+        if (score == null)
+            return null;
+
+        return new ClipSegmentProfileScoreBreakdown
+        {
+            QualityScore = score.QualityScore,
+            RoleFitScore = score.RoleFitScore,
+            TagFitScore = score.TagFitScore,
+            ClusterDiversityScore = score.ClusterDiversityScore,
+            SemanticDiversityScore = score.SemanticDiversityScore,
+            EnergyFitScore = score.EnergyFitScore,
+            SpeechFitScore = score.SpeechFitScore,
+            ProductFitScore = score.ProductFitScore,
+            DurationFitScore = score.DurationFitScore,
+            TotalScore = score.TotalScore,
+            FallbackReasons = score.FallbackReasons.ToList()
         };
     }
 
@@ -1721,9 +3603,10 @@ public partial class MainViewModel
             Log("StartBatchRender stopped: dirty subtitles auto-save failed.");
             return;
         }
-        var audioSettings = BuildAudioSettings();
-        var advancedOptions = BuildAdvancedRenderOptions();
+        var fallbackAudioSettings = BuildAudioSettings();
+        var baseAdvancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
+        RefreshTargetModeDiagnostics();
 
         while (true)
         {
@@ -1738,6 +3621,12 @@ public partial class MainViewModel
             task.ProgressPercent = 0;
             RefreshTaskDashboard();
 
+            var audioSettings = ResolveTaskAudioSettings(task, fallbackAudioSettings);
+            var advancedOptions = BuildTaskAdvancedRenderOptions(
+                baseAdvancedOptions,
+                task.MixPlan?.AudioFilePath,
+                task.MixPlan?.AudioOverlays,
+                task.MixPlan?.BgmMix);
             var plan = new OutputVideoPlan
             {
                 OutputIndex = Tasks.IndexOf(task),
@@ -1753,7 +3642,7 @@ public partial class MainViewModel
                     HasAudio = s.HasAudio
                 }).ToList() ?? new(),
                 TotalDurationSeconds = task.MixPlan?.Segments.Sum(s => s.Duration) ?? 0,
-                AudioFilePath = ResolvePlanAudioFilePath(audioSettings, advancedOptions)
+                AudioFilePath = ResolvePlanAudioFilePath(audioSettings, advancedOptions, task.MixPlan?.AudioFilePath)
             };
             if (task.MixPlan != null)
             {
@@ -1828,12 +3717,31 @@ public partial class MainViewModel
 
                     Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
                     Log($"StartBatchRender before FFmpeg render: task={task.TaskId}, profile={profileName}, output={outputPath}");
+                    WriteRenderAudioMixDiagnostic(
+                        DiagnosticLogLevel.Information,
+                        "audio.mix.render.start",
+                        "FFmpeg audio mix render started.",
+                        task,
+                        profileName,
+                        outputPath,
+                        advancedOptions);
                     var result = await _renderer.RenderAsync(renderPlan, outputPath, ct, progress,
                         compression: profileCompression,
                         audioSettings: audioSettings,
                         resolvedOptions: resolvedOpts,
                         advancedOptions: advancedOptions);
                     Log($"StartBatchRender after FFmpeg render: task={task.TaskId}, profile={profileName}, success={result.Success}, exit={result.ExitCode}, output={outputPath}");
+                    WriteRenderAudioMixDiagnostic(
+                        result.Success ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
+                        result.Success ? "audio.mix.render.completed" : "audio.mix.render.failed",
+                        result.Success
+                            ? "FFmpeg audio mix render completed."
+                            : "FFmpeg audio mix render failed; render fallback or retry policy may continue.",
+                        task,
+                        profileName,
+                        outputPath,
+                        advancedOptions,
+                        result);
                     SaveFfmpegLog(task, result);
 
                     if (result.Success)
@@ -1907,13 +3815,15 @@ public partial class MainViewModel
                 {
                     var dedupHistory = GetDedupAuditHistory();
                     foreach (var (renderPlan, result, quality) in successfulResults)
-                        ApplyDedupAudit(task, renderPlan, result, dedupHistory, quality);
+                        ApplyDedupAudit(task, renderPlan, result, dedupHistory, quality, advancedOptions, audioSettings);
                 }
                 else
                 {
+                    var failedPlan = successfulResults.LastOrDefault().Plan ?? plan;
+                    var validationAuditPath = WriteOutputValidationAudit(task, failedPlan, failedResult, task.QualityCheck, null, advancedOptions, audioSettings);
                     // 记录失败结果，成功结果会附带去重审计后再写入。
                     PostToUi(() =>
-                        AddOutputResult(failedResult.OutputPath, "失败"));
+                        AddOutputResult(failedResult.OutputPath, "失败", qualityCheck: task.QualityCheck, outputValidationAuditPath: validationAuditPath));
                 }
                 RefreshTaskDashboard();
             }
@@ -2193,9 +4103,16 @@ public partial class MainViewModel
         task.Status = Core.Enums.TaskStatus.Validating;
         RefreshTaskDashboard();
 
-        var expectAudio = plan.Segments.Any(s => s.HasAudio) ||
-                          audioSettings.Mode == AudioMode.ReplaceWithNewAudio ||
-                          advancedOptions.EnableBgmMix;
+        var hasRenderableBgm = advancedOptions.EnableBgmMix &&
+                               !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath) &&
+                               File.Exists(advancedOptions.BgmAudioPath);
+        var hasRenderableOverlays = advancedOptions.AudioOverlays.Any(overlay =>
+            !string.IsNullOrWhiteSpace(overlay.FilePath) &&
+            File.Exists(overlay.FilePath));
+        var expectAudio = (audioSettings.Mode == AudioMode.KeepOriginal && plan.Segments.Any(s => s.HasAudio)) ||
+                          (audioSettings.Mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(audioSettings.NewAudioPath)) ||
+                          hasRenderableBgm ||
+                          hasRenderableOverlays;
         var quality = await _qualityChecker.CheckAsync(
             result.OutputPath,
             Math.Max(plan.TotalDurationSeconds, plan.Segments.Sum(s => s.DurationSeconds)),
@@ -2211,7 +4128,9 @@ public partial class MainViewModel
         OutputVideoPlan plan,
         RenderResult result,
         IReadOnlyList<OutputAuditRecord>? historyOverride = null,
-        QualityCheckResult? qualityCheck = null)
+        QualityCheckResult? qualityCheck = null,
+        AdvancedRenderOptions? advancedOptions = null,
+        AudioSettings? audioSettings = null)
     {
         var dedupService = new DedupScoreService();
         var history = historyOverride ?? GetDedupAuditHistory();
@@ -2224,8 +4143,122 @@ public partial class MainViewModel
         task.DedupScore = score.DedupScore;
         task.DedupRiskLevel = score.RiskLevel;
         LogDedupAudit(result.OutputPath, history.Count, score);
+        var validationAuditPath = WriteOutputValidationAudit(task, plan, result, qualityCheck, auditRecord, advancedOptions, audioSettings);
         PostToUi(() =>
-            AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel));
+            AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel, qualityCheck, validationAuditPath));
+    }
+
+    private string? WriteOutputValidationAudit(
+        MixTask task,
+        OutputVideoPlan plan,
+        RenderResult result,
+        QualityCheckResult? qualityCheck,
+        OutputAuditRecord? dedupAudit,
+        AdvancedRenderOptions? advancedOptions = null,
+        AudioSettings? audioSettings = null)
+    {
+        try
+        {
+            var service = new OutputValidationAuditService(_logManager);
+            var document = service.BuildDocument(task.TaskId, plan, result, qualityCheck, dedupAudit, advancedOptions, task.MixPlan, audioSettings);
+            var path = service.Write(document);
+            task.OutputValidationAuditPath = path;
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "generation.output_validation.write",
+                "输出验证 audit 已写入",
+                "audit",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["task_id"] = task.TaskId,
+                    ["output_path"] = PathPrivacySanitizer.SanitizePath(result.OutputPath),
+                    ["validation_status"] = document.Status,
+                    ["quality_status"] = document.QualityStatus.ToString(),
+                    ["audit_path"] = PathPrivacySanitizer.SanitizePath(path)
+                });
+            return path;
+        }
+        catch (Exception ex)
+        {
+            Log($"[输出验证] 写入 audit 失败：{Path.GetFileName(result.OutputPath)} | {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
+    }
+
+    private void WriteRenderAudioMixDiagnostic(
+        DiagnosticLogLevel level,
+        string eventName,
+        string message,
+        MixTask task,
+        string profileName,
+        string outputPath,
+        AdvancedRenderOptions advancedOptions,
+        RenderResult? result = null)
+    {
+        var hasRenderableBgm = advancedOptions.EnableBgmMix &&
+                               !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath) &&
+                               File.Exists(advancedOptions.BgmAudioPath);
+        var plannedBgm = advancedOptions.EnableBgmMix &&
+                         !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath);
+        var plannedOverlays = advancedOptions.AudioOverlays
+            .Where(overlay => !string.IsNullOrWhiteSpace(overlay.FilePath))
+            .ToList();
+        var renderableOverlays = plannedOverlays
+            .Where(overlay => File.Exists(overlay.FilePath))
+            .ToList();
+        var missingOverlays = plannedOverlays
+            .Where(overlay => !File.Exists(overlay.FilePath))
+            .ToList();
+        if (!plannedBgm && plannedOverlays.Count == 0)
+            return;
+
+        WriteDiagnostic(
+            level,
+            eventName,
+            message,
+            "audio",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["task_id"] = task.TaskId,
+                ["profile_name"] = profileName,
+                ["output_path"] = PathPrivacySanitizer.SanitizePath(outputPath),
+                ["render_success"] = result?.Success,
+                ["exit_code"] = result?.ExitCode,
+                ["bgm_enabled"] = advancedOptions.EnableBgmMix,
+                ["bgm_planned"] = plannedBgm,
+                ["bgm_file_exists"] = hasRenderableBgm,
+                ["bgm_path"] = PathPrivacySanitizer.SanitizePath(advancedOptions.BgmAudioPath ?? string.Empty),
+                ["bgm_volume_percent"] = advancedOptions.BgmVolumePercent,
+                ["bgm_volume_db"] = advancedOptions.BgmMix?.VolumeDb,
+                ["fade_in_seconds"] = advancedOptions.BgmMix?.FadeInSeconds,
+                ["fade_out_seconds"] = advancedOptions.BgmMix?.FadeOutSeconds,
+                ["enable_ducking"] = advancedOptions.BgmMix?.EnableDucking ?? false,
+                ["ducking_volume_db"] = advancedOptions.BgmMix?.DuckingVolumeDb,
+                ["ducking_range_count"] = advancedOptions.BgmMix?.DuckingRanges.Count ?? 0,
+                ["overlay_count"] = plannedOverlays.Count,
+                ["renderable_overlay_count"] = renderableOverlays.Count,
+                ["missing_overlay_count"] = missingOverlays.Count,
+                ["overlay_paths"] = renderableOverlays
+                    .Take(20)
+                    .Select(overlay => PathPrivacySanitizer.SanitizePath(overlay.FilePath))
+                    .ToList(),
+                ["missing_overlay_paths"] = missingOverlays
+                    .Take(20)
+                    .Select(overlay => PathPrivacySanitizer.SanitizePath(overlay.FilePath))
+                    .ToList(),
+                ["ffmpeg_log_tail"] = result == null ? null : BuildFfmpegLogTail(result.FfmpegLog)
+            });
+    }
+
+    private static string BuildFfmpegLogTail(string log)
+    {
+        if (string.IsNullOrWhiteSpace(log))
+            return string.Empty;
+
+        var tail = log.Length > 800 ? log[^800..] : log;
+        return PathPrivacySanitizer.SanitizeText(tail);
     }
 
     private static void LogDedupAudit(string outputPath, int historyCount, DedupScoreBreakdown score)
@@ -2260,10 +4293,119 @@ public partial class MainViewModel
         _ => "低风险"
     };
 
-    private static string? ResolvePlanAudioFilePath(AudioSettings audioSettings, AdvancedRenderOptions advancedOptions)
+    private static AdvancedRenderOptions BuildTaskAdvancedRenderOptions(
+        AdvancedRenderOptions source,
+        string? taskBgmAudioPath,
+        IReadOnlyList<TimedAudioOverlay>? taskAudioOverlays = null,
+        BgmMixRenderOptions? taskBgmMix = null)
+    {
+        var options = new AdvancedRenderOptions
+        {
+            EnableWatermarkText = source.EnableWatermarkText,
+            WatermarkText = source.WatermarkText,
+            EnableBgmMix = source.EnableBgmMix,
+            BgmAudioPath = source.BgmAudioPath,
+            BgmVolumePercent = source.BgmVolumePercent,
+            EnableBeatSync = source.EnableBeatSync,
+            BeatDetectionMode = source.BeatDetectionMode,
+            BeatSyncMaxOffsetSeconds = source.BeatSyncMaxOffsetSeconds,
+            BeatRmsSensitivityDb = source.BeatRmsSensitivityDb,
+            TransitionProbability = source.TransitionProbability,
+            TransitionType = source.TransitionType,
+            TransitionDurationMin = source.TransitionDurationMin,
+            TransitionDurationMax = source.TransitionDurationMax,
+            EnableAutoSubtitles = source.EnableAutoSubtitles,
+            EnableAiGeneratedSubtitles = source.EnableAiGeneratedSubtitles,
+            SubtitleFilePath = source.SubtitleFilePath,
+            GeneratedSubtitleFilePath = source.GeneratedSubtitleFilePath,
+            EnableOcrSubtitleRegionDetection = source.EnableOcrSubtitleRegionDetection,
+            DetectedSubtitleBottomAreaRatio = source.DetectedSubtitleBottomAreaRatio,
+            OcrSubtitleRegionAdjustPercent = source.OcrSubtitleRegionAdjustPercent,
+            RemoveOriginalSubtitles = source.RemoveOriginalSubtitles,
+            SubtitleCropPercent = source.SubtitleCropPercent,
+            SubtitleProcess = source.SubtitleProcess,
+            BgmMix = CloneBgmMixRenderOptions(source.BgmMix),
+            AudioOverlays = source.AudioOverlays.Select(CloneTimedAudioOverlay).ToList()
+        };
+
+        if (taskBgmMix != null)
+            options.BgmMix = CloneBgmMixRenderOptions(taskBgmMix);
+
+        if (taskAudioOverlays is { Count: > 0 })
+            options.AudioOverlays.AddRange(taskAudioOverlays.Select(CloneTimedAudioOverlay));
+
+        if (!string.IsNullOrWhiteSpace(taskBgmAudioPath) &&
+            File.Exists(taskBgmAudioPath))
+        {
+            options.EnableBgmMix = true;
+            options.BgmAudioPath = taskBgmAudioPath;
+        }
+
+        return options;
+    }
+
+    private static TimedAudioOverlay CloneTimedAudioOverlay(TimedAudioOverlay source) => new()
+    {
+        FilePath = source.FilePath,
+        AudioAssetId = source.AudioAssetId,
+        OverlayType = source.OverlayType,
+        Source = source.Source,
+        License = source.License,
+        AttributionRequired = source.AttributionRequired,
+        Reason = source.Reason,
+        StartSeconds = source.StartSeconds,
+        DurationSeconds = source.DurationSeconds,
+        VolumeDb = source.VolumeDb
+    };
+
+    private static BgmMixRenderOptions? CloneBgmMixRenderOptions(BgmMixRenderOptions? source)
+    {
+        if (source == null)
+            return null;
+
+        return new BgmMixRenderOptions
+        {
+            LoopBgm = source.LoopBgm,
+            VolumeDb = source.VolumeDb,
+            FadeInSeconds = source.FadeInSeconds,
+            FadeOutSeconds = source.FadeOutSeconds,
+            EnableDucking = source.EnableDucking,
+            DuckingVolumeDb = source.DuckingVolumeDb,
+            DuckingRanges = source.DuckingRanges.Select(range => new AudioDuckingRange
+            {
+                StartSeconds = range.StartSeconds,
+                EndSeconds = range.EndSeconds
+            }).ToList()
+        };
+    }
+
+    private static AudioSettings CloneAudioSettings(AudioSettings source) => new()
+    {
+        Mode = source.Mode,
+        NewAudioPath = source.NewAudioPath,
+        FitMode = source.FitMode,
+        VolumePercent = source.VolumePercent,
+        EnableFadeIn = source.EnableFadeIn,
+        FadeInSeconds = source.FadeInSeconds,
+        EnableFadeOut = source.EnableFadeOut,
+        FadeOutSeconds = source.FadeOutSeconds
+    };
+
+    private static AudioSettings ResolveTaskAudioSettings(MixTask task, AudioSettings fallback)
+    {
+        return CloneAudioSettings(task.AudioSettings ?? fallback);
+    }
+
+    private static string? ResolvePlanAudioFilePath(
+        AudioSettings audioSettings,
+        AdvancedRenderOptions advancedOptions,
+        string? taskBgmAudioPath = null)
     {
         if (advancedOptions.EnableBgmMix && !string.IsNullOrWhiteSpace(advancedOptions.BgmAudioPath))
             return advancedOptions.BgmAudioPath;
+
+        if (!string.IsNullOrWhiteSpace(taskBgmAudioPath))
+            return taskBgmAudioPath;
 
         return audioSettings.Mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(audioSettings.NewAudioPath)
             ? audioSettings.NewAudioPath
@@ -2298,6 +4440,7 @@ public partial class MainViewModel
         var previewPath = Path.Combine(
             Path.GetDirectoryName(task.OutputPath) ?? "output",
             Path.GetFileNameWithoutExtension(task.OutputPath) + "_preview.mp4");
+        var audioSettings = ResolveTaskAudioSettings(task, BuildAudioSettings());
 
         var plan = new OutputVideoPlan
         {
@@ -2307,9 +4450,11 @@ public partial class MainViewModel
                 SourceFilePath = s.MediaPath,
                 StartSeconds = s.SourceStartSeconds,
                 DurationSeconds = s.Duration,
-                RenderSeed = s.RenderSeed
+                RenderSeed = s.RenderSeed,
+                HasAudio = s.HasAudio
             }).ToList(),
             TotalDurationSeconds = task.MixPlan.Segments.Sum(s => s.Duration),
+            AudioFilePath = task.MixPlan.AudioFilePath,
             Transitions = task.MixPlan.Transitions.Select(t => new TransitionHint
             {
                 SegmentIndex = t.SegmentIndex,
@@ -2321,7 +4466,12 @@ public partial class MainViewModel
             BeatQuality = task.MixPlan.BeatQuality
         };
 
-        var previewAdvancedOptions = BuildAdvancedRenderOptions();
+        var previewAdvancedOptions = BuildTaskAdvancedRenderOptions(
+            BuildAdvancedRenderOptions(),
+            task.MixPlan.AudioFilePath,
+            task.MixPlan.AudioOverlays,
+            task.MixPlan.BgmMix);
+        plan.AudioFilePath = ResolvePlanAudioFilePath(audioSettings, previewAdvancedOptions, task.MixPlan.AudioFilePath);
         if (!await EnsureAdvancedRenderOptionsReadyAsync(plan.Segments, previewAdvancedOptions))
             return;
         await ApplyOcrSubtitleRegionDetectionAsync(plan.Segments, previewAdvancedOptions, CancellationToken.None);
@@ -2341,7 +4491,7 @@ public partial class MainViewModel
 
         var result = await _renderer.RenderAsync(plan, previewPath,
             compression: previewComp,
-            audioSettings: BuildAudioSettings(),
+            audioSettings: audioSettings,
             resolvedOptions: BuildResolvedOptions(BuildUserMixOptions()),
             advancedOptions: previewAdvancedOptions);
 
@@ -2387,6 +4537,8 @@ public sealed class TimelineSegmentItem
     public string SourceRangeText { get; set; } = string.Empty;
     public string SourcePath { get; set; } = string.Empty;
     public double SourceStartSeconds { get; set; }
+    public string SlotSummary { get; set; } = string.Empty;
+    public string SlotPurpose { get; set; } = string.Empty;
     public string ThumbnailPath { get; set; } = string.Empty;
     public bool HasThumbnail { get; set; }
     public double Width { get; set; }

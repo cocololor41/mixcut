@@ -88,6 +88,7 @@ public class VideoRenderer
 
         var audioInputIndex = -1;
         var bgmInputIndex = -1;
+        var overlayInputs = new List<(TimedAudioOverlay Overlay, int InputIndex)>();
         var nextInputIndex = segments.Count;
         if (mode == AudioMode.ReplaceWithNewAudio && !string.IsNullOrWhiteSpace(audioSettings?.NewAudioPath))
         {
@@ -101,10 +102,27 @@ public class VideoRenderer
             File.Exists(advancedOptions.BgmAudioPath))
         {
             bgmInputIndex = nextInputIndex;
-            args.Add("-stream_loop");
-            args.Add("-1");
+            if (advancedOptions.BgmMix?.LoopBgm != false)
+            {
+                args.Add("-stream_loop");
+                args.Add("-1");
+            }
+
             args.Add("-i");
             args.Add(advancedOptions.BgmAudioPath);
+        }
+
+        if (advancedOptions?.AudioOverlays is { Count: > 0 })
+        {
+            foreach (var overlay in advancedOptions.AudioOverlays.Where(o =>
+                         !string.IsNullOrWhiteSpace(o.FilePath) &&
+                         File.Exists(o.FilePath) &&
+                         o.StartSeconds < videoDuration))
+            {
+                overlayInputs.Add((overlay, nextInputIndex++));
+                args.Add("-i");
+                args.Add(overlay.FilePath);
+            }
         }
 
         var sb = new StringBuilder();
@@ -235,6 +253,30 @@ public class VideoRenderer
                 sb.AppendLine($"{finalAudioLabel}[bgm_ready]amix=inputs=2:duration=first:dropout_transition=0,aresample=44100[outa];");
                 finalAudioLabel = "[outa]";
             }
+        }
+
+        if (overlayInputs.Count > 0)
+        {
+            var mixLabels = new List<string>();
+            if (!string.IsNullOrWhiteSpace(finalAudioLabel))
+                mixLabels.Add(finalAudioLabel);
+
+            for (var i = 0; i < overlayInputs.Count; i++)
+            {
+                var (overlay, inputIndex) = overlayInputs[i];
+                var label = $"[overlay{i}_ready]";
+                var filter = BuildTimedAudioOverlayFilter(overlay, videoDuration);
+                sb.AppendLine(string.IsNullOrWhiteSpace(filter)
+                    ? $"[{inputIndex}:a]anull{label};"
+                    : $"[{inputIndex}:a]{filter}{label};");
+                mixLabels.Add(label);
+            }
+
+            finalAudioLabel = mixLabels.Count == 1
+                ? mixLabels[0]
+                : "[outa_overlay]";
+            if (mixLabels.Count > 1)
+                sb.AppendLine($"{string.Join("", mixLabels)}amix=inputs={mixLabels.Count}:duration=first:dropout_transition=0,aresample=44100{finalAudioLabel};");
         }
 
         var mergedSubtitleFile = BuildMergedSubtitleFile(segments, advancedOptions);
@@ -680,13 +722,71 @@ public class VideoRenderer
 
     private static string BuildBackgroundAudioFilter(AdvancedRenderOptions options, double videoDuration)
     {
+        var mix = options.BgmMix;
+        var baseGain = mix == null
+            ? Math.Clamp(options.BgmVolumePercent, 0, 200) / 100.0
+            : Math.Clamp(Math.Pow(10, mix.VolumeDb / 20.0), 0, 4);
         var filters = new List<string>
         {
             $"atrim=0:{videoDuration:F3}",
-            $"volume={Math.Clamp(options.BgmVolumePercent, 0, 200) / 100.0:F2}",
-            "aresample=44100"
+            $"volume={baseGain.ToString("F3", CultureInfo.InvariantCulture)}"
         };
 
+        if (mix != null)
+        {
+            if (mix.FadeInSeconds > 0)
+                filters.Add($"afade=t=in:st=0:d={Math.Min(mix.FadeInSeconds, videoDuration).ToString("F3", CultureInfo.InvariantCulture)}");
+            if (mix.FadeOutSeconds > 0)
+            {
+                var fadeStart = Math.Max(0, videoDuration - mix.FadeOutSeconds);
+                filters.Add($"afade=t=out:st={fadeStart.ToString("F3", CultureInfo.InvariantCulture)}:d={Math.Min(mix.FadeOutSeconds, videoDuration).ToString("F3", CultureInfo.InvariantCulture)}");
+            }
+
+            var duckExpr = BuildDuckingVolumeExpression(mix);
+            if (!string.IsNullOrWhiteSpace(duckExpr))
+                filters.Add($"volume='{duckExpr}'");
+        }
+
+        filters.Add("aresample=44100");
+        return string.Join(",", filters);
+    }
+
+    private static string? BuildDuckingVolumeExpression(BgmMixRenderOptions mix)
+    {
+        if (!mix.EnableDucking || mix.DuckingRanges.Count == 0)
+            return null;
+
+        var duckGain = Math.Clamp(Math.Pow(10, mix.DuckingVolumeDb / 20.0), 0, 1);
+        var duckText = duckGain.ToString("F3", CultureInfo.InvariantCulture);
+        var ranges = mix.DuckingRanges
+            .Where(range => range.EndSeconds > range.StartSeconds)
+            .Select(range =>
+                $"between(t,{range.StartSeconds.ToString("F3", CultureInfo.InvariantCulture)},{range.EndSeconds.ToString("F3", CultureInfo.InvariantCulture)})")
+            .ToList();
+        if (ranges.Count == 0)
+            return null;
+
+        return $"if({string.Join("+", ranges)},{duckText},1)";
+    }
+
+    private static string BuildTimedAudioOverlayFilter(TimedAudioOverlay overlay, double videoDuration)
+    {
+        var filters = new List<string>();
+        var duration = overlay.DurationSeconds is > 0
+            ? Math.Min(overlay.DurationSeconds.Value, Math.Max(0.1, videoDuration - overlay.StartSeconds))
+            : Math.Max(0.1, videoDuration - overlay.StartSeconds);
+        filters.Add($"atrim=0:{duration.ToString("F3", CultureInfo.InvariantCulture)}");
+
+        var gain = Math.Clamp(Math.Pow(10, overlay.VolumeDb / 20.0), 0, 4);
+        filters.Add($"volume={gain.ToString("F3", CultureInfo.InvariantCulture)}");
+
+        var delayMs = (int)Math.Round(Math.Max(0, overlay.StartSeconds) * 1000);
+        if (delayMs > 0)
+            filters.Add($"adelay={delayMs}:all=1");
+
+        filters.Add($"apad=whole_dur={videoDuration.ToString("F3", CultureInfo.InvariantCulture)}");
+        filters.Add($"atrim=0:{videoDuration.ToString("F3", CultureInfo.InvariantCulture)}");
+        filters.Add("aresample=44100");
         return string.Join(",", filters);
     }
 

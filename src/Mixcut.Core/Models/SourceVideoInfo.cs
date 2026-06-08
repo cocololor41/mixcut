@@ -14,6 +14,12 @@ public class SourceVideoInfo
     [JsonPropertyName("file_name")]
     public string FileName { get; set; } = string.Empty;
 
+    [JsonPropertyName("quick_hash")]
+    public string QuickHash { get; set; } = string.Empty;
+
+    [JsonPropertyName("path_hash")]
+    public string PathHash { get; set; } = string.Empty;
+
     [JsonPropertyName("duration_seconds")]
     public double DurationSeconds { get; set; }
 

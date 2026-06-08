@@ -3,9 +3,17 @@ using Mixcut.Core.Models.Analysis;
 
 namespace Mixcut.Core.Services.Analysis;
 
-/// <summary>将帧级特征聚合为片段级特征</summary>
+/// <summary>Builds segment-level features and semantic summaries from video analysis frames.</summary>
 public class SegmentFeatureBuilder
 {
+    private readonly ISemanticTagProvider _semanticTagProvider;
+    private readonly RuleBasedSemanticTagProvider _fallbackSemanticTagProvider = new();
+
+    public SegmentFeatureBuilder(ISemanticTagProvider? semanticTagProvider = null)
+    {
+        _semanticTagProvider = semanticTagProvider ?? _fallbackSemanticTagProvider;
+    }
+
     public void ComputeFeatures(
         List<VideoSegment> segments,
         List<VideoAnalysisResult> analysisResults)
@@ -15,17 +23,19 @@ public class SegmentFeatureBuilder
             var analysis = analysisResults.FirstOrDefault(a =>
                 a.VideoPath.Equals(seg.SourceFilePath, StringComparison.OrdinalIgnoreCase));
 
-            if (analysis == null || analysis.Frames.Count == 0)
+            if (analysis == null)
             {
                 seg.Features = new SegmentFeatures();
-                seg.SemanticInfo = new SegmentSemanticInfo
-                {
-                    Category = InferCategoryFromPath(seg.SourceFilePath),
-                    ClusterId = -1,
-                    Energy = "Medium",
-                    HasSpeech = false,
-                    FallbackReason = "NoFrameAnalysis"
-                };
+                seg.SemanticInfo = BuildSemanticInfo(seg, null, analysis, Array.Empty<FrameFeatures>(), 0, Array.Empty<SpeechSegment>(), "NoFrameAnalysis");
+                continue;
+            }
+
+            if (analysis.Frames.Count == 0)
+            {
+                var noFrameSpeechSegments = ComputeSpeechSegments(analysis, seg);
+                var noFrameSpeechOverlap = ComputeSpeechOverlap(analysis, seg);
+                seg.Features = new SegmentFeatures();
+                seg.SemanticInfo = BuildSemanticInfo(seg, null, analysis, Array.Empty<FrameFeatures>(), noFrameSpeechOverlap, noFrameSpeechSegments, "NoFrameAnalysis");
                 continue;
             }
 
@@ -36,16 +46,10 @@ public class SegmentFeatureBuilder
 
             if (frames.Count == 0)
             {
+                var fallbackSpeechSegments = ComputeSpeechSegments(analysis, seg);
+                var fallbackSpeechOverlap = ComputeSpeechOverlap(analysis, seg);
                 seg.Features = new SegmentFeatures();
-                seg.SemanticInfo = new SegmentSemanticInfo
-                {
-                    Category = InferCategoryFromPath(seg.SourceFilePath),
-                    ClusterId = -1,
-                    Energy = "Medium",
-                    HasSpeech = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime) > 0,
-                    SpeechOverlapSeconds = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime),
-                    FallbackReason = "NoFramesInSegment"
-                };
+                seg.SemanticInfo = BuildSemanticInfo(seg, null, analysis, Array.Empty<FrameFeatures>(), fallbackSpeechOverlap, fallbackSpeechSegments, "NoFramesInSegment");
                 continue;
             }
 
@@ -60,26 +64,22 @@ public class SegmentFeatureBuilder
                 MeanEdgeDensity = frames.Average(f => f.EdgeDensity),
             };
 
-            // 亮度方差
-            double bMean = features.MeanBrightness;
+            var brightnessMean = features.MeanBrightness;
             features.BrightnessVariance = frames.Average(f =>
-                (f.Brightness - bMean) * (f.Brightness - bMean));
+                (f.Brightness - brightnessMean) * (f.Brightness - brightnessMean));
 
-            // 运动特征: 从帧差序列中提取对应区间
             var diffs = GetFrameDiffsForSegment(analysis, seg.StartSeconds, endTime);
             if (diffs.Count > 0)
             {
                 features.MeanMotion = diffs.Average();
                 features.MaxMotion = diffs.Max();
-                double mMean = features.MeanMotion;
-                features.MotionVariance = diffs.Average(d => (d - mMean) * (d - mMean));
+                var motionMean = features.MeanMotion;
+                features.MotionVariance = diffs.Average(d => (d - motionMean) * (d - motionMean));
             }
 
-            // 场景切换次数
             features.SceneChangeCount = analysis.SceneChangeTimestamps
                 .Count(t => t > seg.StartSeconds && t < endTime);
 
-            // 代表性哈希（取中间帧）
             var midFrame = frames[frames.Count / 2];
             features.RepresentativeHash = midFrame.AverageHash;
             features.RepresentativePerceptualHash = midFrame.PerceptualHash != 0
@@ -89,77 +89,98 @@ public class SegmentFeatureBuilder
             features.KeyFrames = SelectKeyFrames(frames, analysis, seg.StartSeconds, endTime);
 
             seg.Features = features;
-            var speechOverlap = ComputeSpeechOverlap(analysis, seg.StartSeconds, endTime);
-            seg.SemanticInfo = BuildRuleBasedSemanticInfo(seg, features, speechOverlap);
+            var speechSegments = ComputeSpeechSegments(analysis, seg);
+            var speechOverlap = ComputeSpeechOverlap(analysis, seg);
+            seg.SemanticInfo = BuildSemanticInfo(seg, features, analysis, frames, speechOverlap, speechSegments, null);
         }
 
         LightweightSegmentClusterer.AssignClusters(segments);
+        WriteSemanticCache(segments, analysisResults);
     }
 
-    private static SegmentSemanticInfo BuildRuleBasedSemanticInfo(
+    private SegmentSemanticInfo BuildSemanticInfo(
         VideoSegment segment,
-        SegmentFeatures features,
-        double speechOverlapSeconds)
+        SegmentFeatures? features,
+        VideoAnalysisResult? analysis,
+        IReadOnlyList<FrameFeatures> frames,
+        double speechOverlapSeconds,
+        IReadOnlyList<SpeechSegment> speechSegments,
+        string? fallbackReason)
     {
-        var category = InferCategoryFromPath(segment.SourceFilePath);
-        var energy = features.MeanMotion switch
+        var energy = (features?.MeanMotion ?? 0) switch
         {
             >= 0.45 => "High",
             <= 0.12 => "Low",
             _ => "Medium"
         };
+        var hasSpeech = speechOverlapSeconds > 0.2;
+        var motionIntensity = features?.MeanMotion ?? 0;
+        var qualityScore = features == null
+            ? 0
+            : Math.Clamp(features.MeanSharpness * 0.7 + (1 - features.BlackFrameRatio) * 0.3, 0, 1);
 
-        return new SegmentSemanticInfo
+        var result = AnalyzeSemanticTags(segment, features, analysis, frames, out var providerFallbackReason);
+        result.FallbackReason = MergeFallbackReasons(fallbackReason, providerFallbackReason, result.FallbackReason);
+        return result.ToSemanticInfo(energy, hasSpeech, speechOverlapSeconds, motionIntensity, qualityScore, speechSegments);
+    }
+
+    private SemanticTagProviderResult AnalyzeSemanticTags(
+        VideoSegment segment,
+        SegmentFeatures? features,
+        VideoAnalysisResult? analysis,
+        IReadOnlyList<FrameFeatures> frames,
+        out string? fallbackReason)
+    {
+        var context = new SemanticTagProviderContext
         {
-            Category = category,
-            ClusterId = -1,
-            Energy = energy,
-            HasSpeech = speechOverlapSeconds > 0.2,
-            SpeechOverlapSeconds = speechOverlapSeconds,
-            MotionIntensity = features.MeanMotion,
-            QualityScore = Math.Clamp(features.MeanSharpness * 0.7 + (1 - features.BlackFrameRatio) * 0.3, 0, 1),
-            FallbackReason = "RuleBasedFeatureFallback"
+            Segment = segment,
+            Features = features,
+            Analysis = analysis,
+            Frames = frames
         };
+
+        try
+        {
+            var result = _semanticTagProvider.Analyze(context);
+            if (result != null)
+            {
+                fallbackReason = null;
+                return result;
+            }
+
+            fallbackReason = $"{_semanticTagProvider.Name}ReturnedNull";
+        }
+        catch (Exception ex)
+        {
+            fallbackReason = $"{_semanticTagProvider.Name}Failed:{ex.GetType().Name}";
+        }
+
+        var fallback = _fallbackSemanticTagProvider.Analyze(context);
+        fallback.FallbackReason = MergeFallbackReasons(fallbackReason, fallback.FallbackReason);
+        return fallback;
     }
 
-    private static string InferCategoryFromPath(string path)
+    private static string? MergeFallbackReasons(params string?[] reasons)
     {
-        var text = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
-        var dir = Path.GetDirectoryName(path)?.ToLowerInvariant() ?? string.Empty;
-        var combined = $"{dir} {text}";
-
-        if (ContainsAny(combined, "forest", "森林", "树", "山", "nature", "风景"))
-            return "Nature";
-        if (ContainsAny(combined, "sea", "ocean", "海", "beach", "沙滩", "water", "river", "湖"))
-            return "Water";
-        if (ContainsAny(combined, "city", "城市", "街", "road", "建筑", "夜景"))
-            return "City";
-        if (ContainsAny(combined, "product", "商品", "产品", "sku", "item"))
-            return "Product";
-        if (ContainsAny(combined, "food", "餐", "美食", "店", "shop", "restaurant"))
-            return "Lifestyle";
-        if (ContainsAny(combined, "sport", "运动", "健身", "跑", "bike"))
-            return "Sports";
-
-        return "Unknown";
-    }
-
-    private static bool ContainsAny(string text, params string[] words)
-    {
-        return words.Any(text.Contains);
+        var merged = reasons
+            .Where(reason => !string.IsNullOrWhiteSpace(reason))
+            .Select(reason => reason!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return merged.Count == 0 ? null : string.Join(";", merged);
     }
 
     private static List<double> GetFrameDiffsForSegment(
         VideoAnalysisResult analysis, double start, double end)
     {
         var result = new List<double>();
-        double interval = analysis.FrameInterval;
+        var interval = analysis.FrameInterval;
         if (interval <= 0) return result;
 
-        int startIdx = Math.Max(0, (int)(start / interval));
-        int endIdx = Math.Min(analysis.FrameDifferences.Count, (int)(end / interval));
+        var startIdx = Math.Max(0, (int)(start / interval));
+        var endIdx = Math.Min(analysis.FrameDifferences.Count, (int)(end / interval));
 
-        for (int i = startIdx; i < endIdx; i++)
+        for (var i = startIdx; i < endIdx; i++)
             result.Add(analysis.FrameDifferences[i]);
 
         return result;
@@ -201,8 +222,15 @@ public class SegmentFeatureBuilder
             _ => 3
         };
 
+        var ratios = targetCount switch
+        {
+            1 => new[] { 0.5 },
+            2 => new[] { 0.25, 0.75 },
+            _ => new[] { 0.15, 0.5, 0.85 }
+        };
+
         var selected = new List<FrameFeatures>();
-        foreach (var ratio in targetCount == 1 ? new[] { 0.5 } : targetCount == 2 ? new[] { 0.25, 0.75 } : new[] { 0.15, 0.5, 0.85 })
+        foreach (var ratio in ratios)
         {
             var timestamp = start + (end - start) * ratio;
             var frame = frames.OrderBy(f => Math.Abs(f.Timestamp - timestamp)).First();
@@ -233,8 +261,40 @@ public class SegmentFeatureBuilder
         return analysis.FrameDifferences[index];
     }
 
-    private static double ComputeSpeechOverlap(VideoAnalysisResult analysis, double start, double end)
+    private static IReadOnlyList<SpeechSegment> ComputeSpeechSegments(VideoAnalysisResult analysis, VideoSegment segment)
     {
+        if (!segment.HasAudio)
+            return Array.Empty<SpeechSegment>();
+
+        var start = segment.StartSeconds;
+        var end = segment.StartSeconds + segment.DurationSeconds;
+        var result = new List<SpeechSegment>();
+        foreach (var speech in analysis.SpeechSegments)
+        {
+            var overlapStart = Math.Max(start, speech.StartSeconds);
+            var overlapEnd = Math.Min(end, speech.EndSeconds);
+            if (overlapEnd <= overlapStart)
+                continue;
+
+            result.Add(new SpeechSegment
+            {
+                StartSeconds = speech.StartSeconds,
+                EndSeconds = speech.EndSeconds,
+                Confidence = speech.Confidence,
+                Source = speech.Source
+            });
+        }
+
+        return result;
+    }
+
+    private static double ComputeSpeechOverlap(VideoAnalysisResult analysis, VideoSegment segment)
+    {
+        if (!segment.HasAudio)
+            return 0;
+
+        var start = segment.StartSeconds;
+        var end = segment.StartSeconds + segment.DurationSeconds;
         var overlap = 0.0;
         foreach (var speech in analysis.SpeechSegments)
         {
@@ -243,13 +303,37 @@ public class SegmentFeatureBuilder
             overlap += Math.Max(0, overlapEnd - overlapStart);
         }
 
-        return overlap;
+        return Math.Clamp(overlap, 0, Math.Max(0, segment.DurationSeconds));
+    }
+
+    private static void WriteSemanticCache(List<VideoSegment> segments, List<VideoAnalysisResult> analysisResults)
+    {
+        foreach (var group in segments
+                     .Where(segment => segment.SemanticInfo != null)
+                     .GroupBy(segment => segment.SourceFilePath, StringComparer.OrdinalIgnoreCase))
+        {
+            var analysis = analysisResults.FirstOrDefault(result =>
+                result.VideoPath.Equals(group.Key, StringComparison.OrdinalIgnoreCase));
+            if (analysis == null)
+                continue;
+
+            analysis.SegmentSemantics = group
+                .Select(segment => new SegmentSemanticCacheItem
+                {
+                    SegmentId = segment.SegmentId,
+                    StartSeconds = segment.StartSeconds,
+                    DurationSeconds = segment.DurationSeconds,
+                    SemanticInfo = segment.SemanticInfo!
+                })
+                .ToList();
+        }
     }
 }
 
 internal static class LightweightSegmentClusterer
 {
-    private const double ClusterThreshold = 0.22;
+    private const double ClusterVectorThreshold = 0.075;
+    private const int ClusterHashThreshold = 20;
 
     public static void AssignClusters(List<VideoSegment> segments)
     {
@@ -262,20 +346,24 @@ internal static class LightweightSegmentClusterer
             if (vector.Count == 0)
                 continue;
 
+            var hash = segment.Features!.RepresentativePerceptualHash != 0
+                ? segment.Features.RepresentativePerceptualHash
+                : segment.Features.RepresentativeHash;
             var best = centroids
-                .Select(c => (centroid: c, distance: Distance(vector, c.Vector)))
+                .Select(c => (centroid: c, distance: Distance(vector, c.Vector), hashDistance: HammingDistance(hash, c.Hash)))
                 .OrderBy(x => x.distance)
+                .ThenBy(x => x.hashDistance)
                 .FirstOrDefault();
 
-            if (best.centroid == null || best.distance > ClusterThreshold)
+            if (best.centroid == null || best.distance > ClusterVectorThreshold || best.hashDistance > ClusterHashThreshold)
             {
-                var cluster = new ClusterCentroid(nextId++, vector);
+                var cluster = new ClusterCentroid(nextId++, vector, hash);
                 centroids.Add(cluster);
                 SetCluster(segment, cluster.Id, 0);
             }
             else
             {
-                best.centroid.Absorb(vector);
+                best.centroid.Absorb(vector, hash);
                 SetCluster(segment, best.centroid.Id, best.distance);
             }
         }
@@ -318,25 +406,46 @@ internal static class LightweightSegmentClusterer
         return Math.Sqrt(sum / length);
     }
 
+    private static int HammingDistance(ulong left, ulong right)
+    {
+        if (left == 0 || right == 0)
+            return 0;
+
+        var xor = left ^ right;
+        var count = 0;
+        while (xor != 0)
+        {
+            count++;
+            xor &= xor - 1;
+        }
+
+        return count;
+    }
+
     private sealed class ClusterCentroid
     {
         private int _count = 1;
 
-        public ClusterCentroid(int id, List<double> vector)
+        public ClusterCentroid(int id, List<double> vector, ulong hash)
         {
             Id = id;
             Vector = vector;
+            Hash = hash;
         }
 
         public int Id { get; }
 
         public List<double> Vector { get; }
 
-        public void Absorb(IReadOnlyList<double> vector)
+        public ulong Hash { get; private set; }
+
+        public void Absorb(IReadOnlyList<double> vector, ulong hash)
         {
             var length = Math.Min(Vector.Count, vector.Count);
             for (var i = 0; i < length; i++)
                 Vector[i] = (Vector[i] * _count + vector[i]) / (_count + 1);
+            if (Hash == 0 && hash != 0)
+                Hash = hash;
             _count++;
         }
     }

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mixcut.Core.Models.Analysis;
 
 namespace Mixcut.Core.Models;
 
@@ -49,6 +50,56 @@ public class MediaInfo
 
     [JsonPropertyName("waveform_path")]
     public string WaveformPath { get; set; } = string.Empty;
+
+    [JsonPropertyName("analysis_status")]
+    public string AnalysisStatusText { get; set; } = "未分析";
+
+    [JsonPropertyName("primary_category")]
+    public string PrimaryCategory { get; set; } = "-";
+
+    [JsonPropertyName("semantic_tags_preview")]
+    public string SemanticTagsPreview { get; set; } = "-";
+
+    [JsonPropertyName("category_source")]
+    public string CategorySource { get; set; } = "-";
+
+    [JsonPropertyName("category_confidence")]
+    public double CategoryConfidence { get; set; }
+
+    [JsonPropertyName("cluster_id")]
+    public int ClusterId { get; set; } = -1;
+
+    [JsonPropertyName("has_speech")]
+    public bool HasSpeech { get; set; }
+
+    [JsonPropertyName("has_product")]
+    public bool HasProduct { get; set; }
+
+    [JsonPropertyName("has_text_overlay")]
+    public bool HasTextOverlay { get; set; }
+
+    [JsonIgnore]
+    public SegmentSemanticInfo? SemanticSummary { get; set; }
+
+    [JsonIgnore]
+    public string CategoryConfidenceText => CategoryConfidence > 0 ? CategoryConfidence.ToString("F2") : "-";
+
+    [JsonIgnore]
+    public string CategorySourceText => string.Equals(CategorySource, "ManualOverride", StringComparison.OrdinalIgnoreCase)
+        ? "Manual"
+        : CategorySource;
+
+    [JsonIgnore]
+    public string ClusterText => ClusterId >= 0 ? ClusterId.ToString() : "-";
+
+    [JsonIgnore]
+    public string HasSpeechText => HasSpeech ? "是" : "否";
+
+    [JsonIgnore]
+    public string HasProductText => HasProduct ? "是" : "否";
+
+    [JsonIgnore]
+    public string HasTextOverlayText => HasTextOverlay ? "是" : "否";
 
     [JsonIgnore]
     public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;

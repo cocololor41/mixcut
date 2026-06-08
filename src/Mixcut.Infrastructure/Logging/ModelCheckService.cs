@@ -106,14 +106,32 @@ public sealed class ModelCheckService
             context,
             new Dictionary<string, object?>
             {
-                ["model_directory"] = summary.ModelDirectory,
+                ["model_directory"] = PathPrivacySanitizer.SanitizePath(summary.ModelDirectory),
                 ["onnx_runtime_provider"] = summary.OnnxRuntimeProvider,
                 ["direct_ml_available"] = summary.DirectMLAvailable,
                 ["cuda_available"] = summary.CudaAvailable,
-                ["models"] = summary.Statuses
+                ["models"] = summary.Statuses.Select(SanitizeForLog).ToList()
             });
 
         return summary;
+    }
+
+    private static object SanitizeForLog(ModelStatus status)
+    {
+        return new
+        {
+            status.Name,
+            SanitizedPath = !string.IsNullOrWhiteSpace(status.SanitizedPath)
+                ? status.SanitizedPath
+                : PathPrivacySanitizer.SanitizePath(status.Path),
+            status.Exists,
+            status.SizeBytes,
+            status.Version,
+            status.Hash,
+            status.Fallback,
+            status.LoadElapsedMs,
+            status.Error
+        };
     }
 
     private static ModelStatus CheckOne(ModelDescriptor descriptor)
@@ -129,11 +147,33 @@ public sealed class ModelCheckService
 
         try
         {
-            var info = new FileInfo(descriptor.Path);
-            status.Exists = info.Exists;
-            status.SizeBytes = info.Exists ? info.Length : 0;
-            status.Hash = info.Exists ? PathPrivacySanitizer.ComputeFileHash(info.FullName) : "missing";
-            status.Version = descriptor.ExpectedVersion ?? (info.Exists ? status.Hash[..Math.Min(12, status.Hash.Length)] : "missing");
+            if (File.Exists(descriptor.Path))
+            {
+                var info = new FileInfo(descriptor.Path);
+                status.Exists = true;
+                status.SizeBytes = info.Length;
+                status.Hash = PathPrivacySanitizer.ComputeFileHash(info.FullName);
+                status.Version = descriptor.ExpectedVersion ?? status.Hash[..Math.Min(12, status.Hash.Length)];
+            }
+            else if (Directory.Exists(descriptor.Path))
+            {
+                var files = Directory.EnumerateFiles(descriptor.Path, "*", SearchOption.AllDirectories)
+                    .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                status.Exists = files.Count > 0;
+                status.SizeBytes = files.Sum(file => new FileInfo(file).Length);
+                status.Hash = status.Exists
+                    ? PathPrivacySanitizer.HashString(string.Join("|", files.Select(file => $"{Path.GetFileName(file)}:{new FileInfo(file).Length}")))
+                    : "missing";
+                status.Version = descriptor.ExpectedVersion ?? (status.Exists ? status.Hash[..Math.Min(12, status.Hash.Length)] : "missing");
+            }
+            else
+            {
+                status.Exists = false;
+                status.SizeBytes = 0;
+                status.Hash = "missing";
+                status.Version = "missing";
+            }
         }
         catch (Exception ex)
         {

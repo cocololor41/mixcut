@@ -30,6 +30,36 @@ public sealed class AiAnalysisResult
 
     [JsonPropertyName("warnings")]
     public List<string> Warnings { get; set; } = new();
+
+    [JsonPropertyName("provider_statuses")]
+    public List<AiProviderStatus> ProviderStatuses { get; set; } = new();
+}
+
+public sealed class AiProviderStatus
+{
+    [JsonPropertyName("analyzer")]
+    public string Analyzer { get; set; } = string.Empty;
+
+    [JsonPropertyName("model")]
+    public string Model { get; set; } = string.Empty;
+
+    [JsonPropertyName("status")]
+    public string Status { get; set; } = string.Empty;
+
+    [JsonPropertyName("success")]
+    public bool Success { get; set; }
+
+    [JsonPropertyName("model_path")]
+    public string ModelPath { get; set; } = string.Empty;
+
+    [JsonPropertyName("fallback")]
+    public string Fallback { get; set; } = string.Empty;
+
+    [JsonPropertyName("warning")]
+    public string Warning { get; set; } = string.Empty;
+
+    [JsonPropertyName("signal_count")]
+    public int SignalCount { get; set; }
 }
 
 public sealed class VisualTag

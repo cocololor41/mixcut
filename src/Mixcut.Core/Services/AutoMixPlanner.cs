@@ -31,13 +31,20 @@ public class AutoMixPlanner
             SegmentId = s.SegmentId,
             SourceFilePath = s.SourceFilePath,
             SourceFileName = s.SourceFileName,
+            SourceQuickHash = s.SourceQuickHash,
+            SourcePathHash = s.SourcePathHash,
             SourceIndex = s.SourceIndex,
             StartSeconds = s.StartSeconds,
             DurationSeconds = s.DurationSeconds,
             RenderSeed = s.RenderSeed,
             UsedCount = s.UsedCount,
             RandomWeight = s.RandomWeight,
-            HasAudio = s.HasAudio
+            HasAudio = s.HasAudio,
+            Features = s.Features,
+            SemanticInfo = s.SemanticInfo?.Clone(),
+            Score = s.Score,
+            IsRejected = s.IsRejected,
+            RejectReason = s.RejectReason
         }).ToList();
 
         for (int i = 0; i < options.RequestedOutputCount; i++)

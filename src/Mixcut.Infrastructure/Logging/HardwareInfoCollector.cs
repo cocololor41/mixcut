@@ -94,6 +94,29 @@ public static class HardwareInfoCollector
         return $"GCTotalMemory={GC.GetTotalMemory(forceFullCollection: false) / 1024 / 1024} MB";
     }
 
+    public static long? TryGetTotalPhysicalMemoryMb()
+    {
+        if (!OperatingSystem.IsWindows())
+            return null;
+
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher(
+                "SELECT TotalPhysicalMemory FROM Win32_ComputerSystem");
+            foreach (var item in searcher.Get())
+            {
+                if (ulong.TryParse(item["TotalPhysicalMemory"]?.ToString(), out var bytes) && bytes > 0)
+                    return (long)(bytes / 1024 / 1024);
+            }
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
+    }
+
     private static string GetSystemDriveInfo()
     {
         try
@@ -117,7 +140,7 @@ public static class HardwareInfoCollector
             return "FFmpeg: not detected";
 
         var sb = new StringBuilder();
-        sb.AppendLine($"Path: {ffEnv.FfmpegPath}");
+        sb.AppendLine($"Path: {PathPrivacySanitizer.SanitizePath(ffEnv.FfmpegPath)}");
         sb.AppendLine($"Source: {ffEnv.Source}");
         sb.AppendLine($"Encoders: {string.Join(", ", ffEnv.AvailableEncoders.Select(e => e.CodecName))}");
         try

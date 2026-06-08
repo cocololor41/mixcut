@@ -5,6 +5,7 @@ namespace Mixcut.Infrastructure.Persistence;
 public class DatabaseContext : IDisposable
 {
     private readonly SqliteConnection _connection;
+    private readonly object _syncRoot = new();
 
     public DatabaseContext(string dbPath)
     {
@@ -19,10 +20,14 @@ public class DatabaseContext : IDisposable
 
     public SqliteConnection Connection => _connection;
 
+    public object SyncRoot => _syncRoot;
+
     private void InitializeSchema()
     {
-        using var cmd = _connection.CreateCommand();
-        cmd.CommandText = @"
+        lock (_syncRoot)
+        {
+            using var cmd = _connection.CreateCommand();
+            cmd.CommandText = @"
             CREATE TABLE IF NOT EXISTS MediaAssets (
                 Id TEXT PRIMARY KEY,
                 Path TEXT NOT NULL,
@@ -139,12 +144,16 @@ public class DatabaseContext : IDisposable
                 Value TEXT NOT NULL
             );
         ";
-        cmd.ExecuteNonQuery();
+            cmd.ExecuteNonQuery();
+        }
     }
 
     public void Dispose()
     {
-        _connection?.Close();
-        _connection?.Dispose();
+        lock (_syncRoot)
+        {
+            _connection?.Close();
+            _connection?.Dispose();
+        }
     }
 }

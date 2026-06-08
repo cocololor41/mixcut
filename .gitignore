@@ -32,8 +32,31 @@ thumbnails/
 waveforms/
 *.db
 *.zip
+Mixcut.7z
+ab_outputs.7z
+ab_outputs/
+temp_ab_work/
+素材库-*/
+音频素材库/
+素材库-*/
+音频素材库/
 素材库/
 deploy/
+
+## Local AI / audio runtime assets
+/Models/
+/AudioLibrary/
+audio-library.cache.json
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.gguf
+*.mp3
+*.wav
+*.m4a
+*.aac
+*.flac
 
 ## 外部依赖（可从网上下载）
 tools/ffmpeg/

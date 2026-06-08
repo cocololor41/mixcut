@@ -18,6 +18,8 @@ public class MixTask : INotifyPropertyChanged
     private QualityCheckResult? _qualityCheck;
     private bool _isModified;
     private bool _needsPreviewRefresh;
+    private MixPlan? _mixPlan;
+    private string? _outputValidationAuditPath;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -25,7 +27,19 @@ public class MixTask : INotifyPropertyChanged
     public string TaskId { get; set; } = Guid.NewGuid().ToString("N")[..12];
 
     [JsonPropertyName("mix_plan")]
-    public MixPlan? MixPlan { get; set; }
+    public MixPlan? MixPlan
+    {
+        get => _mixPlan;
+        set
+        {
+            if (_mixPlan == value) return;
+            _mixPlan = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TargetModeSummaryText));
+            OnPropertyChanged(nameof(AudioPlanSummaryText));
+            OnPropertyChanged(nameof(TargetModeTooltip));
+        }
+    }
 
     [JsonPropertyName("audio_settings")]
     public AudioSettings? AudioSettings { get; set; }
@@ -47,6 +61,20 @@ public class MixTask : INotifyPropertyChanged
 
     [JsonPropertyName("edited_subtitle_path")]
     public string? EditedSubtitlePath { get; set; }
+
+    [JsonPropertyName("output_validation_audit_path")]
+    public string? OutputValidationAuditPath
+    {
+        get => _outputValidationAuditPath;
+        set
+        {
+            if (_outputValidationAuditPath == value) return;
+            _outputValidationAuditPath = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(OutputValidationAuditSummaryText));
+            OnPropertyChanged(nameof(OutputValidationAuditTooltip));
+        }
+    }
 
     [JsonPropertyName("is_modified")]
     public bool IsModified
@@ -86,6 +114,8 @@ public class MixTask : INotifyPropertyChanged
             OnPropertyChanged(nameof(QualityStatusText));
             OnPropertyChanged(nameof(QualityBrushHex));
             OnPropertyChanged(nameof(QualityTooltip));
+            OnPropertyChanged(nameof(OutputValidationAuditSummaryText));
+            OnPropertyChanged(nameof(OutputValidationAuditTooltip));
         }
     }
 
@@ -212,6 +242,39 @@ public class MixTask : INotifyPropertyChanged
     public string ProgressText => $"{ProgressPercent:F0}%";
 
     [JsonIgnore]
+    public string OutputValidationAuditSummaryText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(OutputValidationAuditPath))
+                return "audit pending";
+
+            if (QualityCheck?.IsBlocking == true)
+                return "audit ready | blocking";
+
+            return QualityCheck?.Status switch
+            {
+                QualityCheckStatus.Warning => "audit ready | warning",
+                QualityCheckStatus.Failed => "audit ready | failed",
+                _ => "audit ready"
+            };
+        }
+    }
+
+    [JsonIgnore]
+    public string OutputValidationAuditTooltip
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(OutputValidationAuditPath))
+                return "Output validation audit will be written after render validation.";
+
+            var quality = QualityCheck?.Summary ?? "Quality check has not reported a summary.";
+            return $"Audit: {OutputValidationAuditPath}{Environment.NewLine}Quality: {quality}";
+        }
+    }
+
+    [JsonIgnore]
     public string QualityStatusText => QualityCheck?.Status.ToString() ?? "Pending";
 
     [JsonIgnore]
@@ -259,6 +322,61 @@ public class MixTask : INotifyPropertyChanged
     public string DedupRiskTooltip => HasDedupScore
         ? $"成片去重评分 {DedupScoreText}；评分越高，说明当前输出与历史输出越相似。"
         : "任务完成后才会计算成片去重评分。";
+
+    [JsonIgnore]
+    public string TargetModeSummaryText
+    {
+        get
+        {
+            var plan = MixPlan;
+            if (plan == null || string.IsNullOrWhiteSpace(plan.ContentProfile))
+                return "Auto";
+
+            var planner = plan.SlotBasedPlannerEnabled
+                ? $"slot {plan.TimelineSlotCount}"
+                : string.IsNullOrWhiteSpace(plan.SlotBasedPlannerFallbackReason)
+                    ? "rules"
+                    : $"fallback {plan.SlotBasedPlannerFallbackReason}";
+            return $"{plan.ContentProfile} · {planner}";
+        }
+    }
+
+    [JsonIgnore]
+    public string AudioPlanSummaryText
+    {
+        get
+        {
+            var plan = MixPlan;
+            if (plan == null)
+                return "Audio: none";
+
+            var bgm = string.IsNullOrWhiteSpace(plan.BgmAssetId)
+                ? "BGM none"
+                : $"BGM {plan.BgmAssetId}";
+            var overlays = plan.AudioOverlays.Count == 0
+                ? "overlays 0"
+                : $"overlays {plan.AudioOverlays.Count}";
+            var warning = plan.AudioMixWarnings.Count == 0
+                ? string.Empty
+                : $" · warnings {plan.AudioMixWarnings.Count}";
+            return $"{bgm} · {overlays}{warning}";
+        }
+    }
+
+    [JsonIgnore]
+    public string TargetModeTooltip => MixPlan == null
+        ? "No target-mode plan has been generated."
+        : string.Join(Environment.NewLine, new[]
+            {
+                $"Profile: {MixPlan.ContentProfile}",
+                $"Slot planner: {(MixPlan.SlotBasedPlannerEnabled ? "enabled" : "fallback")}",
+                $"Fallback: {MixPlan.SlotBasedPlannerFallbackReason ?? "none"}",
+                $"Timeline slots: {MixPlan.TimelineSlotCount}",
+                $"Audio reason: {MixPlan.AudioMixSelectionReason}",
+                $"BGM tags: {string.Join(", ", MixPlan.BgmRuleTags)}",
+                $"SFX tags: {string.Join(", ", MixPlan.SfxRuleTags)}",
+                $"Audio warnings: {(MixPlan.AudioMixWarnings.Count == 0 ? "none" : string.Join(", ", MixPlan.AudioMixWarnings))}"
+            });
 
     [JsonPropertyName("retry_count")]
     public int RetryCount { get; set; }

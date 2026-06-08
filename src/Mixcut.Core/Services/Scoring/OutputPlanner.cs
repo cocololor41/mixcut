@@ -244,8 +244,10 @@ public class OutputPlanner
         int sameSourceCount = selected.Count(s => s.SourceIndex == candidate.SourceIndex);
         var sameSourcePenalty = 0.10 + weights.DiversityWeight * 0.35;
         var visualPenalty = 0.12 + weights.DiversityWeight * 0.35;
-        var clusterPenalty = 0.10 + weights.DiversityWeight * 0.30;
-        var categoryPenalty = 0.08 + weights.DiversityWeight * 0.25;
+        var clusterPenalty = 0.18 + weights.DiversityWeight * 0.50;
+        var categoryPenalty = 0.14 + weights.DiversityWeight * 0.40;
+        var tagPenalty = 0.08 + weights.DiversityWeight * 0.30;
+        var objectPenalty = 0.10 + weights.DiversityWeight * 0.35;
         var newSourceBonus = 0.05 + weights.DiversityWeight * 0.25;
 
         if (sameSourceCount == 0)
@@ -276,14 +278,38 @@ public class OutputPlanner
                     s.SemanticInfo?.ClusterId == candidate.SemanticInfo.ClusterId)
                     score -= clusterPenalty;
 
-                if (!string.IsNullOrWhiteSpace(candidate.SemanticInfo?.Category) &&
-                    !string.Equals(candidate.SemanticInfo.Category, "Unknown", StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(s.SemanticInfo?.Category, candidate.SemanticInfo.Category, StringComparison.OrdinalIgnoreCase))
+                if (HasRepeatedPrimaryCategory(candidate, s))
                     score -= categoryPenalty;
+
+                if (HasSemanticOverlap(candidate.SemanticInfo?.Tags, s.SemanticInfo?.Tags))
+                    score -= tagPenalty;
+
+                if (HasSemanticOverlap(candidate.SemanticInfo?.Objects, s.SemanticInfo?.Objects))
+                    score -= objectPenalty;
             }
         }
 
         return Math.Max(0, score);
+    }
+
+    private static bool HasRepeatedPrimaryCategory(VideoSegment candidate, VideoSegment selected)
+    {
+        var candidateCategory = candidate.SemanticInfo?.PrimaryCategory ?? candidate.SemanticInfo?.Category;
+        var selectedCategory = selected.SemanticInfo?.PrimaryCategory ?? selected.SemanticInfo?.Category;
+        return !string.IsNullOrWhiteSpace(candidateCategory)
+               && !string.Equals(candidateCategory, "Unknown", StringComparison.OrdinalIgnoreCase)
+               && string.Equals(selectedCategory, candidateCategory, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool HasSemanticOverlap(IReadOnlyCollection<string>? candidateValues, IReadOnlyCollection<string>? selectedValues)
+    {
+        if (candidateValues == null || selectedValues == null || candidateValues.Count == 0 || selectedValues.Count == 0)
+            return false;
+
+        return candidateValues
+            .Where(value => !string.IsNullOrWhiteSpace(value) && !string.Equals(value, "unknown", StringComparison.OrdinalIgnoreCase))
+            .Intersect(selectedValues.Where(value => !string.IsNullOrWhiteSpace(value)), StringComparer.OrdinalIgnoreCase)
+            .Any();
     }
 
     /// <summary>按用户选择的素材使用策略从动态评分结果中挑出下一个片段。</summary>
