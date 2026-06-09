@@ -3462,6 +3462,25 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void WorkbenchQueueStopWording_MatchesPauseQueueBehavior()
+    {
+        var aiPane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+        var tasksPane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "TasksPanel.xaml")));
+        var tasksViewModel = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "MainViewModel.Tasks.cs")));
+
+        Assert.Contains("Command=\"{Binding PauseQueueCommand}\"", aiPane);
+        Assert.Contains("停止队列", aiPane);
+        Assert.Contains("不会作为可恢复暂停状态保留", aiPane);
+        Assert.Contains("Command=\"{Binding PauseQueueCommand}\"", tasksPane);
+        Assert.Contains("Content=\"停止队列\"", tasksPane);
+        Assert.Contains("不会作为可恢复暂停状态保留", tasksPane);
+        Assert.Contains("停止当前生成队列 - 发送取消令牌，不提供可恢复暂停语义。", tasksViewModel);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesLongVideoCandidateWorkflow()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(

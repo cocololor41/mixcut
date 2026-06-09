@@ -86,7 +86,7 @@
 | G-19 | 时间线吸附 | 用户功能 | 新时间线有禁用按钮 | `AudioBeatPlanner` 有节拍对齐能力，但未形成时间线交互状态 | 后端有部分算法，不等于 UI 吸附功能 | P1：先定义吸附到节拍/片段边界的规则，再接 UI |
 | G-20 | 转场/特效轨道 | 用户功能 | 侧栏和时间线显示转场/特效占位 | audit `Transitions` 目前为空对象列表，未发现可编辑转场/特效模型 | 前端有概念，后端缺产品模型 | P2：隐藏或降级为规划项 |
 | G-21 | 生成任务、预览、批量渲染 | 用户功能 | 新工作台 `AiTaskResultsPane` 已接 `GenerateTaskListCommand`、`GeneratePreviewCommand`、`StartBatchRenderCommand` | `AutoMixPlanner`、`OutputPlanner`、渲染流程和任务模型已存在 | 基本连通 | 保留；需要在失败时给用户化错误和修复建议 |
-| G-22 | 队列暂停 | 用户功能 | 新旧 UI 都有 `PauseQueueCommand` | 当前实现只调用 `_renderCts?.Cancel()`，注释也说明不终止当前 FFmpeg | 文案与行为不一致 | P1：改文案为“停止队列/取消后续”，或实现真正暂停/恢复 |
+| G-22 | 队列暂停 | 用户功能 | 新工作台和旧 `TasksPanel` 均以“停止队列”展示 `PauseQueueCommand`，并提示“不会作为可恢复暂停状态保留” | 当前实现调用 `_renderCts?.Cancel()`，注释说明“发送取消令牌，不提供可恢复暂停语义” | 已通过文案修正消除“暂停”误导；当前不是可恢复暂停功能 | 已完成并有静态测试锁定 UI 文案和 ViewModel 注释；若后续要真暂停/恢复，需新增队列状态机 |
 | G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台缺主入口 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks` 已存在 | 后端和旧前端有，新工作台缺入口 | P1：迁移到 AI 结果面板或素材分析面板 |
 | G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台缺入口 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand` 已存在 | 后端/ViewModel 有，新工作台缺入口 | P1：放入输出/发布设置或结果详情 |
 | D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
