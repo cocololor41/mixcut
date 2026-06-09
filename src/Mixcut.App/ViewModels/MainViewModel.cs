@@ -217,6 +217,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string PreviewHintText => BuildPreviewHintText();
 
+    public string PreviewPlaybackUserStatusText => BuildPreviewPlaybackUserStatusText();
+
+    public string PreviewPlaybackUserNextStepText => BuildPreviewPlaybackUserNextStepText();
+
     public string MuteButtonText => IsMuted ? "取消静音" : "静音";
 
     public string PreviewVolumeText => IsMuted ? "已静音" : $"{Volume}%";

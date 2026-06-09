@@ -18,7 +18,29 @@
                                 <RowDefinition Height="58" />
                             </Grid.RowDefinitions>
                             <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock Text="预览" Style="{StaticResource PanelTitleText}" VerticalAlignment="Center" />
+                                <StackPanel Grid.Column="1"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            ToolTip="{Binding PreviewPlaybackUserNextStepText}">
+                                    <TextBlock Text="{Binding PreviewPlaybackUserStatusText}"
+                                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                                               FontSize="11"
+                                               FontWeight="SemiBold"
+                                               TextAlignment="Right"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxWidth="240" />
+                                    <TextBlock Text="{Binding PreviewPlaybackUserNextStepText}"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="10"
+                                               TextAlignment="Right"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxWidth="240" />
+                                </StackPanel>
                             </Grid>
 
                             <Border Grid.Row="1"

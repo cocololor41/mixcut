@@ -138,6 +138,7 @@ public partial class MainViewModel
     partial void OnIsPlayingChanged(bool value)
     {
         OnPropertyChanged(nameof(PlayPauseButtonText));
+        NotifyPreviewPlaybackUserStatusChanged();
     }
 
     partial void OnHasPreviewMediaChanged(bool value)
@@ -145,6 +146,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(PlayPauseButtonText));
         OnPropertyChanged(nameof(PreviewHintText));
         OnPropertyChanged(nameof(CanOpenFullscreenPreview));
+        NotifyPreviewPlaybackUserStatusChanged();
         NotifyCurrentPreviewFileChanged();
         RefreshTimelinePresentation();
     }
@@ -155,6 +157,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(PreviewTrackModeDetail));
         OnPropertyChanged(nameof(CanAdjustPreviewTrackDensity));
         OnPropertyChanged(nameof(CanOpenFullscreenPreview));
+        NotifyPreviewPlaybackUserStatusChanged();
         RefreshTimelinePresentation();
     }
 
@@ -226,6 +229,15 @@ public partial class MainViewModel
             _ = RunPlaybackCommandAsync($"mute:{value}", () => _mediaPlayer.Mute = value);
         OnPropertyChanged(nameof(MuteButtonText));
         OnPropertyChanged(nameof(PreviewVolumeText));
+        NotifyPreviewPlaybackUserStatusChanged();
+    }
+
+    partial void OnPreviewTitleChanged(string value) => NotifyPreviewPlaybackUserStatusChanged();
+
+    private void NotifyPreviewPlaybackUserStatusChanged()
+    {
+        OnPropertyChanged(nameof(PreviewPlaybackUserStatusText));
+        OnPropertyChanged(nameof(PreviewPlaybackUserNextStepText));
     }
 
     private string BuildPreviewHintText()
@@ -237,6 +249,35 @@ public partial class MainViewModel
             return "正在试听音频\n可使用下方进度条和音量控制";
 
         return "正在预览当前素材\n可拖动进度条查看细节";
+    }
+
+    private string BuildPreviewPlaybackUserStatusText()
+    {
+        if (!HasPreviewMedia)
+            return "未加载预览";
+
+        var mediaType = ShowVideoSurface ? "视频预览" : "音频试听";
+        var state = IsPlaying ? "播放中" : "已暂停";
+        var mute = IsMuted ? " · 静音" : string.Empty;
+        return $"{mediaType} · {state}{mute}";
+    }
+
+    private string BuildPreviewPlaybackUserNextStepText()
+    {
+        if (!HasPreviewMedia)
+            return "选择视频素材、音频素材或生成预览后再播放。";
+
+        if (IsPlaying)
+            return ShowVideoSurface
+                ? "可暂停、拖动进度条、抽帧封面或进入全屏检查。"
+                : "可暂停、拖动进度条或调整音量试听。";
+
+        if (IsMuted)
+            return "点击取消静音或调整音量后继续播放。";
+
+        return ShowVideoSurface
+            ? "点击播放继续预览，可拖动进度条查看细节。"
+            : "点击播放继续试听，可拖动进度条定位音频片段。";
     }
 
     private Dispatcher ResolveUiDispatcher()

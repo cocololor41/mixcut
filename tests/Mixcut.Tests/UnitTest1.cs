@@ -3866,6 +3866,8 @@ public class P0P1CleanupTests
 
         Assert.Contains("Command=\"{Binding ExtractCoverFrameCommand}\"", pane);
         Assert.Contains("ToolTip=\"抽取当前预览帧作为封面截图\"", pane);
+        Assert.Contains("Text=\"{Binding PreviewPlaybackUserStatusText}\"", pane);
+        Assert.Contains("Text=\"{Binding PreviewPlaybackUserNextStepText}\"", pane);
         Assert.Contains("Value=\"{Binding PreviewTrackZoomFactor}\"", pane);
         Assert.Contains("Text=\"{Binding PreviewTrackZoomText}\"", pane);
         Assert.Contains("Click=\"OpenFullscreenPreview_Click\"", pane);
@@ -3902,6 +3904,36 @@ public class P0P1CleanupTests
 
         vm.ShowVideoSurface = true;
         Assert.True(vm.CanOpenFullscreenPreview);
+    }
+
+    [Fact]
+    public void MainViewModel_PreviewPlaybackUserStatus_ExplainsPlaybackAndMuteState()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.Equal("未加载预览", vm.PreviewPlaybackUserStatusText);
+        Assert.Contains("选择视频素材", vm.PreviewPlaybackUserNextStepText);
+
+        vm.HasPreviewMedia = true;
+        vm.ShowVideoSurface = true;
+        Assert.Equal("视频预览 · 已暂停", vm.PreviewPlaybackUserStatusText);
+        Assert.Contains("点击播放继续预览", vm.PreviewPlaybackUserNextStepText);
+
+        vm.IsPlaying = true;
+        Assert.Equal("视频预览 · 播放中", vm.PreviewPlaybackUserStatusText);
+        Assert.Contains("抽帧封面", vm.PreviewPlaybackUserNextStepText);
+
+        vm.IsMuted = true;
+        Assert.Equal("视频预览 · 播放中 · 静音", vm.PreviewPlaybackUserStatusText);
+
+        vm.IsPlaying = false;
+        Assert.Equal("视频预览 · 已暂停 · 静音", vm.PreviewPlaybackUserStatusText);
+        Assert.Contains("取消静音", vm.PreviewPlaybackUserNextStepText);
+
+        vm.ShowVideoSurface = false;
+        vm.IsMuted = false;
+        Assert.Equal("音频试听 · 已暂停", vm.PreviewPlaybackUserStatusText);
+        Assert.Contains("继续试听", vm.PreviewPlaybackUserNextStepText);
     }
 
     [Fact]
