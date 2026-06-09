@@ -136,6 +136,21 @@ hello
     }
 
     [Fact]
+    public void MixTask_UserFacingFailure_ShowsReadableSummaryAndNextStep()
+    {
+        var task = new MixTask
+        {
+            Status = Mixcut.Core.Enums.TaskStatus.Failed,
+            ErrorMessage = "FFmpeg encoder failed: No space left on device\r\nraw stderr tail..."
+        };
+
+        Assert.True(task.HasUserFacingFailure);
+        Assert.Equal("FFmpeg encoder failed: No space left on device", task.UserFacingFailureSummaryText);
+        Assert.Contains("释放磁盘空间", task.UserFacingFailureNextStepText);
+        Assert.Contains("下一步:", task.UserFacingFailureTooltip);
+    }
+
+    [Fact]
     public void GenerationExplanation_FromOutput_ShowsAudioAndValidationNextSteps()
     {
         var output = new OutputVideoInfo

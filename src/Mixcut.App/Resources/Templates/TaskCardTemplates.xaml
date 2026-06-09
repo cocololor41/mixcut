@@ -126,6 +126,19 @@
                     <ProgressBar Value="{Binding ProgressPercent, Mode=OneWay}"
                                  Height="4"
                                  Margin="0,7,0,0" />
+                    <StackPanel Margin="0,6,0,0"
+                                Visibility="{Binding HasUserFacingFailure, Converter={StaticResource BoolToVisibility}}"
+                                ToolTip="{Binding UserFacingFailureTooltip}">
+                        <TextBlock Text="{Binding UserFacingFailureSummaryText}"
+                                   Foreground="{StaticResource WorkbenchRed}"
+                                   FontSize="10.6"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding UserFacingFailureNextStepText}"
+                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   FontSize="10.2"
+                                   Margin="0,2,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
                 </StackPanel>
                 <StackPanel Grid.Column="2"
                             VerticalAlignment="Center"

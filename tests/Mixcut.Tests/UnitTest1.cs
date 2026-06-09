@@ -4158,6 +4158,10 @@ public class P0P1CleanupTests
 
         Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", taskCards);
         Assert.Contains("ToolTip=\"{Binding QualityTooltip}\"", taskCards);
+        Assert.Contains("Visibility=\"{Binding HasUserFacingFailure", taskCards);
+        Assert.Contains("Text=\"{Binding UserFacingFailureSummaryText}\"", taskCards);
+        Assert.Contains("Text=\"{Binding UserFacingFailureNextStepText}\"", taskCards);
+        Assert.Contains("ToolTip=\"{Binding UserFacingFailureTooltip}\"", taskCards);
         Assert.Contains("Command=\"{Binding DataContext.RetryFailedTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}\"", taskCards);
         Assert.Contains("IsEnabled=\"{Binding CanRetryRender}\"", taskCards);
         Assert.Contains("ToolTip=\"将失败或取消的任务重新加入待渲染队列；点击开始渲染后执行\"", taskCards);

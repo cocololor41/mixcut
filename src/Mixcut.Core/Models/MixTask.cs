@@ -134,6 +134,10 @@ public class MixTask : INotifyPropertyChanged
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(StatusBrushHex));
             OnPropertyChanged(nameof(CanRetryRender));
+            OnPropertyChanged(nameof(HasUserFacingFailure));
+            OnPropertyChanged(nameof(UserFacingFailureSummaryText));
+            OnPropertyChanged(nameof(UserFacingFailureNextStepText));
+            OnPropertyChanged(nameof(UserFacingFailureTooltip));
         }
     }
 
@@ -159,6 +163,10 @@ public class MixTask : INotifyPropertyChanged
             if (_errorMessage == value) return;
             _errorMessage = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasUserFacingFailure));
+            OnPropertyChanged(nameof(UserFacingFailureSummaryText));
+            OnPropertyChanged(nameof(UserFacingFailureNextStepText));
+            OnPropertyChanged(nameof(UserFacingFailureTooltip));
         }
     }
 
@@ -430,6 +438,92 @@ public class MixTask : INotifyPropertyChanged
     public bool CanRetryRender =>
         MixPlan != null &&
         (Status == TaskStatus.Failed || Status == TaskStatus.Cancelled);
+
+    [JsonIgnore]
+    public bool HasUserFacingFailure =>
+        Status is TaskStatus.Failed or TaskStatus.Cancelled &&
+        !string.IsNullOrWhiteSpace(ErrorMessage);
+
+    [JsonIgnore]
+    public string UserFacingFailureSummaryText
+    {
+        get
+        {
+            if (!HasUserFacingFailure)
+                return string.Empty;
+
+            var normalized = NormalizeFailureText(ErrorMessage);
+            if (string.IsNullOrWhiteSpace(normalized))
+                return "任务未完成，已记录失败详情。";
+
+            var firstLine = normalized
+                .Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(line => line.Trim())
+                .FirstOrDefault(line => line.Length > 0);
+            if (string.IsNullOrWhiteSpace(firstLine))
+                return "任务未完成，已记录失败详情。";
+
+            return firstLine.Length > 96 ? $"{firstLine[..96]}..." : firstLine;
+        }
+    }
+
+    [JsonIgnore]
+    public string UserFacingFailureNextStepText
+    {
+        get
+        {
+            if (!HasUserFacingFailure)
+                return string.Empty;
+
+            var message = ErrorMessage ?? string.Empty;
+            if (message.Contains("permission", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("access", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("unauthorized", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("权限", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("拒绝访问", StringComparison.OrdinalIgnoreCase))
+                return "检查输出目录权限，换到可写目录后重新渲染。";
+
+            if (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("no such file", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("不存在", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("找不到", StringComparison.OrdinalIgnoreCase))
+                return "检查素材路径、音频路径和输出目录是否仍存在，再重新生成预览或渲染。";
+
+            if (message.Contains("No space", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("disk", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("磁盘", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("空间", StringComparison.OrdinalIgnoreCase))
+                return "释放磁盘空间或切换输出目录，再重新渲染。";
+
+            if (message.Contains("ffmpeg", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("encoder", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("codec", StringComparison.OrdinalIgnoreCase) ||
+                message.Contains("编码", StringComparison.OrdinalIgnoreCase))
+                return "检查编码设置和 FFmpeg 日志，必要时降低画质或关闭硬件编码后重试。";
+
+            return "检查素材、输出目录、编码设置和高级诊断日志；修正后重新生成预览或渲染。";
+        }
+    }
+
+    [JsonIgnore]
+    public string UserFacingFailureTooltip
+    {
+        get
+        {
+            if (!HasUserFacingFailure)
+                return string.Empty;
+
+            return $"{NormalizeFailureText(ErrorMessage)}{Environment.NewLine}下一步: {UserFacingFailureNextStepText}";
+        }
+    }
+
+    private static string NormalizeFailureText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        return value.Trim();
+    }
 
     [JsonPropertyName("error_code")]
     public string? ErrorCode { get; set; }
