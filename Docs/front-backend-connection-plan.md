@@ -96,7 +96,7 @@
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
 | M-01 | 生成解释页 | 混合功能 | 当前主要依赖 audit 文件、结果摘要、tooltip | audit 包含 profile、slot、候选、fallback、音频、质量字段 | 后端数据足够，用户化页面缺失 | P0：从任务卡/结果卡进入解释页；JSON 只做高级展开 |
 | M-02 | 质量检查用户提示 | 混合功能 | 结果表有 `TargetModeValidationSummary`、`OutputValidationAuditSummaryText`，但新工作台缺完整可操作详情 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在 | 摘要存在，修复建议不足 | P1：显示是否阻塞、失败原因、建议操作和重试入口 |
-| M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台显示 AI 模式和 GPU/本地状态摘要 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在 | 技术信息多，用户语言不足 | P1：用户层显示“可用/缺失/正在降级/下一步”，Debug 层保留明细 |
+| M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台 AI 设置区已显示 `LocalAiUserStatusText` 和 `LocalAiUserNextStepText`；设置页继续展示 `LocalAiPolicySummaryText`、`LocalAiPolicyFallbackText` 和 provider fallback 明细 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在；ViewModel 将 plan 转成用户层可用/降级/下一步建议 | 用户层说明已接通，Debug 明细仍保留在设置页和 audit | 已完成并有 ViewModel/XAML 绑定测试；后续可把 provider fallback 做成高级展开 |
 | M-04 | 音频许可证和归因 | 混合功能 | 旧音频库有扫描计数和路径；新工作台缺许可证详情 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 后端有字段，前端未产品化 | P0：音频库管理页必须展示并支持筛选/警告 |
 | N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏有占位 | 未发现账户系统、云存储状态、自动保存项目模型 | 前端有入口，后端无 | P2：发布前隐藏，避免误导用户 |
 | N-02 | 新建项目 | 用户功能 | 新顶部栏有按钮但禁用 | 当前仓库以导入素材和任务状态为中心，未发现项目文件模型 | 前端有入口，后端无项目系统 | P1/P2：先定义项目模型；短期隐藏 |

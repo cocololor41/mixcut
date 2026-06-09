@@ -956,6 +956,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _localAiPolicyFallbackText = string.Empty;
 
+    [ObservableProperty]
+    private string _localAiUserStatusText = "本地 AI 状态未检查";
+
+    [ObservableProperty]
+    private string _localAiUserNextStepText = "刷新模型状态后会显示可用能力和下一步建议。";
+
     public ObservableCollection<LocalModelStatusItem> LocalModelStatuses { get; } = new();
 
     public ObservableCollection<string> LocalAiPolicyProviderFallbacks { get; } = new();
@@ -2166,6 +2172,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             LocalAiPolicyFallbackText = plan.FallbackReasons.Count == 0
                 ? "Fallbacks: none"
                 : $"Fallbacks: {string.Join(", ", plan.FallbackReasons)}";
+            LocalAiUserStatusText = BuildLocalAiUserStatusText(plan);
+            LocalAiUserNextStepText = BuildLocalAiUserNextStepText(plan);
             LocalAiPolicyProviderFallbacks.Clear();
             foreach (var fallback in plan.ProviderFallbacks
                          .Where(item => !string.IsNullOrWhiteSpace(item.DowngradePath))
@@ -2186,6 +2194,48 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     private static string FormatOnOff(bool enabled) => enabled ? "on" : "off";
+
+    private static string BuildLocalAiUserStatusText(LocalAiExecutionPlan plan)
+    {
+        if (plan.EnableYolo && plan.EnableWhisper && plan.EnableOcr)
+            return "本地 AI 完整可用：画面、语音和字幕识别都会参与分析。";
+
+        if (plan.EnableYolo || plan.EnableWhisper || plan.EnableOcr)
+        {
+            var enabled = new List<string>();
+            if (plan.EnableYolo) enabled.Add("画面识别");
+            if (plan.EnableWhisper) enabled.Add("语音转写");
+            if (plan.EnableOcr) enabled.Add("字幕 OCR");
+            return $"本地 AI 部分可用：{string.Join("、", enabled)} 已启用，其余能力会降级为规则分析。";
+        }
+
+        return plan.RequestedMode switch
+        {
+            "RulesOnly" => "当前使用纯规则模式：不会调用本地 AI 模型。",
+            "Lightweight" => "当前使用轻量模式：优先规则分析，避免加载大型本地模型。",
+            _ => "本地 AI 暂不可用：当前会降级为规则分析。"
+        };
+    }
+
+    private static string BuildLocalAiUserNextStepText(LocalAiExecutionPlan plan)
+    {
+        if (plan.FallbackReasons.Count == 0)
+            return "无需处理，可以直接生成任务。";
+
+        if (plan.FallbackReasons.Any(reason => reason.Contains("ModelMissing", StringComparison.OrdinalIgnoreCase)))
+            return "下一步：打开设置页检查模型目录，缺失模型需要下载或放入本机模型目录。";
+
+        if (plan.FallbackReasons.Any(reason => reason.Contains("Requested", StringComparison.OrdinalIgnoreCase) ||
+                                               reason.Contains("RulesOnly", StringComparison.OrdinalIgnoreCase) ||
+                                               reason.Contains("Lightweight", StringComparison.OrdinalIgnoreCase)))
+            return "下一步：如需更强分析，在 AI 模式中切换到标准或高质量模式。";
+
+        if (plan.FallbackReasons.Any(reason => reason.Contains("Hardware", StringComparison.OrdinalIgnoreCase) ||
+                                               reason.Contains("Memory", StringComparison.OrdinalIgnoreCase)))
+            return "下一步：当前硬件资源不足，建议继续使用规则降级或换用更轻量的 AI 模式。";
+
+        return "下一步：可继续生成；需要排查时在设置页查看本地 AI 策略明细。";
+    }
 
     private void WriteLocalAiPolicyStatusSnapshot(LocalAiExecutionPlan plan)
     {

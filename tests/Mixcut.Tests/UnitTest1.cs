@@ -2897,6 +2897,10 @@ public class P0P1CleanupTests
         Assert.Contains("hardware=", vm.LocalAiPolicySummaryText);
         Assert.Contains("providers=YOLO:", vm.LocalAiPolicySummaryText);
         Assert.Contains("Fallbacks:", vm.LocalAiPolicyFallbackText);
+        Assert.False(string.IsNullOrWhiteSpace(vm.LocalAiUserStatusText));
+        Assert.False(string.IsNullOrWhiteSpace(vm.LocalAiUserNextStepText));
+        Assert.Contains("本地 AI", vm.LocalAiUserStatusText);
+        Assert.Contains("下一步", vm.LocalAiUserNextStepText);
         Assert.True(vm.HasLocalAiPolicyProviderFallbacks);
         Assert.Contains(vm.LocalAiPolicyProviderFallbacks, item =>
             item.Contains("FaceAnalyzer", StringComparison.Ordinal) ||
@@ -3508,6 +3512,10 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedIndex=\"{Binding TargetContentProfileIndex}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding TargetLocalAiModeNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding TargetLocalAiModeIndex}\"", pane);
+        Assert.Contains("Text=\"{Binding LocalAiUserStatusText}\"", pane);
+        Assert.Contains("Text=\"{Binding LocalAiUserNextStepText}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding LocalAiPolicySummaryText}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding LocalAiPolicyFallbackText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding StylePresetNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding StylePresetIndex}\"", pane);
         Assert.Contains("Command=\"{Binding SaveStrategyPresetCommand}\"", pane);
