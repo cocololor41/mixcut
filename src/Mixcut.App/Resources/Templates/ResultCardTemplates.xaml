@@ -145,9 +145,9 @@
                                Margin="0,5,0,0"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding QualitySummary}" />
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Right"
-                                Margin="0,6,0,0">
+                    <WrapPanel Width="122"
+                               HorizontalAlignment="Right"
+                               Margin="0,6,0,0">
                         <Button Style="{StaticResource StaticButton}"
                                 Height="22"
                                 MinWidth="0"
@@ -187,7 +187,17 @@
                                 ToolTip="查看此输出的用户层生成解释、质检和修复建议">
                             <TextBlock Text="详情" FontSize="10" />
                         </Button>
-                    </StackPanel>
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Margin="4,4,0,0"
+                                Command="{Binding DataContext.RetryOutputResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="将此输出关联的失败或取消任务重新加入待渲染队列">
+                            <TextBlock Text="重试" FontSize="10" />
+                        </Button>
+                    </WrapPanel>
                 </StackPanel>
             </Grid>
         </Border>

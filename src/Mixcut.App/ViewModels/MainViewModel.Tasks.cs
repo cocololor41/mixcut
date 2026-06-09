@@ -414,6 +414,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(TaskTimelineHint));
         RefreshDiagnosticTabs();
         RefreshTimelinePresentation();
+        RetryOutputResultCommand.NotifyCanExecuteChanged();
     }
 
     private void RefreshDiagnosticTabs()
@@ -560,7 +561,8 @@ public partial class MainViewModel
         double dedupScore = 0,
         Core.Models.Dedup.DedupRiskLevel dedupRiskLevel = Core.Models.Dedup.DedupRiskLevel.Low,
         QualityCheckResult? qualityCheck = null,
-        string? outputValidationAuditPath = null)
+        string? outputValidationAuditPath = null,
+        string? sourceTaskId = null)
     {
         var fi = new FileInfo(filePath);
         qualityCheck ??= _qualityCheckByOutputPath.GetValueOrDefault(filePath);
@@ -569,6 +571,7 @@ public partial class MainViewModel
         {
             FileName = fi.Name,
             OutputPath = fi.FullName,
+            SourceTaskId = sourceTaskId,
             FileSize = fi.Exists ? fi.Length : 0,
             Status = status,
             QualityStatus = qualityCheck?.Status ?? QualityCheckStatus.Pending,
@@ -589,6 +592,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasOutputResults));
         OpenOutputResultCommand.NotifyCanExecuteChanged();
         OpenOutputValidationAuditCommand.NotifyCanExecuteChanged();
+        RetryOutputResultCommand.NotifyCanExecuteChanged();
         RefreshTargetModeDiagnostics();
     }
 
@@ -1102,6 +1106,34 @@ public partial class MainViewModel
         CapacityStatusText = $"已将 {Path.GetFileName(retryTask.OutputPath)} 重新加入待渲染队列。";
         Log($"任务已重新加入待渲染队列: {retryTask.TaskId}");
         RefreshTaskDashboard();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRetryOutputResult))]
+    private void RetryOutputResult(OutputVideoInfo? result)
+    {
+        if (!TryGetRetryableOutputSourceTask(result, out var task))
+            return;
+
+        RetryFailedTask(task);
+    }
+
+    private bool CanRetryOutputResult(OutputVideoInfo? result)
+    {
+        return TryGetRetryableOutputSourceTask(result, out _);
+    }
+
+    private bool TryGetRetryableOutputSourceTask(OutputVideoInfo? result, out MixTask task)
+    {
+        task = null!;
+        if (result?.CanRetrySourceTask != true || string.IsNullOrWhiteSpace(result.SourceTaskId))
+            return false;
+
+        var sourceTask = Tasks.FirstOrDefault(t => string.Equals(t.TaskId, result.SourceTaskId, StringComparison.Ordinal));
+        if (sourceTask?.CanRetryRender != true)
+            return false;
+
+        task = sourceTask;
+        return true;
     }
 
     /// <summary>
@@ -3979,7 +4011,7 @@ public partial class MainViewModel
                     var validationAuditPath = WriteOutputValidationAudit(task, failedPlan, failedResult, task.QualityCheck, null, advancedOptions, audioSettings);
                     // 记录失败结果，成功结果会附带去重审计后再写入。
                     PostToUi(() =>
-                        AddOutputResult(failedResult.OutputPath, "失败", qualityCheck: task.QualityCheck, outputValidationAuditPath: validationAuditPath));
+                        AddOutputResult(failedResult.OutputPath, "失败", qualityCheck: task.QualityCheck, outputValidationAuditPath: validationAuditPath, sourceTaskId: task.TaskId));
                 }
                 RefreshTaskDashboard();
             }
@@ -4301,7 +4333,7 @@ public partial class MainViewModel
         LogDedupAudit(result.OutputPath, history.Count, score);
         var validationAuditPath = WriteOutputValidationAudit(task, plan, result, qualityCheck, auditRecord, advancedOptions, audioSettings);
         PostToUi(() =>
-            AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel, qualityCheck, validationAuditPath));
+            AddOutputResult(result.OutputPath, "成功", auditRecord, score.DedupScore, score.RiskLevel, qualityCheck, validationAuditPath, task.TaskId));
     }
 
     private string? WriteOutputValidationAudit(

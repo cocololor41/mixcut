@@ -14,6 +14,9 @@ public class OutputVideoInfo
     [JsonPropertyName("output_path")]
     public string OutputPath { get; set; } = string.Empty;
 
+    [JsonPropertyName("source_task_id")]
+    public string? SourceTaskId { get; set; }
+
     [JsonPropertyName("duration")]
     public double Duration { get; set; }
 
@@ -57,6 +60,13 @@ public class OutputVideoInfo
             return string.IsNullOrWhiteSpace(normalized) ? "等待验证" : normalized;
         }
     }
+
+    [JsonIgnore]
+    public bool CanRetrySourceTask =>
+        !string.IsNullOrWhiteSpace(SourceTaskId) &&
+        (string.Equals(StatusText, "失败", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(StatusText, "已取消", StringComparison.OrdinalIgnoreCase) ||
+         QualityStatus == QualityCheckStatus.Failed);
 
     [JsonIgnore]
     public string StatusBrushHex

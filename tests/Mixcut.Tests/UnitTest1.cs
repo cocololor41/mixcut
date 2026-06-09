@@ -3905,6 +3905,9 @@ public class P0P1CleanupTests
         Assert.Contains("ToolTip=\"查看此输出的用户层生成解释、质检和修复建议\"", resultCards);
         Assert.Contains("<TextBlock Text=\"详情\" FontSize=\"10\" />", resultCards);
         Assert.Contains("ToolTip=\"打开完整输出验证审计 JSON\"", resultCards);
+        Assert.Contains("Command=\"{Binding DataContext.RetryOutputResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}\"", resultCards);
+        Assert.Contains("ToolTip=\"将此输出关联的失败或取消任务重新加入待渲染队列\"", resultCards);
+        Assert.Contains("<TextBlock Text=\"重试\" FontSize=\"10\" />", resultCards);
     }
 
     [Fact]
@@ -3958,6 +3961,74 @@ public class P0P1CleanupTests
 
         task.MixPlan = null;
         Assert.False(task.CanRetryRender);
+    }
+
+    [Fact]
+    public void MainViewModel_RetryOutputResult_RequeuesSourceTaskById()
+    {
+        using var vm = new MainViewModel();
+        var task = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "source-failed.mp4"),
+            MixPlan = new MixPlan { ContentProfile = "TestProfile" },
+            Status = Mixcut.Core.Enums.TaskStatus.Failed,
+            ProgressPercent = 91,
+            ErrorMessage = "quality failed",
+            QualityCheck = new QualityCheckResult { Status = QualityCheckStatus.Failed },
+            OutputValidationAuditPath = Path.Combine(Path.GetTempPath(), "source-audit.json"),
+            RetryCount = 1
+        };
+        vm.Tasks.Add(task);
+        var result = new OutputVideoInfo
+        {
+            SourceTaskId = task.TaskId,
+            OutputPath = task.OutputPath,
+            Status = "失败",
+            QualityStatus = QualityCheckStatus.Failed
+        };
+
+        Assert.True(result.CanRetrySourceTask);
+        Assert.True(vm.RetryOutputResultCommand.CanExecute(result));
+
+        vm.RetryOutputResultCommand.Execute(result);
+
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Pending, task.Status);
+        Assert.Equal(0, task.ProgressPercent);
+        Assert.Null(task.ErrorMessage);
+        Assert.Null(task.QualityCheck);
+        Assert.Null(task.OutputValidationAuditPath);
+        Assert.Equal(0, task.RetryCount);
+        Assert.False(vm.RetryOutputResultCommand.CanExecute(result));
+    }
+
+    [Fact]
+    public void RetryOutputResultCommand_DisabledWithoutRetryableSourceTask()
+    {
+        using var vm = new MainViewModel();
+        var task = new MixTask
+        {
+            MixPlan = new MixPlan(),
+            Status = Mixcut.Core.Enums.TaskStatus.Succeeded
+        };
+        vm.Tasks.Add(task);
+
+        Assert.False(vm.RetryOutputResultCommand.CanExecute(new OutputVideoInfo
+        {
+            SourceTaskId = task.TaskId,
+            Status = "成功",
+            QualityStatus = QualityCheckStatus.Passed
+        }));
+        Assert.False(vm.RetryOutputResultCommand.CanExecute(new OutputVideoInfo
+        {
+            SourceTaskId = "__missing__",
+            Status = "失败",
+            QualityStatus = QualityCheckStatus.Failed
+        }));
+        Assert.False(vm.RetryOutputResultCommand.CanExecute(new OutputVideoInfo
+        {
+            Status = "失败",
+            QualityStatus = QualityCheckStatus.Failed
+        }));
     }
 
     [Fact]
