@@ -500,6 +500,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedTaskChanged(MixTask? value)
     {
+        ClearTimelineEditHistory();
         RefreshSelectedFfmpegLog();
         RefreshEditableSegments();
         RefreshTimelinePresentation();
@@ -1043,6 +1044,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string _timelineSnapStatusText = "选择时间线片段后可吸附到最近节拍切点";
+
+    [ObservableProperty]
+    private string _timelineEditHistoryStatusText = "撤销/重做仅覆盖当前任务的时间线片段编辑";
 
     [ObservableProperty]
     private ObservableCollection<ShortVideoCandidate> _shortVideoCandidates = new();

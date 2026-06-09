@@ -81,8 +81,8 @@
 | G-14 | 预览播放/静音 | 用户功能 | 新 `PreviewTimelinePane` 和旧 `PreviewPanel` 均接 `PlayPauseCommand`、`ToggleMuteCommand` | `MainViewModel.Preview.cs` 已有播放状态逻辑 | 基本连通 | 保留；继续用同一播放状态源 |
 | G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新 `PreviewTimelinePane` 播放控制区已接入 `ExtractCoverFrameCommand` 和全屏预览按钮；时间线缩放已绑定 `PreviewTrackZoomFactor` 和 `PreviewTrackZoomText` | `ExtractCoverFrame` 复用 FFmpeg 抽帧并写入 `CoverImagePath`；全屏窗口临时接管同一个 LibVLC `MediaPlayer`，关闭后恢复主工作台 `VideoView`；预览轨道缩放由 `PreviewTrackLayoutHelper` 和 ViewModel 状态驱动 | 预览截图/抽帧、全屏播放和缩放已接通；更多操作菜单仍未单独定义 | 已完成截图/抽帧、全屏入口和缩放绑定并有 XAML/ViewModel 测试；更多操作后续按真实动作补充 |
 | G-16 | 字幕编辑 | 用户功能 | 旧 `TasksPanel` 和新 `PreviewTimelinePane` 均接打开、合并、拆分、删除、保存、导出 | `SubtitleDocumentService`、`MainViewModel.Editors.cs` 已实现 | 基本连通 | 保留；后续把字幕状态反馈移到新工作台更显眼位置 |
-| G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新 `PreviewTimelinePane` 已通过时间线片段点击绑定 `SelectTimelineSegmentCommand`，顶部接入删除/锁定/应用/重生预览命令，底部显示选中片段文件名、起止时间、锁定状态、吸附和重生预览编辑行 | `EditableClipSegmentItem`、`SelectTimelineSegment`、`ToggleSelectedSegmentLock`、`DeleteSegment`、`ApplySegmentEdits`、`SnapSelectedSegmentToRhythm`、`RegenerateCurrentTaskPreview` 已存在并接入当前任务 `MixPlan` | 已接通；用户可在新时间线完成片段级微调并影响预览/渲染使用的计划 | 已完成并有 XAML 绑定测试；撤销/重做仍按 G-18 单独处理 |
-| G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 未暴露撤销/重做按钮；当前只保留直接片段编辑和应用动作 | 未发现通用命令栈 | 后端缺通用命令栈，前端入口已隐藏，避免误导 | P1：若要做，先从时间线编辑局部 undo/redo 状态机开始 |
+| G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新 `PreviewTimelinePane` 已通过时间线片段点击绑定 `SelectTimelineSegmentCommand`，顶部接入删除/锁定/应用/撤销/重做/重生预览命令，底部显示选中片段文件名、起止时间、锁定状态、撤销、重做、吸附和重生预览编辑行 | `EditableClipSegmentItem`、`SelectTimelineSegment`、`ToggleSelectedSegmentLock`、`DeleteSegment`、`ApplySegmentEdits`、`UndoTimelineEdit`、`RedoTimelineEdit`、`SnapSelectedSegmentToRhythm`、`RegenerateCurrentTaskPreview` 已存在并接入当前任务 `MixPlan` | 已接通；用户可在新时间线完成片段级微调并影响预览/渲染使用的计划 | 已完成并有 XAML 绑定测试；局部撤销/重做按 G-18 覆盖 |
+| G-18 | 撤销/重做 | 用户功能 | 新 `PreviewTimelinePane` 时间线工具栏和片段编辑行已接入撤销/重做按钮，提示其只覆盖当前任务的时间线片段编辑 | 通过 `TimelineEditSnapshot` 局部快照保存当前任务的片段列表、转场提示、节拍点和选中片段；覆盖应用微调、删除、锁定、移动和吸附，不引入全局命令栈 | 时间线局部 undo/redo 已接通；仍不伪装成全应用撤销功能 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续若要全局撤销需另建跨模块命令栈 |
 | G-19 | 时间线吸附 | 用户功能 | 新时间线片段编辑行已新增“吸附”按钮和状态文本，可将选中片段的输出终点吸附到最近节拍切点 | `AudioBeatPlanner.FindNearestBeatPoint`、`BeatSyncMaxOffsetSeconds`、`MixPlan.RhythmPoints` 已复用；吸附后回写片段终点并保留对应 rhythm point | 基础时间线吸附已产品化；当前只处理选中片段终点到节拍切点，不做整条时间线批量重排 | 已完成并有 ViewModel/XAML 测试；后续可扩展片段边界拖拽吸附和片段边界互吸 |
 | G-20 | 转场/特效轨道 | 用户功能 | 新工作台右侧 AI 设置区已接转场类型和概率；没有暴露可编辑转场/特效轨道 | `OutputPlanner`、`AddTargetModeTransitions`、`MixRuleEngine`、`OutputVideoPlan.Transitions` 已能生成转场提示；未发现逐转场编辑模型 | 转场生成已接通，特效轨道和逐项编辑仍缺产品模型 | 保留转场参数；P2 再定义可编辑转场/特效轨道 |
 | G-21 | 生成任务、预览、批量渲染 | 用户功能 | 新工作台 `AiTaskResultsPane` 已接 `GenerateTaskListCommand`、`GeneratePreviewCommand`、`StartBatchRenderCommand` | `AutoMixPlanner`、`OutputPlanner`、渲染流程和任务模型已存在 | 基本连通 | 保留；需要在失败时给用户化错误和修复建议 |
@@ -266,7 +266,7 @@ Debug 层保留：
 
 - 操作后影响当前任务 `MixPlan`。
 - 操作后预览和最终渲染使用修改后的计划。
-- 撤销/重做能覆盖片段级编辑。
+- 撤销/重做已覆盖当前任务内的片段级编辑、删除、锁定、移动和吸附；不承担全应用撤销语义。
 
 ### P1-3 队列暂停语义修正
 

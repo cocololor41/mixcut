@@ -3541,6 +3541,11 @@ public class P0P1CleanupTests
         Assert.Contains("IsChecked=\"{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Command=\"{Binding ToggleSelectedSegmentLockCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ApplySegmentEditsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding UndoTimelineEditCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding RedoTimelineEditCommand}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding TimelineEditHistoryStatusText}\"", pane);
+        Assert.Contains("Text=\"撤销\" FontSize=\"10\"", pane);
+        Assert.Contains("Text=\"重做\" FontSize=\"10\"", pane);
         Assert.Contains("Command=\"{Binding SnapSelectedSegmentToRhythmCommand}\"", pane);
         Assert.Contains("Text=\"吸附\" FontSize=\"10\"", pane);
         Assert.Contains("Text=\"{Binding TimelineSnapStatusText}\"", pane);
@@ -3588,6 +3593,64 @@ public class P0P1CleanupTests
         Assert.Contains("2.40s", vm.TimelineSnapStatusText);
         Assert.Equal(1, vm.SelectedEditableSegment?.Index);
         Assert.True(vm.SnapSelectedSegmentToRhythmCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public void MainViewModel_TimelineUndoRedo_RestoresSegmentEditSnapshot()
+    {
+        using var vm = new MainViewModel();
+        var sourcePath = @"C:\media\source.mp4";
+        vm.VideoMaterials.Add(new MediaInfo
+        {
+            Path = sourcePath,
+            FileName = "source.mp4",
+            Duration = 12
+        });
+
+        var task = new MixTask
+        {
+            TaskId = "task_undo",
+            MixPlan = new MixPlan
+            {
+                RhythmPoints = new List<double> { 1.8 },
+                Transitions = new List<TransitionHint>
+                {
+                    new() { SegmentIndex = 0, TransitionType = "fade", DurationSeconds = 0.2 }
+                },
+                Segments = new List<ClipSegment>
+                {
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 0, SourceEndSeconds = 2, Order = 0 },
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 5, SourceEndSeconds = 7, Order = 1 }
+                }
+            }
+        };
+
+        vm.SelectedTask = task;
+        vm.SelectedEditableSegment!.SourceEndSeconds = 3;
+        vm.ApplySegmentEditsCommand.Execute(null);
+
+        Assert.Equal(3, task.MixPlan!.Segments[0].SourceEndSeconds, precision: 6);
+        Assert.Empty(task.MixPlan.RhythmPoints);
+        Assert.True(vm.UndoTimelineEditCommand.CanExecute(null));
+        Assert.False(vm.RedoTimelineEditCommand.CanExecute(null));
+        Assert.Contains("可撤销", vm.TimelineEditHistoryStatusText);
+
+        vm.UndoTimelineEditCommand.Execute(null);
+
+        Assert.Equal(2, task.MixPlan.Segments[0].SourceEndSeconds, precision: 6);
+        Assert.Equal(1.8, Assert.Single(task.MixPlan.RhythmPoints), precision: 6);
+        Assert.Equal("fade", Assert.Single(task.MixPlan.Transitions).TransitionType);
+        Assert.False(vm.UndoTimelineEditCommand.CanExecute(null));
+        Assert.True(vm.RedoTimelineEditCommand.CanExecute(null));
+        Assert.Contains("已撤销", vm.TimelineEditHistoryStatusText);
+
+        vm.RedoTimelineEditCommand.Execute(null);
+
+        Assert.Equal(3, task.MixPlan.Segments[0].SourceEndSeconds, precision: 6);
+        Assert.Empty(task.MixPlan.RhythmPoints);
+        Assert.True(vm.UndoTimelineEditCommand.CanExecute(null));
+        Assert.False(vm.RedoTimelineEditCommand.CanExecute(null));
+        Assert.Contains("已重做", vm.TimelineEditHistoryStatusText);
     }
 
     [Fact]

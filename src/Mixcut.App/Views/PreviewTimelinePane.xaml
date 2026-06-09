@@ -328,6 +328,24 @@
                                             Style="{StaticResource Component.IconButton}"
                                             Padding="0"
                                             Margin="7,0,0,0"
+                                            Command="{Binding UndoTimelineEditCommand}"
+                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                        <TextBlock Text="&#xE7A7;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                    </Button>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
+                                            Command="{Binding RedoTimelineEditCommand}"
+                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                        <TextBlock Text="&#xE7A6;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                    </Button>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
                                             Command="{Binding DeleteSegmentCommand}"
                                             ToolTip="删除当前选中的时间线片段">
                                         <TextBlock Text="&#xE74D;" Style="{StaticResource SmallIconText}" FontSize="12" />
@@ -620,6 +638,8 @@
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
+                                        <ColumnDefinition Width="58" />
+                                        <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="74" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding SelectedEditableSegment.SourceFileName}"
@@ -653,11 +673,31 @@
                                             MinWidth="0"
                                             Padding="6,0"
                                             Margin="6,0,0,0"
+                                            Command="{Binding UndoTimelineEditCommand}"
+                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                        <TextBlock Text="撤销" FontSize="10" />
+                                    </Button>
+                                    <Button Grid.Column="5"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
+                                            Command="{Binding RedoTimelineEditCommand}"
+                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                        <TextBlock Text="重做" FontSize="10" />
+                                    </Button>
+                                    <Button Grid.Column="6"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
                                             Command="{Binding ApplySegmentEditsCommand}"
                                             ToolTip="应用当前片段起止时间和锁定状态">
                                         <TextBlock Text="应用" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="5"
+                                    <Button Grid.Column="7"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -667,7 +707,7 @@
                                             ToolTip="{Binding TimelineSnapStatusText}">
                                         <TextBlock Text="吸附" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="6"
+                                    <Button Grid.Column="8"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -677,7 +717,7 @@
                                             ToolTip="删除当前选中的时间线片段">
                                         <TextBlock Text="删除" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="7"
+                                    <Button Grid.Column="9"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -688,7 +728,7 @@
                                         <TextBlock Text="重生预览" FontSize="10" />
                                     </Button>
                                     <TextBlock Grid.Row="1"
-                                               Grid.ColumnSpan="8"
+                                               Grid.ColumnSpan="10"
                                                Text="{Binding TimelineSnapStatusText}"
                                                Foreground="{StaticResource WorkbenchTextMuted}"
                                                FontSize="10"

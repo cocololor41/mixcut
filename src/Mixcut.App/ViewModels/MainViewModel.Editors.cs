@@ -17,6 +17,11 @@ namespace Mixcut.App.ViewModels;
 
 public partial class MainViewModel
 {
+    private const int TimelineEditHistoryLimit = 30;
+    private readonly List<TimelineEditSnapshot> _timelineUndoHistory = new();
+    private readonly List<TimelineEditSnapshot> _timelineRedoHistory = new();
+    private bool _suppressTimelineHistoryCapture;
+
     [RelayCommand]
     private void OpenSubtitleEditor()
     {
@@ -287,7 +292,7 @@ public partial class MainViewModel
             return;
 
         SelectedEditableSegment.Locked = !SelectedEditableSegment.Locked;
-        ApplySegmentEdits();
+        ApplySegmentEditsCore("锁定/解锁片段", captureHistory: true);
     }
 
     partial void OnSelectedEditableSegmentChanged(EditableClipSegmentItem? value)
@@ -305,6 +310,7 @@ public partial class MainViewModel
         if (index < 0 || SelectedTask.MixPlan.Segments.Count <= 1)
             return;
 
+        AddTimelineUndoSnapshot("删除片段");
         SelectedTask.MixPlan.Segments.RemoveAt(index);
         RebuildPlanAfterSegmentEdit(SelectedTask);
     }
@@ -312,10 +318,18 @@ public partial class MainViewModel
     [RelayCommand]
     private void ApplySegmentEdits()
     {
+        ApplySegmentEditsCore("应用片段微调", captureHistory: true);
+    }
+
+    private void ApplySegmentEditsCore(string action, bool captureHistory)
+    {
         if (SelectedTask?.MixPlan == null)
             return;
 
-        for (var i = 0; i < EditableSegments.Count; i++)
+        if (captureHistory)
+            AddTimelineUndoSnapshot(action);
+
+        for (var i = 0; i < EditableSegments.Count && i < SelectedTask.MixPlan.Segments.Count; i++)
         {
             var edit = EditableSegments[i];
             var segment = SelectedTask.MixPlan.Segments[i];
@@ -388,8 +402,9 @@ public partial class MainViewModel
             return;
         }
 
+        AddTimelineUndoSnapshot("时间线吸附");
         SelectedEditableSegment.SourceEndSeconds = snappedEnd;
-        ApplySegmentEdits();
+        ApplySegmentEditsCore("时间线吸附", captureHistory: false);
 
         var preservedRhythmPoints = rhythmPoints.ToList();
         while (preservedRhythmPoints.Count <= index)
@@ -407,7 +422,7 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task RegenerateCurrentTaskPreview()
     {
-        ApplySegmentEdits();
+        ApplySegmentEditsCore("应用片段微调", captureHistory: true);
         await GeneratePreviewCommand.ExecuteAsync(null);
         if (SelectedTask != null)
             SelectedTask.NeedsPreviewRefresh = false;
@@ -423,13 +438,14 @@ public partial class MainViewModel
         if (index < 0 || target < 0 || target >= EditableSegments.Count)
             return;
 
+        AddTimelineUndoSnapshot(direction < 0 ? "上移片段" : "下移片段");
         (SelectedTask.MixPlan.Segments[index], SelectedTask.MixPlan.Segments[target]) =
             (SelectedTask.MixPlan.Segments[target], SelectedTask.MixPlan.Segments[index]);
         RebuildPlanAfterSegmentEdit(SelectedTask);
         SelectedEditableSegment = EditableSegments.ElementAtOrDefault(target);
     }
 
-    private void RebuildPlanAfterSegmentEdit(MixTask task)
+    private void RebuildPlanAfterSegmentEdit(MixTask task, bool preserveRhythmPoints = false)
     {
         if (task.MixPlan == null)
             return;
@@ -440,7 +456,8 @@ public partial class MainViewModel
         task.MixPlan.Transitions = task.MixPlan.Transitions
             .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < Math.Max(0, task.MixPlan.Segments.Count - 1))
             .ToList();
-        task.MixPlan.RhythmPoints.Clear();
+        if (!preserveRhythmPoints)
+            task.MixPlan.RhythmPoints.Clear();
         task.PreviewPath = null;
         task.QualityCheck = null;
         task.IsModified = true;
@@ -451,7 +468,138 @@ public partial class MainViewModel
         RefreshEditableSegments();
         RefreshTimelinePresentation();
         RefreshTaskDashboard();
+        RefreshTimelineEditHistoryState();
     }
+
+    [RelayCommand(CanExecute = nameof(CanUndoTimelineEdit))]
+    private void UndoTimelineEdit()
+    {
+        if (SelectedTask?.MixPlan == null || _timelineUndoHistory.Count == 0)
+            return;
+
+        var task = SelectedTask;
+        var snapshot = _timelineUndoHistory[^1];
+        if (!string.Equals(snapshot.TaskId, task.TaskId, StringComparison.Ordinal))
+        {
+            ClearTimelineEditHistory();
+            return;
+        }
+
+        _timelineUndoHistory.RemoveAt(_timelineUndoHistory.Count - 1);
+        _timelineRedoHistory.Add(CaptureTimelineSnapshot(task, snapshot.Action));
+        RestoreTimelineSnapshot(task, snapshot);
+        TimelineEditHistoryStatusText = $"已撤销：{snapshot.Action}";
+        RefreshTimelineEditHistoryState(keepCurrentMessage: true);
+    }
+
+    private bool CanUndoTimelineEdit() => SelectedTask != null &&
+        _timelineUndoHistory.Any(snapshot => string.Equals(snapshot.TaskId, SelectedTask.TaskId, StringComparison.Ordinal));
+
+    [RelayCommand(CanExecute = nameof(CanRedoTimelineEdit))]
+    private void RedoTimelineEdit()
+    {
+        if (SelectedTask?.MixPlan == null || _timelineRedoHistory.Count == 0)
+            return;
+
+        var task = SelectedTask;
+        var snapshot = _timelineRedoHistory[^1];
+        if (!string.Equals(snapshot.TaskId, task.TaskId, StringComparison.Ordinal))
+        {
+            ClearTimelineEditHistory();
+            return;
+        }
+
+        _timelineRedoHistory.RemoveAt(_timelineRedoHistory.Count - 1);
+        _timelineUndoHistory.Add(CaptureTimelineSnapshot(task, snapshot.Action));
+        RestoreTimelineSnapshot(task, snapshot);
+        TimelineEditHistoryStatusText = $"已重做：{snapshot.Action}";
+        RefreshTimelineEditHistoryState(keepCurrentMessage: true);
+    }
+
+    private bool CanRedoTimelineEdit() => SelectedTask != null &&
+        _timelineRedoHistory.Any(snapshot => string.Equals(snapshot.TaskId, SelectedTask.TaskId, StringComparison.Ordinal));
+
+    private void AddTimelineUndoSnapshot(string action)
+    {
+        if (_suppressTimelineHistoryCapture || SelectedTask?.MixPlan == null)
+            return;
+
+        _timelineUndoHistory.Add(CaptureTimelineSnapshot(SelectedTask, action));
+        if (_timelineUndoHistory.Count > TimelineEditHistoryLimit)
+            _timelineUndoHistory.RemoveAt(0);
+        _timelineRedoHistory.Clear();
+        TimelineEditHistoryStatusText = $"可撤销：{action}";
+        RefreshTimelineEditHistoryState(keepCurrentMessage: true);
+    }
+
+    private TimelineEditSnapshot CaptureTimelineSnapshot(MixTask task, string action)
+    {
+        var selectedIndex = SelectedEditableSegment == null ? -1 : EditableSegments.IndexOf(SelectedEditableSegment);
+        return new TimelineEditSnapshot(
+            task.TaskId,
+            action,
+            task.MixPlan?.Segments.Select(CloneClipSegment).ToList() ?? new List<ClipSegment>(),
+            task.MixPlan?.Transitions.Select(CloneTimelineTransitionHint).ToList() ?? new List<TransitionHint>(),
+            task.MixPlan?.RhythmPoints.ToList() ?? new List<double>(),
+            selectedIndex);
+    }
+
+    private void RestoreTimelineSnapshot(MixTask task, TimelineEditSnapshot snapshot)
+    {
+        if (task.MixPlan == null)
+            return;
+
+        _suppressTimelineHistoryCapture = true;
+        try
+        {
+            task.MixPlan.Segments = snapshot.Segments.Select(CloneClipSegment).ToList();
+            task.MixPlan.Transitions = snapshot.Transitions.Select(CloneTimelineTransitionHint).ToList();
+            task.MixPlan.RhythmPoints = snapshot.RhythmPoints.ToList();
+            RebuildPlanAfterSegmentEdit(task, preserveRhythmPoints: true);
+            SelectedEditableSegment = EditableSegments.ElementAtOrDefault(snapshot.SelectedIndex) ?? EditableSegments.FirstOrDefault();
+            RefreshTimelineEditHistoryState(keepCurrentMessage: true);
+        }
+        finally
+        {
+            _suppressTimelineHistoryCapture = false;
+        }
+    }
+
+    private void ClearTimelineEditHistory()
+    {
+        _timelineUndoHistory.Clear();
+        _timelineRedoHistory.Clear();
+        TimelineEditHistoryStatusText = "撤销/重做仅覆盖当前任务的时间线片段编辑";
+        RefreshTimelineEditHistoryState(keepCurrentMessage: true);
+    }
+
+    private void RefreshTimelineEditHistoryState(bool keepCurrentMessage = false)
+    {
+        UndoTimelineEditCommand.NotifyCanExecuteChanged();
+        RedoTimelineEditCommand.NotifyCanExecuteChanged();
+
+        if (keepCurrentMessage)
+            return;
+
+        TimelineEditHistoryStatusText = _timelineUndoHistory.Count > 0
+            ? $"可撤销 {_timelineUndoHistory.Count} 步，可重做 {_timelineRedoHistory.Count} 步"
+            : "撤销/重做仅覆盖当前任务的时间线片段编辑";
+    }
+
+    private static TransitionHint CloneTimelineTransitionHint(TransitionHint hint) => new()
+    {
+        SegmentIndex = hint.SegmentIndex,
+        TransitionType = hint.TransitionType,
+        DurationSeconds = hint.DurationSeconds
+    };
+
+    private sealed record TimelineEditSnapshot(
+        string TaskId,
+        string Action,
+        List<ClipSegment> Segments,
+        List<TransitionHint> Transitions,
+        List<double> RhythmPoints,
+        int SelectedIndex);
 
     private bool CanSnapSelectedSegmentToRhythm()
     {
