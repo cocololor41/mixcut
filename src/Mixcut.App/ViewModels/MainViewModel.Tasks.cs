@@ -969,6 +969,28 @@ public partial class MainViewModel
 
     private bool CanOpenLatestOutputPlanAudit() => HasOutputPlanAudit;
 
+    [RelayCommand(CanExecute = nameof(CanOpenLatestOutputPlanEvaluationReport))]
+    private void OpenLatestOutputPlanEvaluationReport()
+    {
+        if (!CanOpenLatestOutputPlanEvaluationReport())
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(LastOutputPlanEvaluationReportPath)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"打开 A/B 评估报告失败: {ex.Message}");
+            MessageBox.Show($"无法打开 A/B 评估报告：{ex.Message}", "A/B 评估", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private bool CanOpenLatestOutputPlanEvaluationReport() => HasOutputPlanEvaluationReport;
+
     [RelayCommand]
     private void OpenOutputDirectory()
     {
@@ -2395,6 +2417,7 @@ public partial class MainViewModel
 
         var report = new OutputPlanEvaluationService().Evaluate(inputs.ToArray());
         var path = new OutputPlanEvaluationReportService(_logManager).WriteReport(report, outputPlanId);
+        LastOutputPlanEvaluationReportPath = path;
         WriteDiagnostic(
             DiagnosticLogLevel.Information,
             "generation.evaluation.report.write",

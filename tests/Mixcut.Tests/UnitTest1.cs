@@ -3387,6 +3387,17 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesOutputPlanEvaluationReportDiagnosticEntry()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Command=\"{Binding OpenLatestOutputPlanEvaluationReportCommand}\"", pane);
+        Assert.Contains("Text=\"A/B 报告\"", pane);
+        Assert.Contains("ToolTip=\"打开最新 A/B 输出方案评估报告，高级诊断入口\"", pane);
+    }
+
+    [Fact]
     public void SettingsWindow_ExposesLocalModelManagementControls()
     {
         var settings = File.ReadAllText(FindRepositoryFile(Path.Combine(
@@ -4170,6 +4181,31 @@ public class P0P1CleanupTests
 
             Assert.True(vm.HasOutputPlanAudit);
             Assert.True(vm.OpenLatestOutputPlanAuditCommand.CanExecute(null));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OpenLatestOutputPlanEvaluationReportCommand_EnabledOnlyWhenLatestReportExists()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var reportPath = Path.Combine(root, "output-plan-evaluation-latest.json");
+            using var vm = new MainViewModel();
+
+            vm.LastOutputPlanEvaluationReportPath = reportPath;
+            Assert.False(vm.HasOutputPlanEvaluationReport);
+            Assert.False(vm.OpenLatestOutputPlanEvaluationReportCommand.CanExecute(null));
+
+            File.WriteAllText(reportPath, "{}");
+            vm.LastOutputPlanEvaluationReportPath = reportPath;
+
+            Assert.True(vm.HasOutputPlanEvaluationReport);
+            Assert.True(vm.OpenLatestOutputPlanEvaluationReportCommand.CanExecute(null));
         }
         finally
         {

@@ -93,7 +93,7 @@
 | D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台结果卡保留“审计”按钮打开完整 JSON，同时展示 `OutputValidationUserSummaryText` 和 `OutputValidationUserDetailText` 用户层摘要 | `OutputValidationAuditService` 已存在；`OutputVideoInfo` 已把质量状态、目标模式验证、音频/语义/slot 摘要转成用户可读详情 | Debug 文件可达，用户层摘要已接通 | 完整 JSON 保留高级入口；后续可做独立验证详情窗口 |
 | D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 均有入口 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在 | 基本连通 | 保留在诊断区，不进入普通用户主流程 |
 | D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台日志区已显示当前任务 `SelectedFfmpegLog` 卡片，并保留“日志目录”打开完整文件 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog`、`SelectedFfmpegLog` 已存在 | Debug 能力已从旧面板迁入新工作台；完整文件仍走日志目录 | 已完成并有 XAML/ViewModel 测试；后续可补复制日志尾部按钮 |
-| D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
+| D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 新工作台日志/诊断区已新增“A/B 报告”入口，可打开最近一次输出方案评估报告 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在；`WriteOutputPlanEvaluationReport` 写入后刷新 `LastOutputPlanEvaluationReportPath` | Debug 报告可从主工作台高级诊断区到达；仍不是普通用户解释页 | 已完成基础入口并有 ViewModel/XAML 测试；完整高级评估页仍作为 P2 |
 | M-01 | 生成解释页 | 混合功能 | 任务卡和结果卡已接 `ShowTaskGenerationExplanationCommand`、`ShowOutputGenerationExplanationCommand`，打开 `GenerationExplanationWindow` 展示用户层摘要和分节解释 | audit 包含 profile、slot、候选、fallback、音频、质量字段；`GenerationExplanationViewModel` 将任务/输出转成用户可读条目 | 用户化解释页已接通；完整 JSON 仍作为高级入口 | 已完成并有 ViewModel/模板测试；后续可细化逐 slot 可视化 |
 | M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`；结果卡新增输出验证用户摘要和详情 tooltip；“详情”按钮进入生成解释页展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在；`OutputVideoInfo.OutputValidationNextStepText` 给出用户下一步动作 | 用户层摘要、结果详情入口和 Debug 分层已接通；独立质量详情页仍可增强 | 已完成基础用户提示并有测试覆盖；后续补独立质量详情窗口和重试入口 |
 | M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台 AI 设置区已显示 `LocalAiUserStatusText` 和 `LocalAiUserNextStepText`；设置页继续展示 `LocalAiPolicySummaryText`、`LocalAiPolicyFallbackText` 和 provider fallback 明细 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在；ViewModel 将 plan 转成用户层可用/降级/下一步建议 | 用户层说明已接通，Debug 明细仍保留在设置页和 audit | 已完成并有 ViewModel/XAML 绑定测试；后续可把 provider fallback 做成高级展开 |
@@ -314,7 +314,8 @@ Debug 层保留：
 建议：
 
 - 不进入普通用户主流程。
-- 可做高级/实验面板。
+- 当前已在新工作台日志/诊断区提供“A/B 报告”高级入口。
+- 后续可继续做高级/实验面板。
 - 展示 audio matched rate、fallback count、score comparison 等摘要。
 
 ### P2-2 首页、账户、存储状态

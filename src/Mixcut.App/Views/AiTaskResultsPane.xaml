@@ -955,6 +955,14 @@
                                             Height="28"
                                             Padding="8,0"
                                             Margin="0,0,6,0"
+                                            Command="{Binding OpenLatestOutputPlanEvaluationReportCommand}"
+                                            ToolTip="打开最新 A/B 输出方案评估报告，高级诊断入口">
+                                        <TextBlock Text="A/B 报告" />
+                                    </Button>
+                                    <Button Style="{StaticResource Component.SecondaryButton}"
+                                            Height="28"
+                                            Padding="8,0"
+                                            Margin="0,0,6,0"
                                             Command="{Binding OpenLogDirectoryCommand}"
                                             ToolTip="打开日志目录">
                                         <TextBlock Text="日志目录" />

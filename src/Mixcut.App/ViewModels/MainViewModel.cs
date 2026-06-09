@@ -379,6 +379,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string _lastOutputPlanAuditPath = string.Empty;
 
     [ObservableProperty]
+    private string _lastOutputPlanEvaluationReportPath = string.Empty;
+
+    [ObservableProperty]
     private ObservableCollection<AudioLibraryAssetItem> _audioLibraryItems = new();
 
     private List<AudioLibraryAssetItem> _allAudioLibraryItems = new();
@@ -475,6 +478,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasAudioLibraryItems => AudioLibraryItems.Count > 0;
     public bool HasOutputPlanAudit => !string.IsNullOrWhiteSpace(LastOutputPlanAuditPath) &&
         File.Exists(LastOutputPlanAuditPath);
+    public bool HasOutputPlanEvaluationReport => !string.IsNullOrWhiteSpace(LastOutputPlanEvaluationReportPath) &&
+        File.Exists(LastOutputPlanEvaluationReportPath);
     public bool HasSubtitleCues => SubtitleCues.Count > 0;
     public bool HasEditableSegments => EditableSegments.Count > 0;
     public bool HasShortVideoCandidates => ShortVideoCandidates.Count > 0;
@@ -483,6 +488,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasOutputPlanAudit));
         OpenLatestOutputPlanAuditCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnLastOutputPlanEvaluationReportPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasOutputPlanEvaluationReport));
+        OpenLatestOutputPlanEvaluationReportCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedTaskChanged(MixTask? value)
