@@ -31,7 +31,16 @@ public partial class MainViewModel
         MarkUiActivity($"PlayAudioMaterial:{audio.Title}");
         ShowVideoSurface = false;
         PlayMedia(audio.LocalPath);
-        PreviewTitle = $"音频试听 — {audio.Title}";
+        PreviewTitle = $"音频试听 - {audio.Title}";
+    }
+
+    [RelayCommand]
+    private void PreviewAudioMaterial(AudioAsset? audio)
+    {
+        if (audio == null)
+            return;
+
+        PlayAudioMaterial(audio);
     }
 
     /// <summary>双击任务队列中的已完成任务时，将成片加载到右侧预览区。</summary>

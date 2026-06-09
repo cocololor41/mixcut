@@ -13,7 +13,12 @@
                     <ColumnDefinition Width="28" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="56" />
+                    <ColumnDefinition Width="46" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="22" />
+                </Grid.RowDefinitions>
                 <Path Data="M 9 8 L 9 22 C 7.5 21.2 6 21 4.8 21.4 C 2.8 22 1.8 23.6 2.4 25 C 3.1 26.7 5.6 26.9 7.6 25.8 C 9.3 24.9 10 23.6 10 21.8 L 10 10 L 21 8 L 21 19 C 19.5 18.3 18 18.2 16.7 18.6 C 14.6 19.2 13.6 20.9 14.4 22.4 C 15.2 24 17.7 24.1 19.7 23 C 21.2 22.1 22 20.8 22 19 L 22 5 Z"
                       Fill="{StaticResource WorkbenchCyan}"
                       Stretch="Uniform"
@@ -30,6 +35,29 @@
                            FontSize="10"
                            HorizontalAlignment="Right"
                            VerticalAlignment="Center" />
+                <Button Grid.Column="3"
+                        Style="{StaticResource Component.SecondaryButton}"
+                        Height="22"
+                        MinWidth="0"
+                        Padding="6,0"
+                        Command="{Binding DataContext.PreviewAudioMaterialCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        CommandParameter="{Binding}"
+                        ToolTip="试听当前音频素材">
+                    <TextBlock Text="试听" FontSize="10" />
+                </Button>
+                <Border Grid.Row="1"
+                        Grid.Column="1"
+                        Grid.ColumnSpan="3"
+                        Height="18"
+                        Background="#0B171F"
+                        BorderBrush="#1E3444"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Margin="0,6,0,0"
+                        ClipToBounds="True"
+                        ToolTip="{Binding WaveformPath}">
+                    <Image Source="{Binding WaveformPath}" Stretch="Fill" />
+                </Border>
             </Grid>
         </Border>
     </DataTemplate>

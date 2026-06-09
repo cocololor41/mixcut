@@ -4482,12 +4482,25 @@ public class P0P1CleanupTests
         Assert.Contains("Visibility=\"{Binding ShowFilteredAudioMaterialList", pane);
         Assert.Contains("ItemTemplate=\"{StaticResource MaterialVideoListItemTemplate}\"", pane);
         Assert.Contains("ItemTemplate=\"{StaticResource MaterialAudioListItemTemplate}\"", pane);
+        Assert.Contains("Source=\"{Binding WaveformPath}\"", pane);
+        Assert.Contains("Command=\"{Binding DataContext.PreviewAudioMaterialCommand", pane);
         Assert.Contains("Visibility=\"{Binding ShowVideoMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding ShowAudioMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding HasMaterialImportFeedback", pane);
         Assert.Contains("Text=\"{Binding MaterialImportFeedbackSummaryText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialImportFeedbackItems}\"", pane);
         Assert.Contains("Command=\"{Binding ClearMaterialImportFeedbackCommand}\"", pane);
+    }
+
+    [Fact]
+    public void AudioCardTemplates_ExposeWaveformAndPreviewCommand()
+    {
+        var templates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "AudioCardTemplates.xaml")));
+
+        Assert.Contains("Source=\"{Binding WaveformPath}\"", templates);
+        Assert.Contains("Command=\"{Binding DataContext.PreviewAudioMaterialCommand", templates);
+        Assert.Contains("CommandParameter=\"{Binding}\"", templates);
     }
 
     [Fact]
