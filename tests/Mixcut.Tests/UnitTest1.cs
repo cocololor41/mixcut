@@ -3459,6 +3459,28 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesOutputDirectoryAndEncodingControls()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Text=\"{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Command=\"{Binding BrowseOutputDirectoryCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenOutputDirectoryCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenSettingsCommand}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding OutputFormatNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding OutputFormatIndex}\"", pane);
+        Assert.Contains("IsChecked=\"{Binding EnableOutputCompression}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding CompressionOutputResolutionIndex}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding CompressionModeIndex}\"", pane);
+        Assert.Contains("IsEnabled=\"{Binding EnableOutputCompression}\"", pane);
+        Assert.Contains("Command=\"{Binding SetCompressionQualityCommand}\"", pane);
+        Assert.Contains("CommandParameter=\"0\"", pane);
+        Assert.Contains("CommandParameter=\"1\"", pane);
+        Assert.Contains("CommandParameter=\"2\"", pane);
+    }
+
+    [Fact]
     public void WorkbenchCards_ShowUserFacingQualityActions()
     {
         var taskCards = File.ReadAllText(FindRepositoryFile(Path.Combine(

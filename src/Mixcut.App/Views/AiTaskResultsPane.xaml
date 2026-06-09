@@ -579,7 +579,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="32" />
-                                <RowDefinition Height="126" />
+                                <RowDefinition Height="178" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid>
@@ -598,6 +598,13 @@
                                                        Margin="0,0,6,0" />
                                             <TextBlock Text="输出目录" />
                                         </StackPanel>
+                                    </Button>
+                                    <Button Style="{StaticResource Component.SecondaryButton}"
+                                            Height="30"
+                                            Padding="10,0"
+                                            Command="{Binding OpenSettingsCommand}"
+                                            ToolTip="打开完整导出与编码设置">
+                                        <TextBlock Text="导出设置" />
                                     </Button>
                                 </StackPanel>
                             </Grid>
@@ -628,6 +635,9 @@
                                 </Grid>
                                 <Grid Grid.Column="1">
                                     <Grid.RowDefinitions>
+                                        <RowDefinition Height="26" />
+                                        <RowDefinition Height="26" />
+                                        <RowDefinition Height="26" />
                                         <RowDefinition Height="26" />
                                         <RowDefinition Height="26" />
                                         <RowDefinition Height="*" />
@@ -699,7 +709,135 @@
                                             <TextBlock Text="导出" FontSize="10" />
                                         </Button>
                                     </Grid>
-                                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                                    <Grid Grid.Row="2" Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="54" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="目录"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="1"
+                                                 Height="22"
+                                                 FontSize="10"
+                                                 VerticalContentAlignment="Center"
+                                                 Text="{Binding OutputDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="{Binding OutputDirectory}" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Height="22"
+                                                MinWidth="0"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding BrowseOutputDirectoryCommand}"
+                                                ToolTip="选择输出目录">
+                                            <TextBlock Text="选" FontSize="10" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid Grid.Row="3" Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="54" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="54" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="格式"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center" />
+                                        <ComboBox Grid.Column="1"
+                                                  Height="22"
+                                                  FontSize="10"
+                                                  ItemsSource="{Binding OutputFormatNames}"
+                                                  SelectedIndex="{Binding OutputFormatIndex}"
+                                                  ToolTip="输出文件格式" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="规格"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0" />
+                                        <ComboBox Grid.Column="3"
+                                                  Height="22"
+                                                  FontSize="10"
+                                                  SelectedIndex="{Binding CompressionOutputResolutionIndex}"
+                                                  ToolTip="{Binding OutputResolutionText}">
+                                            <ComboBoxItem Content="默认竖屏" />
+                                            <ComboBoxItem Content="竖屏 1080" />
+                                            <ComboBoxItem Content="竖屏 720" />
+                                            <ComboBoxItem Content="横屏 1080" />
+                                            <ComboBoxItem Content="横屏 720" />
+                                            <ComboBoxItem Content="方形 1080" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid Grid.Row="4" Margin="0,7,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="54" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="54" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Content="压缩"
+                                                  IsChecked="{Binding EnableOutputCompression}"
+                                                  Foreground="{StaticResource WorkbenchTextMuted}"
+                                                  FontSize="10"
+                                                  VerticalAlignment="Center"
+                                                  ToolTip="启用或关闭输出压缩" />
+                                        <ComboBox Grid.Column="1"
+                                                  Height="22"
+                                                  FontSize="10"
+                                                  SelectedIndex="{Binding CompressionModeIndex}"
+                                                  IsEnabled="{Binding EnableOutputCompression}"
+                                                  ToolTip="{Binding CompressionSummaryText}">
+                                            <ComboBoxItem Content="智能推荐" />
+                                            <ComboBoxItem Content="优先清晰" />
+                                            <ComboBoxItem Content="平衡模式" />
+                                            <ComboBoxItem Content="优先体积" />
+                                            <ComboBoxItem Content="自定义" />
+                                        </ComboBox>
+                                        <TextBlock Grid.Column="2"
+                                                   Text="画质"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0" />
+                                        <UniformGrid Grid.Column="3"
+                                                     Columns="3"
+                                                     IsEnabled="{Binding EnableOutputCompression}">
+                                            <Button Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="22"
+                                                    MinWidth="0"
+                                                    Padding="4,0"
+                                                    Margin="0,0,4,0"
+                                                    Command="{Binding SetCompressionQualityCommand}"
+                                                    CommandParameter="0"
+                                                    ToolTip="优先清晰">
+                                                <TextBlock Text="高" FontSize="10" />
+                                            </Button>
+                                            <Button Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="22"
+                                                    MinWidth="0"
+                                                    Padding="4,0"
+                                                    Margin="0,0,4,0"
+                                                    Command="{Binding SetCompressionQualityCommand}"
+                                                    CommandParameter="1"
+                                                    ToolTip="平衡画质和体积">
+                                                <TextBlock Text="中" FontSize="10" />
+                                            </Button>
+                                            <Button Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="22"
+                                                    MinWidth="0"
+                                                    Padding="4,0"
+                                                    Command="{Binding SetCompressionQualityCommand}"
+                                                    CommandParameter="2"
+                                                    ToolTip="优先节省空间">
+                                                <TextBlock Text="小" FontSize="10" />
+                                            </Button>
+                                        </UniformGrid>
+                                    </Grid>
+                                    <Grid Grid.Row="5" Margin="0,8,0,0">
                                         <Grid.RowDefinitions>
                                             <RowDefinition Height="Auto" />
                                             <RowDefinition Height="*" />
