@@ -1042,6 +1042,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private EditableClipSegmentItem? _selectedEditableSegment;
 
     [ObservableProperty]
+    private string _timelineSnapStatusText = "选择时间线片段后可吸附到最近节拍切点";
+
+    [ObservableProperty]
     private ObservableCollection<ShortVideoCandidate> _shortVideoCandidates = new();
 
     [ObservableProperty]

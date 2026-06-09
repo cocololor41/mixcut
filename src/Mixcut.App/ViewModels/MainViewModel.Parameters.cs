@@ -225,6 +225,11 @@ public partial class MainViewModel
         ScheduleBeatDetectionForCurrentBgm();
     }
 
+    partial void OnBeatSyncMaxOffsetSecondsChanged(double value)
+    {
+        RefreshTimelineSnapState();
+    }
+
     partial void OnBeatRmsSensitivityDbChanged(double value)
     {
         ScheduleBeatDetectionForCurrentBgm();

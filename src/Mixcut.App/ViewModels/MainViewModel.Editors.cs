@@ -7,6 +7,7 @@ using Mixcut.Core.Models.Publishing;
 using Mixcut.Core.Models.Quality;
 using Mixcut.Core.Models.Subtitles;
 using Mixcut.Core.Services;
+using Mixcut.Core.Services.Rhythm;
 using Mixcut.Core.Services.Subtitles;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Quality;
@@ -232,7 +233,9 @@ public partial class MainViewModel
         var task = SelectedTask;
         if (task?.MixPlan == null)
         {
+            SelectedEditableSegment = null;
             OnPropertyChanged(nameof(HasEditableSegments));
+            RefreshTimelineSnapState();
             return;
         }
 
@@ -258,6 +261,7 @@ public partial class MainViewModel
 
         SelectedEditableSegment = EditableSegments.FirstOrDefault();
         OnPropertyChanged(nameof(HasEditableSegments));
+        RefreshTimelineSnapState();
     }
 
     [RelayCommand]
@@ -284,6 +288,11 @@ public partial class MainViewModel
 
         SelectedEditableSegment.Locked = !SelectedEditableSegment.Locked;
         ApplySegmentEdits();
+    }
+
+    partial void OnSelectedEditableSegmentChanged(EditableClipSegmentItem? value)
+    {
+        RefreshTimelineSnapState();
     }
 
     [RelayCommand]
@@ -320,6 +329,79 @@ public partial class MainViewModel
 
         RebuildPlanAfterSegmentEdit(SelectedTask);
         Log($"已应用片段微调: {SelectedTask.TaskId}");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanSnapSelectedSegmentToRhythm))]
+    private void SnapSelectedSegmentToRhythm()
+    {
+        if (SelectedTask?.MixPlan == null || SelectedEditableSegment == null)
+            return;
+
+        var task = SelectedTask;
+        var index = EditableSegments.IndexOf(SelectedEditableSegment);
+        if (index < 0 || index >= EditableSegments.Count - 1)
+        {
+            TimelineSnapStatusText = "最后一个片段没有后续节拍切点可吸附";
+            return;
+        }
+
+        var rhythmPoints = task.MixPlan.RhythmPoints
+            .Where(point => point > 0)
+            .OrderBy(point => point)
+            .ToList();
+        if (rhythmPoints.Count == 0)
+        {
+            TimelineSnapStatusText = "当前任务没有可用节拍切点";
+            return;
+        }
+
+        var previousOutputSeconds = EditableSegments
+            .Take(index)
+            .Sum(item => Math.Max(0.2, item.DurationSeconds));
+        var currentOutputEndSeconds = previousOutputSeconds + Math.Max(0.2, SelectedEditableSegment.DurationSeconds);
+        var maxOffset = Math.Clamp(BeatSyncMaxOffsetSeconds, 0.05, 1.5);
+        var nearestCut = AudioBeatPlanner.FindNearestBeatPoint(currentOutputEndSeconds, rhythmPoints, maxOffset);
+
+        if (Math.Abs(nearestCut - currentOutputEndSeconds) <= 0.001)
+        {
+            TimelineSnapStatusText = $"未找到 {maxOffset:F2}s 范围内的节拍切点";
+            return;
+        }
+
+        var snappedDuration = nearestCut - previousOutputSeconds;
+        if (snappedDuration < 0.2)
+        {
+            TimelineSnapStatusText = "最近节拍点会导致片段过短，未吸附";
+            return;
+        }
+
+        var sourceDuration = SelectedEditableSegment.SourceDurationSeconds > 0
+            ? SelectedEditableSegment.SourceDurationSeconds
+            : double.MaxValue;
+        var snappedEnd = Math.Clamp(
+            SelectedEditableSegment.SourceStartSeconds + snappedDuration,
+            SelectedEditableSegment.SourceStartSeconds + 0.2,
+            sourceDuration);
+        if (Math.Abs(snappedEnd - SelectedEditableSegment.SourceEndSeconds) <= 0.001)
+        {
+            TimelineSnapStatusText = "当前片段终点已经对齐最近节拍切点";
+            return;
+        }
+
+        SelectedEditableSegment.SourceEndSeconds = snappedEnd;
+        ApplySegmentEdits();
+
+        var preservedRhythmPoints = rhythmPoints.ToList();
+        while (preservedRhythmPoints.Count <= index)
+            preservedRhythmPoints.Add(nearestCut);
+        preservedRhythmPoints[index] = nearestCut;
+        task.MixPlan!.RhythmPoints = preservedRhythmPoints;
+        SelectedEditableSegment = EditableSegments.ElementAtOrDefault(index);
+
+        TimelineSnapStatusText = $"已将片段 {index + 1} 终点吸附到 {nearestCut:F2}s 节拍切点";
+        RefreshTimelineSnapState(keepCurrentMessage: true);
+        RefreshTimelinePresentation();
+        Log($"时间线吸附：task={task.TaskId}, segment={index + 1}, cut={nearestCut:F2}s");
     }
 
     [RelayCommand]
@@ -369,6 +451,34 @@ public partial class MainViewModel
         RefreshEditableSegments();
         RefreshTimelinePresentation();
         RefreshTaskDashboard();
+    }
+
+    private bool CanSnapSelectedSegmentToRhythm()
+    {
+        if (SelectedTask?.MixPlan == null || SelectedEditableSegment == null)
+            return false;
+
+        var index = EditableSegments.IndexOf(SelectedEditableSegment);
+        return index >= 0 &&
+            index < EditableSegments.Count - 1 &&
+            SelectedTask.MixPlan.RhythmPoints.Count > 0;
+    }
+
+    private void RefreshTimelineSnapState(bool keepCurrentMessage = false)
+    {
+        SnapSelectedSegmentToRhythmCommand.NotifyCanExecuteChanged();
+        if (keepCurrentMessage)
+            return;
+
+        if (SelectedTask?.MixPlan?.RhythmPoints.Count > 0)
+        {
+            TimelineSnapStatusText = CanSnapSelectedSegmentToRhythm()
+                ? $"可吸附到最近节拍切点，阈值 {Math.Clamp(BeatSyncMaxOffsetSeconds, 0.05, 1.5):F2}s"
+                : "最后一个片段没有后续节拍切点可吸附";
+            return;
+        }
+
+        TimelineSnapStatusText = "当前任务没有可用节拍切点";
     }
 
     [RelayCommand]

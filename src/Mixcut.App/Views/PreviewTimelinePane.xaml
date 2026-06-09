@@ -399,7 +399,7 @@
                                     <RowDefinition Height="68" />
                                     <RowDefinition Height="58" />
                                     <RowDefinition Height="44" />
-                                    <RowDefinition Height="36" />
+                                    <RowDefinition Height="44" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0" Margin="82,0,0,0">
                                     <UniformGrid Columns="6" Margin="0,0,0,9">
@@ -608,11 +608,16 @@
                                 <Grid Grid.Row="4"
                                       Margin="82,5,0,0"
                                       Visibility="{Binding HasEditableSegments, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="24" />
+                                        <RowDefinition Height="14" />
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="70" />
                                         <ColumnDefinition Width="72" />
                                         <ColumnDefinition Width="60" />
+                                        <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="74" />
@@ -658,11 +663,21 @@
                                             MinWidth="0"
                                             Padding="6,0"
                                             Margin="6,0,0,0"
+                                            Command="{Binding SnapSelectedSegmentToRhythmCommand}"
+                                            ToolTip="{Binding TimelineSnapStatusText}">
+                                        <TextBlock Text="吸附" FontSize="10" />
+                                    </Button>
+                                    <Button Grid.Column="6"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
                                             Command="{Binding DeleteSegmentCommand}"
                                             ToolTip="删除当前选中的时间线片段">
                                         <TextBlock Text="删除" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="6"
+                                    <Button Grid.Column="7"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -672,6 +687,15 @@
                                             ToolTip="按当前片段微调重新生成预览">
                                         <TextBlock Text="重生预览" FontSize="10" />
                                     </Button>
+                                    <TextBlock Grid.Row="1"
+                                               Grid.ColumnSpan="8"
+                                               Text="{Binding TimelineSnapStatusText}"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="10"
+                                               VerticalAlignment="Center"
+                                               Margin="0,2,0,0"
+                                               TextTrimming="CharacterEllipsis"
+                                               ToolTip="{Binding TimelineSnapStatusText}" />
                                 </Grid>
                             </Grid>
                         </Grid>

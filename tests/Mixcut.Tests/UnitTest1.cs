@@ -3460,8 +3460,53 @@ public class P0P1CleanupTests
         Assert.Contains("IsChecked=\"{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Command=\"{Binding ToggleSelectedSegmentLockCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ApplySegmentEditsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding SnapSelectedSegmentToRhythmCommand}\"", pane);
+        Assert.Contains("Text=\"吸附\" FontSize=\"10\"", pane);
+        Assert.Contains("Text=\"{Binding TimelineSnapStatusText}\"", pane);
         Assert.Contains("Command=\"{Binding DeleteSegmentCommand}\"", pane);
         Assert.Contains("Command=\"{Binding RegenerateCurrentTaskPreviewCommand}\"", pane);
+    }
+
+    [Fact]
+    public void MainViewModel_SnapSelectedSegmentToRhythm_AdjustsSelectedSegmentEndToNearestCut()
+    {
+        using var vm = new MainViewModel();
+        var sourcePath = @"C:\media\source.mp4";
+        vm.VideoMaterials.Add(new MediaInfo
+        {
+            Path = sourcePath,
+            FileName = "source.mp4",
+            Duration = 12
+        });
+
+        var task = new MixTask
+        {
+            TaskId = "task_snap",
+            MixPlan = new MixPlan
+            {
+                RhythmPoints = new List<double> { 2.4 },
+                Segments = new List<ClipSegment>
+                {
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 0, SourceEndSeconds = 2, Order = 0 },
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 5, SourceEndSeconds = 7, Order = 1 }
+                }
+            }
+        };
+
+        vm.SelectedTask = task;
+        vm.BeatSyncMaxOffsetSeconds = 0.5;
+
+        Assert.True(vm.SnapSelectedSegmentToRhythmCommand.CanExecute(null));
+
+        vm.SnapSelectedSegmentToRhythmCommand.Execute(null);
+
+        Assert.Equal(2.4, task.MixPlan!.Segments[0].SourceEndSeconds, precision: 6);
+        Assert.Equal(2.4, Assert.Single(task.MixPlan.RhythmPoints), precision: 6);
+        Assert.True(task.IsModified);
+        Assert.True(task.NeedsPreviewRefresh);
+        Assert.Contains("2.40s", vm.TimelineSnapStatusText);
+        Assert.Equal(1, vm.SelectedEditableSegment?.Index);
+        Assert.True(vm.SnapSelectedSegmentToRhythmCommand.CanExecute(null));
     }
 
     [Fact]
