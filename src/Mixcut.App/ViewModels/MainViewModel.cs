@@ -400,6 +400,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _lastAudioLibraryAttributionExportPath = string.Empty;
 
+    public bool HasAudioLibraryAttributionExport => !string.IsNullOrWhiteSpace(LastAudioLibraryAttributionExportPath) &&
+        File.Exists(LastAudioLibraryAttributionExportPath);
+
     [ObservableProperty]
     private string _audioLibrarySearchText = string.Empty;
 
@@ -503,6 +506,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasOutputPlanEvaluationReport));
         OpenLatestOutputPlanEvaluationReportCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnLastAudioLibraryAttributionExportPathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasAudioLibraryAttributionExport));
+        OpenLatestAudioLibraryAttributionExportCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnSelectedTaskChanged(MixTask? value)

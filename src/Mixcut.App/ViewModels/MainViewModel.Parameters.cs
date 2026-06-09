@@ -603,7 +603,7 @@ public partial class MainViewModel
 
             var exportPath = ExportAudioLibraryAttributionFiles(items, ResolveAudioLibraryRoot());
             LastAudioLibraryAttributionExportPath = exportPath;
-            AudioLibraryManagerStatusText = $"已导出归因清单：{exportPath}";
+            AudioLibraryManagerStatusText = $"已导出归因清单：{exportPath}。可点击“定位清单”打开文件位置。";
             WriteDiagnostic(
                 DiagnosticLogLevel.Information,
                 "audio.library.attribution.exported",
@@ -634,6 +634,35 @@ public partial class MainViewModel
                     ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot)
                 },
                 ex);
+        }
+    }
+
+    private bool CanOpenLatestAudioLibraryAttributionExport()
+        => HasAudioLibraryAttributionExport;
+
+    [RelayCommand(CanExecute = nameof(CanOpenLatestAudioLibraryAttributionExport))]
+    private void OpenLatestAudioLibraryAttributionExport()
+    {
+        var path = LastAudioLibraryAttributionExportPath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            AudioLibraryManagerStatusText = "最近归因清单不存在，请重新导出。";
+            LastAudioLibraryAttributionExportPath = string.Empty;
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")
+            {
+                UseShellExecute = true
+            });
+            AudioLibraryManagerStatusText = $"已定位归因清单：{path}";
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryManagerStatusText = $"定位归因清单失败：{ex.Message}";
+            Log($"Open audio library attribution export failed: {ex.GetType().Name}: {ex.Message}");
         }
     }
 

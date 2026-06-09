@@ -75,6 +75,7 @@
                     <ColumnDefinition Width="86" />
                     <ColumnDefinition Width="86" />
                     <ColumnDefinition Width="86" />
+                    <ColumnDefinition Width="92" />
                 </Grid.ColumnDefinitions>
                 <StackPanel>
                     <TextBlock Text="{Binding AudioLibraryRoot}"
@@ -105,6 +106,13 @@
                            FontWeight="SemiBold"
                            HorizontalAlignment="Right"
                            VerticalAlignment="Center" />
+                <Button Grid.Column="4"
+                        Content="定位清单"
+                        Style="{StaticResource Component.SecondaryButton}"
+                        Margin="10,0,0,0"
+                        VerticalAlignment="Center"
+                        Command="{Binding OpenLatestAudioLibraryAttributionExportCommand}"
+                        ToolTip="在资源管理器中定位最近导出的归因清单" />
             </Grid>
         </Border>
 

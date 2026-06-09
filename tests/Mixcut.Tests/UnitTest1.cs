@@ -2645,7 +2645,10 @@ public class P0P1CleanupTests
 
             Assert.False(string.IsNullOrWhiteSpace(vm.LastAudioLibraryAttributionExportPath));
             Assert.True(File.Exists(vm.LastAudioLibraryAttributionExportPath));
+            Assert.True(vm.HasAudioLibraryAttributionExport);
+            Assert.True(vm.OpenLatestAudioLibraryAttributionExportCommand.CanExecute(null));
             Assert.Contains("已导出归因清单", vm.AudioLibraryManagerStatusText);
+            Assert.Contains("定位清单", vm.AudioLibraryManagerStatusText);
             var markdown = await File.ReadAllTextAsync(vm.LastAudioLibraryAttributionExportPath);
             Assert.Contains("# Mixcut 音频素材归因清单", markdown);
             Assert.Contains("bright.mp3", markdown);
@@ -4289,6 +4292,9 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding ExportAudioLibraryAttributionCommand}\"", window);
         Assert.Contains("ToolTip=\"导出当前音频素材的许可证、来源和署名清单\"", window);
         Assert.Contains("Text=\"{Binding LastAudioLibraryAttributionExportPath, StringFormat=最近归因清单：{0}}\"", window);
+        Assert.Contains("Content=\"定位清单\"", window);
+        Assert.Contains("Command=\"{Binding OpenLatestAudioLibraryAttributionExportCommand}\"", window);
+        Assert.Contains("ToolTip=\"在资源管理器中定位最近导出的归因清单\"", window);
     }
 
     [Fact]
