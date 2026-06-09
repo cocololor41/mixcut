@@ -479,6 +479,11 @@
                                             <RowDefinition Height="*" />
                                         </Grid.RowDefinitions>
                                         <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
                                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                                 <Button Style="{StaticResource Component.SecondaryButton}" Height="22" MinWidth="0" Padding="8,0" Margin="0,0,5,0" Command="{Binding OpenSubtitleEditorCommand}" ToolTip="打开当前任务或字幕路径中的字幕">
                                                     <TextBlock Text="打开字幕" FontSize="10" />
@@ -498,14 +503,34 @@
                                                 <Button Style="{StaticResource Component.SecondaryButton}" Height="22" MinWidth="0" Padding="8,0" Command="{Binding ExportEditedSubtitlesCommand}" ToolTip="导出已编辑字幕为 SRT">
                                                     <TextBlock Text="导出" FontSize="10" />
                                                 </Button>
+                                                <TextBlock Text="偏移"
+                                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                                           FontSize="10"
+                                                           Margin="10,0,4,0"
+                                                           VerticalAlignment="Center" />
+                                                <TextBox Text="{Binding SubtitleTimeOffsetSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                         Width="44"
+                                                         Height="22"
+                                                         Padding="4,1"
+                                                         Margin="0,0,5,0"
+                                                         ToolTip="输入字幕整体偏移秒数，支持负数" />
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="22"
+                                                        MinWidth="0"
+                                                        Padding="8,0"
+                                                        Command="{Binding OffsetSubtitlesCommand}"
+                                                        ToolTip="将当前字幕整体按秒数前移或后移">
+                                                    <TextBlock Text="应用" FontSize="10" />
+                                                </Button>
                                             </StackPanel>
-                                            <TextBlock Text="{Binding SubtitleValidationText}"
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding SubtitleValidationText}"
                                                        Foreground="{StaticResource WorkbenchTextMuted}"
                                                        FontSize="10"
                                                        HorizontalAlignment="Right"
                                                        VerticalAlignment="Center"
                                                        TextTrimming="CharacterEllipsis"
-                                                       MaxWidth="220"
+                                                       MaxWidth="180"
                                                        ToolTip="{Binding SubtitleValidationText}" />
                                         </Grid>
                                         <Grid Grid.Row="1"

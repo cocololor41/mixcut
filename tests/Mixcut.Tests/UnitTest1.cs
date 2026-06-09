@@ -3739,6 +3739,15 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding TimelineSnapStatusText}\"", pane);
         Assert.Contains("Command=\"{Binding DeleteSegmentCommand}\"", pane);
         Assert.Contains("Command=\"{Binding RegenerateCurrentTaskPreviewCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenSubtitleEditorCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding MergeSubtitleCueCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding SplitSubtitleCueCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding DeleteSubtitleCueCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding SaveEditedSubtitlesCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ExportEditedSubtitlesCommand}\"", pane);
+        Assert.Contains("Text=\"{Binding SubtitleTimeOffsetSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Command=\"{Binding OffsetSubtitlesCommand}\"", pane);
+        Assert.Contains("Text=\"{Binding SubtitleValidationText}\"", pane);
     }
 
     [Fact]
