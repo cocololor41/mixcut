@@ -67,45 +67,45 @@
 |---|---|---|---|---|---|---|
 | G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集 | 基本连通 | 保留；后续补导入失败原因的卡片化反馈 |
 | G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、匹配数量摘要和空结果提示；视频/音频列表绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新 | 搜索和类型过滤已接通；网格/列表视图偏好仍未产品化 | 搜索/过滤已完成并有测试覆盖；后续如需要再单独做视图切换和持久化偏好 |
-| G-03 | 图片素材库 | 用户功能 | 新工作台仅显示“图片 待接入” | 当前核心模型和导入流程以视频、音频为主 | 前端有概念，后端缺模块定义 | P2：发布前隐藏，除非先定义图片素材模型和使用场景 |
-| G-04 | 素材收藏 | 用户功能 | 新工作台仅显示“收藏 待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端有概念，后端缺实现 | P2：隐藏；后续补持久化字段、筛选和批量操作 |
-| G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台只接详情按钮，素材卡片缺编辑/清除入口 | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 后端已有，旧前端有，新工作台迁移不完整 | P0：把编辑/清除入口迁到新素材卡片或详情面板 |
+| G-03 | 图片素材库 | 用户功能 | 新工作台未暴露图片素材主入口；当前素材筛选只保留视频/音频 | 当前核心模型和导入流程以视频、音频为主 | 前端概念已从主流程隐藏，后端仍缺图片素材模型 | P2：继续隐藏；除非先定义图片素材模型、使用场景和导入流程 |
+| G-04 | 素材收藏 | 用户功能 | 新工作台未暴露收藏入口；素材筛选不再展示“收藏待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端概念已隐藏，后端仍缺收藏实现 | P2：继续隐藏；后续补持久化字段、筛选和批量操作后再展示 |
+| G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台 `MaterialCardTemplate` 也已接详情、编辑、清除和 `SemanticTagsPreview` | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 已接通；新旧前端均可查看、编辑和清除素材语义标签 | 已完成并有 XAML 绑定测试；后续可优化批量编辑体验 |
 | G-06 | 素材分析队列暂停/恢复/取消 | 用户功能 | 新工作台和旧任务面板均有 `PauseAnalysisCommand`、`ResumeAnalysisCommand`、`CancelAnalysisCommand` | ViewModel 已有分析队列命令 | 基本连通 | 保留；文案区分“暂停分析”和“取消分析” |
 | G-07 | 内容类型/Profile、风格预设、策略预设 | 用户功能 | 新工作台右侧 AI 设置卡已接入内容模板、目标 Profile、本地 AI 模式、风格预设、保存策略预设和管理策略预设入口 | `BuiltInContentTemplates`、`BuiltInMixcutStylePresets`、`MixcutPresetResolver`、`StrategyPresetRepository`、`SaveStrategyPresetCommand`、`ManageStrategyPresetsCommand` 已存在并被新工作台绑定 | 主配置入口已接通；更细的策略高级项仍主要在旧参数页/设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再拆高级策略抽屉 |
 | G-08 | 输出目录和导出参数 | 用户功能 | 新工作台生成结果区已接入输出目录编辑/选择/打开、输出格式、压缩开关、压缩模式、输出规格、画质快捷项和完整导出设置入口 | `AdvancedRenderOptions`、`ResolveOutputDirectory`、平台安全区、压缩参数持久化和设置页已存在并被新工作台绑定 | 常用导出参数主入口已接通；CRF、码率、帧率、two-pass 等高级项仍在设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再做独立导出参数抽屉 |
-| G-09 | 设置页 | 用户功能 | `OpenSettingsCommand` 在新旧入口都有，但当前只弹 MessageBox | `UserSettingsRepository` 可持久化键值；已有输出目录、模型目录、音频库目录等状态 | 前端入口存在，但不是设置页 | P0：实现真实设置窗口/页，覆盖目录、AI 模式、日志、导出、模型和音频库 |
-| G-10 | 本地模型状态/模型根目录/删除模型 | 混合功能 | 旧 `ParametersPanel` 可刷新、打开、选择根目录、删除模型；新工作台只显示简要状态 | `LocalModelManifestService`、`ModelStatusService`、`LocalAiExecutionPolicy` 已存在 | 后端已有，新工作台用户化不足 | P1：做模型管理面板；Debug 明细放高级区 |
+| G-09 | 设置页 | 用户功能 | `OpenSettingsCommand` 已打开真实 `SettingsWindow`；顶部栏、侧栏和输出设置入口均可进入 | `UserSettingsRepository` 可持久化键值；设置页覆盖输出目录、模型目录、音频库目录、AI 模式、日志、导出和状态快捷入口 | 已接通；不再用 MessageBox 代替设置页 | 已完成并有设置页静态测试；后续按新配置项扩展 |
+| G-10 | 本地模型状态/模型根目录/删除模型 | 混合功能 | 旧 `ParametersPanel` 可刷新、打开、选择根目录、删除模型；`SettingsWindow` 已展示模型管理控件；新工作台显示用户层 AI 状态和下一步建议 | `LocalModelManifestService`、`ModelStatusService`、`LocalAiExecutionPolicy` 已存在 | 用户层入口已接通；Debug 明细保留在设置页和诊断包 | 已完成基础产品化；后续可把 provider fallback 做成高级展开 |
 | G-11 | Whisper/AI 字幕模型下载 | 用户功能 | 旧 `ParametersPanel`、设置页和新工作台 AI 状态区均已接 `DownloadWhisperModelCommand`，新工作台显示 `WhisperModelStatusText` | `WhisperSubtitleGenerator.EnsureModelAsync` 被调用；`DownloadWhisperModel` 下载前会弹出用户确认，并在下载中禁用命令 | 已接通；下载不自动触发，必须用户主动确认 | 已完成并有 XAML 绑定/确认逻辑静态测试；后续可把模型下载进度做成更细的进度条 |
-| G-12 | 音频素材库扫描和状态 | 用户功能 | 旧 `ParametersPanel` 有音频库根目录、扫描、打开、清缓存；新工作台有扫描入口和少量摘要 | `AudioLibraryService.ScanAsync`、metadata、scan warning、状态快照已存在 | 后端较完整，产品化管理不足 | P0：做音频素材库管理页，显示 BGM/SFX/Voice、许可证、来源、错误 |
+| G-12 | 音频素材库扫描和状态 | 用户功能 | 旧 `ParametersPanel` 有音频库根目录、扫描、打开、清缓存；新工作台音频素材区和设置页均可打开 `AudioLibraryManagerWindow` | `AudioLibraryService.ScanAsync`、metadata、scan warning、状态快照已存在；管理页展示 BGM/SFX/Voice、许可证、来源、归因和文件状态筛选 | 已产品化主入口；空库、错误和文件缺失可在管理页说明 | 已完成并有管理页静态测试；后续可补试听波形和批量修复 |
 | G-13 | BGM/SFX/Voice 自动匹配 | 混合功能 | 旧参数页有 BGM/替换音频选择；新工作台多为结果摘要 | `AudioMixPlanningService`、`SelectBgm`、`PlanSfx`、`PlanVoice`、audit 中有音频匹配字段 | 后端已有，用户不可解释/不可干预 | P0：在生成解释页展示选择原因；P1：允许用户手动覆盖 |
 | G-14 | 预览播放/静音 | 用户功能 | 新 `PreviewTimelinePane` 和旧 `PreviewPanel` 均接 `PlayPauseCommand`、`ToggleMuteCommand` | `MainViewModel.Preview.cs` 已有播放状态逻辑 | 基本连通 | 保留；继续用同一播放状态源 |
 | G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新 `PreviewTimelinePane` 播放控制区已接入 `ExtractCoverFrameCommand`，可抽取当前预览帧作为封面截图；时间线缩放已绑定 `PreviewTrackZoomFactor` 和 `PreviewTrackZoomText` | `ExtractCoverFrame` 复用 FFmpeg 抽帧并写入 `CoverImagePath`；预览轨道缩放由 `PreviewTrackLayoutHelper` 和 ViewModel 状态驱动 | 预览截图/抽帧和缩放已接通；全屏窗口交互仍未定义 | 已完成截图/抽帧入口并有 XAML 绑定测试；全屏和更多操作后续需新增明确窗口交互模型 |
 | G-16 | 字幕编辑 | 用户功能 | 旧 `TasksPanel` 和新 `PreviewTimelinePane` 均接打开、合并、拆分、删除、保存、导出 | `SubtitleDocumentService`、`MainViewModel.Editors.cs` 已实现 | 基本连通 | 保留；后续把字幕状态反馈移到新工作台更显眼位置 |
 | G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新 `PreviewTimelinePane` 已通过时间线片段点击绑定 `SelectTimelineSegmentCommand`，顶部接入删除/锁定/应用/重生预览命令，底部显示选中片段文件名、起止时间和锁定状态编辑行 | `EditableClipSegmentItem`、`SelectTimelineSegment`、`ToggleSelectedSegmentLock`、`DeleteSegment`、`ApplySegmentEdits`、`RegenerateCurrentTaskPreview` 已存在并接入当前任务 `MixPlan` | 已接通；用户可在新时间线完成片段级微调并影响预览/渲染使用的计划 | 已完成并有 XAML 绑定测试；撤销/重做和吸附仍按 G-18/G-19 单独处理 |
-| G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 有按钮但禁用并标 `TODO-BACKEND` | 未发现通用命令栈 | 前端有入口，后端缺实现 | P1：若短期不做命令栈，应隐藏；只对时间线编辑先实现局部 undo/redo |
-| G-19 | 时间线吸附 | 用户功能 | 新时间线有禁用按钮 | `AudioBeatPlanner` 有节拍对齐能力，但未形成时间线交互状态 | 后端有部分算法，不等于 UI 吸附功能 | P1：先定义吸附到节拍/片段边界的规则，再接 UI |
-| G-20 | 转场/特效轨道 | 用户功能 | 侧栏和时间线显示转场/特效占位 | audit `Transitions` 目前为空对象列表，未发现可编辑转场/特效模型 | 前端有概念，后端缺产品模型 | P2：隐藏或降级为规划项 |
+| G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 未暴露撤销/重做按钮；当前只保留直接片段编辑和应用动作 | 未发现通用命令栈 | 后端缺通用命令栈，前端入口已隐藏，避免误导 | P1：若要做，先从时间线编辑局部 undo/redo 状态机开始 |
+| G-19 | 时间线吸附 | 用户功能 | 新时间线未暴露可点击吸附开关；旧参数页仍有节拍吸附范围配置 | `AudioBeatPlanner` 有节拍对齐能力，但未形成时间线交互状态 | 算法能力存在，时间线交互未产品化；主工作台未误导用户 | P1：先定义吸附到节拍/片段边界的规则，再接 UI |
+| G-20 | 转场/特效轨道 | 用户功能 | 新工作台右侧 AI 设置区已接转场类型和概率；没有暴露可编辑转场/特效轨道 | `OutputPlanner`、`AddTargetModeTransitions`、`MixRuleEngine`、`OutputVideoPlan.Transitions` 已能生成转场提示；未发现逐转场编辑模型 | 转场生成已接通，特效轨道和逐项编辑仍缺产品模型 | 保留转场参数；P2 再定义可编辑转场/特效轨道 |
 | G-21 | 生成任务、预览、批量渲染 | 用户功能 | 新工作台 `AiTaskResultsPane` 已接 `GenerateTaskListCommand`、`GeneratePreviewCommand`、`StartBatchRenderCommand` | `AutoMixPlanner`、`OutputPlanner`、渲染流程和任务模型已存在 | 基本连通 | 保留；需要在失败时给用户化错误和修复建议 |
 | G-22 | 队列暂停 | 用户功能 | 新工作台和旧 `TasksPanel` 均以“停止队列”展示 `PauseQueueCommand`，并提示“不会作为可恢复暂停状态保留” | 当前实现调用 `_renderCts?.Cancel()`，注释说明“发送取消令牌，不提供可恢复暂停语义” | 已通过文案修正消除“暂停”误导；当前不是可恢复暂停功能 | 已完成并有静态测试锁定 UI 文案和 ViewModel 注释；若后续要真暂停/恢复，需新增队列状态机 |
-| G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台缺主入口 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks` 已存在 | 后端和旧前端有，新工作台缺入口 | P1：迁移到 AI 结果面板或素材分析面板 |
-| G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台缺入口 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand` 已存在 | 后端/ViewModel 有，新工作台缺入口 | P1：放入输出/发布设置或结果详情 |
+| G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台 `AiTaskResultsPane` 已接目标时长、生成候选、加入任务、候选列表和状态文案 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks` 已存在 | 已迁移到新 AI 结果面板 | 已完成并有 XAML 绑定测试；后续可增加候选预览缩略图 |
+| G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台 `PreviewTimelinePane` 可抽取当前预览帧，`AiTaskResultsPane` 已接封面平台、标题、抽帧、推荐、导出、候选列表和预览状态 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand` 已存在 | 已接通；封面工具可从预览区和结果区进入 | 已完成并有 XAML 绑定测试；后续可补全屏封面检查 |
 | D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
 | D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台有摘要但缺独立可读详情 | `OutputValidationAuditService` 已存在 | Debug 文件可达，用户层不足 | P0：结果详情显示质量摘要；完整 JSON 留高级入口 |
 | D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 均有入口 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在 | 基本连通 | 保留在诊断区，不进入普通用户主流程 |
 | D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台只在日志摘要区弱展示 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog` 已存在 | Debug 能力旧前端更完整 | 保留高级诊断入口；新工作台可提供“打开 FFmpeg 日志” |
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
-| M-01 | 生成解释页 | 混合功能 | 当前主要依赖 audit 文件、结果摘要、tooltip | audit 包含 profile、slot、候选、fallback、音频、质量字段 | 后端数据足够，用户化页面缺失 | P0：从任务卡/结果卡进入解释页；JSON 只做高级展开 |
-| M-02 | 质量检查用户提示 | 混合功能 | 结果表有 `TargetModeValidationSummary`、`OutputValidationAuditSummaryText`，但新工作台缺完整可操作详情 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在 | 摘要存在，修复建议不足 | P1：显示是否阻塞、失败原因、建议操作和重试入口 |
+| M-01 | 生成解释页 | 混合功能 | 任务卡和结果卡已接 `ShowTaskGenerationExplanationCommand`、`ShowOutputGenerationExplanationCommand`，打开 `GenerationExplanationWindow` 展示用户层摘要和分节解释 | audit 包含 profile、slot、候选、fallback、音频、质量字段；`GenerationExplanationViewModel` 将任务/输出转成用户可读条目 | 用户化解释页已接通；完整 JSON 仍作为高级入口 | 已完成并有 ViewModel/模板测试；后续可细化逐 slot 可视化 |
+| M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`，tooltip 保留详细摘要；生成解释页会展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在 | 用户层摘要和解释页已接通；更完整的结果详情页仍可增强 | 已完成基础用户提示；后续补独立质量详情和重试入口 |
 | M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台 AI 设置区已显示 `LocalAiUserStatusText` 和 `LocalAiUserNextStepText`；设置页继续展示 `LocalAiPolicySummaryText`、`LocalAiPolicyFallbackText` 和 provider fallback 明细 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在；ViewModel 将 plan 转成用户层可用/降级/下一步建议 | 用户层说明已接通，Debug 明细仍保留在设置页和 audit | 已完成并有 ViewModel/XAML 绑定测试；后续可把 provider fallback 做成高级展开 |
-| M-04 | 音频许可证和归因 | 混合功能 | 旧音频库有扫描计数和路径；新工作台缺许可证详情 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 后端有字段，前端未产品化 | P0：音频库管理页必须展示并支持筛选/警告 |
-| N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏有占位 | 未发现账户系统、云存储状态、自动保存项目模型 | 前端有入口，后端无 | P2：发布前隐藏，避免误导用户 |
-| N-02 | 新建项目 | 用户功能 | 新顶部栏有按钮但禁用 | 当前仓库以导入素材和任务状态为中心，未发现项目文件模型 | 前端有入口，后端无项目系统 | P1/P2：先定义项目模型；短期隐藏 |
-| N-03 | 推荐方案/一键智能生成 | 用户功能 | 新 AI 面板有按钮但禁用 | 有计划生成服务，但没有独立“推荐方案服务”和“一键编排器”产品定义 | 前端概念大于后端能力 | P2：隐藏；等生成解释页、设置页、音频库管理完成后再做 |
+| M-04 | 音频许可证和归因 | 混合功能 | 新工作台音频素材区可打开 `AudioLibraryManagerWindow`，管理页展示 license/source/attributionRequired、文件状态并支持筛选；音频卡片也展示许可证和来源摘要 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 许可证和归因已进入用户层；Debug 仍保留 audit 字段 | 已完成基础产品化；后续补批量归因导出 |
+| N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏未暴露首页、账户、云存储或自动保存入口 | 未发现账户系统、云存储状态、自动保存项目模型 | 后端无对应产品模型，前端入口已从主流程隐藏 | P2：继续隐藏，避免误导用户 |
+| N-02 | 新建项目 | 用户功能 | 新顶部栏未暴露新建项目按钮；当前流程以导入素材开始 | 当前仓库以导入素材和任务状态为中心，未发现项目文件模型 | 后端无项目系统，前端入口已隐藏 | P1/P2：先定义项目模型；短期继续隐藏 |
+| N-03 | 推荐方案/一键智能生成 | 用户功能 | 新 AI 面板保留“生成任务/生成预览/开始渲染”等真实命令，未暴露独立推荐方案或一键智能生成占位按钮 | 有计划生成服务，但没有独立“推荐方案服务”和“一键编排器”产品定义 | 独立概念未暴露；真实生成链路已可用 | P2：继续隐藏独立推荐/一键概念；等解释页、设置页、音频库管理稳定后再定义 |
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台没有完整产品化：语义标签编辑、内容/Profile 参数、输出设置、音频素材库、模型状态、字幕编辑、片段编辑、长视频候选、封面工具、生成/验证 audit。
-- 前端已经露出但后端没有产品模型：新建项目、撤销/重做、素材搜索/收藏、图片素材库、首页、账户、存储状态、自动保存、转场/特效、推荐方案、一键智能生成。
+- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、质量详情、输出验证详情、FFmpeg 高级诊断、A/B evaluation。
+- 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
 
@@ -113,17 +113,16 @@
 
 ### P0-1 新工作台存在大量用户功能占位
 
-当前 `WorkbenchTopBar`、`MaterialLibraryPane`、`PreviewTimelinePane`、`WorkbenchSidebar`、`AiTaskResultsPane` 中存在多个 `TODO-BACKEND` 或禁用入口。
+当前新工作台源码已清理用户可见的 `TODO-BACKEND` 标记，并把无后端模型的入口隐藏或移出主流程；后续仍需防止新增占位按钮回流。
 
 涉及用户功能：
 
-- 新建项目。
-- 撤销/重做。
-- 素材搜索、过滤、视图切换。
 - 图片素材库、收藏。
-- 预览截图、全屏、缩放模式。
-- 时间线删除、锁定、吸附、片段详情。
-- 首页、转场、特效、账户、存储状态。
+- 新建项目、项目文件、自动保存。
+- 撤销/重做命令栈。
+- 全屏预览、时间线吸附。
+- 首页、账户、云存储状态。
+- 转场/特效编辑轨道。
 - 推荐方案、一键智能生成。
 
 处理规则：

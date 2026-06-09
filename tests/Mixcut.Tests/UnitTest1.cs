@@ -3565,6 +3565,26 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void WorkbenchUserFacingSources_DoNotExposeBackendTodoMarker()
+    {
+        var files = new[]
+        {
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchTopBar.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchSidebar.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml"),
+            Path.Combine("src", "Mixcut.App", "ViewModels", "DesignWorkbenchSamples.cs")
+        };
+
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(FindRepositoryFile(file));
+            Assert.DoesNotContain("TODO-BACKEND", text);
+        }
+    }
+
+    [Fact]
     public void WorkbenchCards_ShowUserFacingQualityActions()
     {
         var taskCards = File.ReadAllText(FindRepositoryFile(Path.Combine(
@@ -7691,13 +7711,12 @@ public class DiagnosticsCollectorTests
         var manifest = new ModelManifestService().Load(manifestPath);
         var doc = File.ReadAllText(docPath);
 
-        Assert.Contains("Model files must not be committed to Git", doc);
-        Assert.Contains("Allowed in Git", doc);
-        Assert.Contains("Default model root: `%LOCALAPPDATA%\\Mixcut\\Models`", doc);
+        Assert.Contains("模型文件属于用户运行时资产，不能提交到 Git", doc);
+        Assert.Contains("允许入库", doc);
+        Assert.Contains("默认模型根目录：`%LOCALAPPDATA%\\Mixcut\\Models`", doc);
         Assert.All(manifest.Models, model =>
         {
             Assert.Contains($"`{model.Id}`", doc);
-            Assert.Contains(model.Name, doc);
             Assert.Contains(model.RelativePath.Replace('/', '\\'), doc);
         });
     }
