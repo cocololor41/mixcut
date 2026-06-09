@@ -520,11 +520,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>从 SQLite 加载上一次使用的路径</summary>
     // 持久化加载中标记 — 防止加载时触发再次写入
-    private bool _loadingPersistedPaths;
+    private bool _loadingPersistedSettings;
 
     private void LoadPersistedPaths()
     {
-        _loadingPersistedPaths = true;
+        _loadingPersistedSettings = true;
         var videoDir = _userSettings.Get("LastVideoDir");
         if (!string.IsNullOrWhiteSpace(videoDir) && Directory.Exists(videoDir))
         {
@@ -559,34 +559,98 @@ public partial class MainViewModel : ObservableObject, IDisposable
             OutputDirectory = outputDir;
             Log($"加载持久化输出目录: {outputDir}");
         }
-        _loadingPersistedPaths = false;
+
+        OutputFileNameTemplate = LoadStringSetting(nameof(OutputFileNameTemplate), OutputFileNameTemplate);
+        OutputFormatIndex = LoadIntSetting(nameof(OutputFormatIndex), OutputFormatIndex, 0, OutputFormatNames.Count - 1);
+        EnableOutputCompression = LoadBoolSetting(nameof(EnableOutputCompression), EnableOutputCompression);
+        CompressionModeIndex = LoadIntSetting(nameof(CompressionModeIndex), CompressionModeIndex, 0, 4);
+        CompressionOutputResolutionIndex = LoadIntSetting(nameof(CompressionOutputResolutionIndex), CompressionOutputResolutionIndex, 0, 5);
+        CompressionVideoFitIndex = LoadIntSetting(nameof(CompressionVideoFitIndex), CompressionVideoFitIndex, 0, 3);
+        CompressionVideoCodecIndex = LoadIntSetting(nameof(CompressionVideoCodecIndex), CompressionVideoCodecIndex, 0, 1);
+        CompressionQualityLevelIndex = LoadIntSetting(nameof(CompressionQualityLevelIndex), CompressionQualityLevelIndex, 0, 2);
+        LimitTargetSize = LoadBoolSetting(nameof(LimitTargetSize), LimitTargetSize);
+        CompressionTargetSizeMb = LoadDoubleSetting(nameof(CompressionTargetSizeMb), CompressionTargetSizeMb, 1, 10240);
+        CompressionCrf = LoadIntSetting(nameof(CompressionCrf), CompressionCrf, 0, 51);
+        CompressionPresetIndex = LoadIntSetting(nameof(CompressionPresetIndex), CompressionPresetIndex, 0, 8);
+        CompressionVideoBitrateKbps = LoadIntSetting(nameof(CompressionVideoBitrateKbps), CompressionVideoBitrateKbps, 0, 200000);
+        CompressionAudioBitrateKbps = LoadIntSetting(nameof(CompressionAudioBitrateKbps), CompressionAudioBitrateKbps, 32, 512);
+        CompressionFrameRate = LoadIntSetting(nameof(CompressionFrameRate), CompressionFrameRate, 0, 120);
+        CompressionTwoPassEncoding = LoadBoolSetting(nameof(CompressionTwoPassEncoding), CompressionTwoPassEncoding);
+        CompressionFaststart = LoadBoolSetting(nameof(CompressionFaststart), CompressionFaststart);
+        SelectedGpuEncoderIndex = LoadIntSetting(nameof(SelectedGpuEncoderIndex), SelectedGpuEncoderIndex, 0, Math.Max(0, AvailableGpuEncoders.Count - 1));
+        TargetLocalAiModeIndex = LoadIntSetting(nameof(TargetLocalAiModeIndex), TargetLocalAiModeIndex, 0, TargetLocalAiModeNames.Count - 1);
+        DebugLogModeIndex = LoadIntSetting(nameof(DebugLogModeIndex), DebugLogModeIndex, 0, DebugLogModes.Count - 1);
+        _loadingPersistedSettings = false;
+        RefreshCompressionPresentation();
     }
 
     /// <summary>持久化保存路径</summary>
     private void SavePath(string key, string path)
     {
-        _userSettings.Set(key, path);
-        Log($"路径已持久化: {key}={path}");
+        SaveStringSetting(key, path);
     }
 
     /// <summary>输出目录变更时持久化</summary>
     partial void OnOutputDirectoryChanged(string value)
     {
-        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
+        if (!_loadingPersistedSettings && !string.IsNullOrWhiteSpace(value))
             SavePath("OutputDirectory", value);
     }
 
     /// <summary>输出文件名模板，支持 date / index / random 占位符。</summary>
     partial void OnAudioLibraryRootChanged(string value)
     {
-        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
+        if (!_loadingPersistedSettings && !string.IsNullOrWhiteSpace(value))
             SavePath("AudioLibraryRoot", value);
     }
 
     partial void OnLocalModelRootChanged(string value)
     {
-        if (!_loadingPersistedPaths && !string.IsNullOrWhiteSpace(value))
+        if (!_loadingPersistedSettings && !string.IsNullOrWhiteSpace(value))
             SavePath("LocalModelRoot", value);
+    }
+
+    private string LoadStringSetting(string key, string fallback)
+    {
+        var value = _userSettings.Get(key);
+        return string.IsNullOrWhiteSpace(value) ? fallback : value;
+    }
+
+    private int LoadIntSetting(string key, int fallback, int min, int max)
+    {
+        var value = _userSettings.Get(key);
+        return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+            ? Math.Clamp(parsed, min, max)
+            : fallback;
+    }
+
+    private double LoadDoubleSetting(string key, double fallback, double min, double max)
+    {
+        var value = _userSettings.Get(key);
+        return double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed)
+            ? Math.Clamp(parsed, min, max)
+            : fallback;
+    }
+
+    private bool LoadBoolSetting(string key, bool fallback)
+    {
+        var value = _userSettings.Get(key);
+        return bool.TryParse(value, out var parsed) ? parsed : fallback;
+    }
+
+    private void SaveIntSetting(string key, int value) => SaveStringSetting(key, value.ToString(CultureInfo.InvariantCulture));
+
+    private void SaveDoubleSetting(string key, double value) => SaveStringSetting(key, value.ToString(CultureInfo.InvariantCulture));
+
+    private void SaveBoolSetting(string key, bool value) => SaveStringSetting(key, value.ToString());
+
+    private void SaveStringSetting(string key, string value)
+    {
+        if (_loadingPersistedSettings)
+            return;
+
+        _userSettings.Set(key, value);
+        Log($"设置已持久化: {key}={value}");
     }
 
     [ObservableProperty]

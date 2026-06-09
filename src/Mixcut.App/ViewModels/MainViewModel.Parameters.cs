@@ -45,6 +45,22 @@ public partial class MainViewModel
     partial void OnOutputFormatIndexChanged(int value)
     {
         OnPropertyChanged(nameof(SelectedOutputFormatText));
+        SaveIntSetting(nameof(OutputFormatIndex), value);
+    }
+
+    partial void OnOutputFileNameTemplateChanged(string value)
+    {
+        SaveStringSetting(nameof(OutputFileNameTemplate), value);
+    }
+
+    partial void OnTargetLocalAiModeIndexChanged(int value)
+    {
+        SaveIntSetting(nameof(TargetLocalAiModeIndex), value);
+    }
+
+    partial void OnDebugLogModeIndexChanged(int value)
+    {
+        SaveIntSetting(nameof(DebugLogModeIndex), value);
     }
 
     partial void OnMinSegmentDurationSecondsChanged(double value)
@@ -100,76 +116,91 @@ public partial class MainViewModel
     partial void OnCompressionVideoCodecIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionVideoCodecIndex), value);
     }
 
     partial void OnEnableOutputCompressionChanged(bool value)
     {
         RefreshCompressionPresentation();
+        SaveBoolSetting(nameof(EnableOutputCompression), value);
     }
 
     partial void OnCompressionModeIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionModeIndex), value);
     }
 
     partial void OnCompressionOutputResolutionIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionOutputResolutionIndex), value);
     }
 
     partial void OnCompressionVideoFitIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionVideoFitIndex), value);
     }
 
     partial void OnCompressionQualityLevelIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionQualityLevelIndex), value);
     }
 
     partial void OnLimitTargetSizeChanged(bool value)
     {
         RefreshCompressionPresentation();
+        SaveBoolSetting(nameof(LimitTargetSize), value);
     }
 
     partial void OnCompressionTargetSizeMbChanged(double value)
     {
         RefreshCompressionPresentation();
+        SaveDoubleSetting(nameof(CompressionTargetSizeMb), value);
     }
 
     partial void OnCompressionCrfChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionCrf), value);
     }
 
     partial void OnCompressionPresetIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionPresetIndex), value);
     }
 
     partial void OnCompressionVideoBitrateKbpsChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionVideoBitrateKbps), value);
     }
 
     partial void OnCompressionAudioBitrateKbpsChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionAudioBitrateKbps), value);
     }
 
     partial void OnCompressionFrameRateChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(CompressionFrameRate), value);
     }
 
     partial void OnCompressionTwoPassEncodingChanged(bool value)
     {
         RefreshCompressionPresentation();
+        SaveBoolSetting(nameof(CompressionTwoPassEncoding), value);
     }
 
     partial void OnCompressionFaststartChanged(bool value)
     {
         RefreshCompressionPresentation();
+        SaveBoolSetting(nameof(CompressionFaststart), value);
     }
 
     partial void OnEnableBgmMixChanged(bool value)
@@ -212,6 +243,7 @@ public partial class MainViewModel
     partial void OnSelectedGpuEncoderIndexChanged(int value)
     {
         RefreshCompressionPresentation();
+        SaveIntSetting(nameof(SelectedGpuEncoderIndex), value);
     }
 
     private void RefreshCompressionPresentation()
