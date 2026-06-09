@@ -3405,6 +3405,30 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesWhisperModelDownloadEntry()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Text=\"{Binding WhisperModelStatusText}\"", pane);
+        Assert.Contains("Command=\"{Binding DownloadWhisperModelCommand}\"", pane);
+    }
+
+    [Fact]
+    public void MainViewModel_ConfirmsBeforeDownloadingWhisperModel()
+    {
+        var source = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "MainViewModel.cs")));
+
+        Assert.Contains("[RelayCommand(CanExecute = nameof(CanDownloadWhisperModel))]", source);
+        Assert.Contains("private bool CanDownloadWhisperModel() => !IsWhisperModelDownloading;", source);
+        Assert.Contains("MessageBox.Show(", source);
+        Assert.Contains("MessageBoxButton.YesNo", source);
+        Assert.Contains("if (confirm != MessageBoxResult.Yes)", source);
+        Assert.Contains("WhisperSubtitleGenerator.EnsureModelAsync", source);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesLongVideoCandidateWorkflow()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(

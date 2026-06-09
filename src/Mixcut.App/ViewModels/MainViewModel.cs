@@ -2228,10 +2228,23 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    [RelayCommand]
+    private bool CanDownloadWhisperModel() => !IsWhisperModelDownloading;
+
+    partial void OnIsWhisperModelDownloadingChanged(bool value)
+        => DownloadWhisperModelCommand.NotifyCanExecuteChanged();
+
+    [RelayCommand(CanExecute = nameof(CanDownloadWhisperModel))]
     private async Task DownloadWhisperModel()
     {
         if (IsWhisperModelDownloading)
+            return;
+
+        var confirm = MessageBox.Show(
+            "下载 AI 字幕语音模型需要联网获取约 77MB 的模型文件，下载后会保存到本机模型目录。是否现在下载？",
+            "下载语音模型",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (confirm != MessageBoxResult.Yes)
             return;
 
         IsWhisperModelDownloading = true;

@@ -301,6 +301,34 @@
                                                       ItemTemplate="{StaticResource AiModelStatusMiniTemplate}" />
                                     </ScrollViewer>
                                 </Grid>
+                                <Grid Margin="0,0,0,6"
+                                      ToolTip="下载前会弹出确认，不会自动联网获取模型">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="56" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="54" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="语音"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="10"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0" />
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding WhisperModelStatusText}"
+                                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                                               FontSize="10"
+                                               VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <Button Grid.Column="2"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="22"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Command="{Binding DownloadWhisperModelCommand}"
+                                            ToolTip="确认后下载 AI 字幕语音模型">
+                                        <TextBlock Text="下载" FontSize="10" />
+                                    </Button>
+                                </Grid>
                                 <Grid ToolTip="{Binding CurrentTaskDetail}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
