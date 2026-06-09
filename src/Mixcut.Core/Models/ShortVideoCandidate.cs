@@ -20,5 +20,31 @@ public sealed class ShortVideoCandidate
     public string Reason { get; set; } = string.Empty;
 
     [JsonIgnore]
+    public string ThumbnailPath { get; set; } = string.Empty;
+
+    [JsonIgnore]
+    public bool HasThumbnail => !string.IsNullOrWhiteSpace(ThumbnailPath) && File.Exists(ThumbnailPath);
+
+    [JsonIgnore]
+    public string SourceFileName => Path.GetFileName(SourcePath);
+
+    [JsonIgnore]
+    public string TimeRangeText => $"{FormatTime(StartSeconds)} - {FormatTime(StartSeconds + DurationSeconds)}";
+
+    [JsonIgnore]
+    public string ScoreText => $"{Score:F0}";
+
+    [JsonIgnore]
     public string DisplayText => $"{Path.GetFileName(SourcePath)} {StartSeconds:F1}s +{DurationSeconds:F0}s | {Score:F0} | {Reason}";
+
+    private static string FormatTime(double seconds)
+    {
+        if (seconds < 0)
+            seconds = 0;
+
+        var value = TimeSpan.FromSeconds(seconds);
+        return value.TotalHours >= 1
+            ? value.ToString(@"h\:mm\:ss")
+            : value.ToString(@"m\:ss");
+    }
 }

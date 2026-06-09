@@ -3959,6 +3959,36 @@ public class P0P1CleanupTests
         Assert.Contains("ItemsSource=\"{Binding ShortVideoCandidates}\"", pane);
         Assert.Contains("SelectedItem=\"{Binding SelectedShortVideoCandidate}\"", pane);
         Assert.Contains("Visibility=\"{Binding HasShortVideoCandidates", pane);
+        var candidateListStart = pane.IndexOf("ItemsSource=\"{Binding ShortVideoCandidates}\"", StringComparison.Ordinal);
+        Assert.True(candidateListStart >= 0);
+        var candidateListEnd = pane.IndexOf("</ListBox>", candidateListStart, StringComparison.Ordinal);
+        Assert.True(candidateListEnd > candidateListStart);
+        var candidateList = pane[candidateListStart..candidateListEnd];
+        Assert.DoesNotContain("DisplayMemberPath=\"DisplayText\"", candidateList);
+        Assert.Contains("Source=\"{Binding ThumbnailPath}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasThumbnail", pane);
+        Assert.Contains("Text=\"{Binding SourceFileName}\"", pane);
+        Assert.Contains("Text=\"{Binding TimeRangeText}\"", pane);
+        Assert.Contains("Text=\"{Binding ScoreText}\"", pane);
+    }
+
+    [Fact]
+    public void ShortVideoCandidate_ExposesPreviewTemplateFields()
+    {
+        var candidate = new ShortVideoCandidate
+        {
+            SourcePath = @"C:\media\long-video.mp4",
+            StartSeconds = 65,
+            DurationSeconds = 30,
+            Score = 87.4,
+            Reason = "scene change"
+        };
+
+        Assert.Equal("long-video.mp4", candidate.SourceFileName);
+        Assert.Equal("1:05 - 1:35", candidate.TimeRangeText);
+        Assert.Equal("87", candidate.ScoreText);
+        Assert.False(candidate.HasThumbnail);
+        Assert.Contains("long-video.mp4", candidate.DisplayText);
     }
 
     [Fact]

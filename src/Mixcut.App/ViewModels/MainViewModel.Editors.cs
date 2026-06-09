@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Mixcut.Core.Models;
@@ -631,7 +633,7 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
-    private void GenerateLongVideoCandidates()
+    private async Task GenerateLongVideoCandidates()
     {
         var targetDuration = LongVideoTargetDurationIndex switch
         {
@@ -657,6 +659,49 @@ public partial class MainViewModel
             ? "未找到足够长的长视频素材"
             : $"已生成 {ShortVideoCandidates.Count} 个 {targetDuration:F0}s 分析候选";
         OnPropertyChanged(nameof(HasShortVideoCandidates));
+        if (ShortVideoCandidates.Count > 0)
+            await GenerateLongVideoCandidateThumbnailsAsync(ShortVideoCandidates);
+    }
+
+    private async Task GenerateLongVideoCandidateThumbnailsAsync(IEnumerable<ShortVideoCandidate> candidates)
+    {
+        var items = candidates
+            .Where(candidate => !string.IsNullOrWhiteSpace(candidate.SourcePath) && File.Exists(candidate.SourcePath))
+            .ToList();
+        if (items.Count == 0)
+            return;
+
+        var executor = new FfmpegExecutor(_ffEnv);
+        var outputDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "candidate-thumbnails");
+        foreach (var candidate in items)
+        {
+            try
+            {
+                var thumbnailPath = BuildLongVideoCandidateThumbnailPath(outputDir, candidate);
+                var extracted = await executor.ExtractFrameAsync(
+                    candidate.SourcePath,
+                    thumbnailPath,
+                    Math.Max(0.1, candidate.StartSeconds));
+                if (string.IsNullOrWhiteSpace(extracted) || !File.Exists(extracted))
+                    continue;
+
+                candidate.ThumbnailPath = extracted;
+            }
+            catch (Exception ex)
+            {
+                Log($"长视频候选缩略图生成失败: {Path.GetFileName(candidate.SourcePath)} {candidate.StartSeconds:F1}s | {ex.GetType().Name}: {ex.Message}");
+            }
+        }
+
+        ShortVideoCandidates = new ObservableCollection<ShortVideoCandidate>(ShortVideoCandidates);
+        SelectedShortVideoCandidate ??= ShortVideoCandidates.FirstOrDefault();
+    }
+
+    private static string BuildLongVideoCandidateThumbnailPath(string outputDir, ShortVideoCandidate candidate)
+    {
+        var hashInput = $"{candidate.SourcePath.ToLowerInvariant()}|{candidate.StartSeconds:F2}|{candidate.DurationSeconds:F2}";
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput)))[..16];
+        return Path.Combine(outputDir, $"{hash}.jpg");
     }
 
     [RelayCommand]

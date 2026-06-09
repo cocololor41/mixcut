@@ -703,13 +703,79 @@
                                                    Visibility="{Binding HasShortVideoCandidates, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                                         <ListBox ItemsSource="{Binding ShortVideoCandidates}"
                                                  SelectedItem="{Binding SelectedShortVideoCandidate}"
-                                                 DisplayMemberPath="DisplayText"
                                                  Background="Transparent"
                                                  BorderThickness="0"
                                                  Foreground="{StaticResource WorkbenchTextSecondary}"
                                                  FontSize="10"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                 Visibility="{Binding HasShortVideoCandidates, Converter={StaticResource BoolToVisibility}}" />
+                                                 Visibility="{Binding HasShortVideoCandidates, Converter={StaticResource BoolToVisibility}}">
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Height="58" Margin="0,0,0,6">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="76" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="42" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <Border Width="66"
+                                                                Height="42"
+                                                                CornerRadius="5"
+                                                                Background="#111827"
+                                                                BorderBrush="#334155"
+                                                                BorderThickness="1"
+                                                                ClipToBounds="True"
+                                                                HorizontalAlignment="Left"
+                                                                VerticalAlignment="Center">
+                                                            <Grid>
+                                                                <Image Source="{Binding ThumbnailPath}"
+                                                                       Stretch="UniformToFill"
+                                                                       Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}}" />
+                                                                <TextBlock Text="预览"
+                                                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                                                           FontSize="10"
+                                                                           HorizontalAlignment="Center"
+                                                                           VerticalAlignment="Center"
+                                                                           Visibility="{Binding HasThumbnail, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                                                            </Grid>
+                                                        </Border>
+                                                        <StackPanel Grid.Column="1"
+                                                                    VerticalAlignment="Center"
+                                                                    Margin="0,0,8,0">
+                                                            <TextBlock Text="{Binding SourceFileName}"
+                                                                       Foreground="{StaticResource WorkbenchText}"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip="{Binding SourcePath}" />
+                                                            <TextBlock Text="{Binding TimeRangeText}"
+                                                                       Foreground="{StaticResource WorkbenchBlue}"
+                                                                       FontSize="10"
+                                                                       Margin="0,3,0,0" />
+                                                            <TextBlock Text="{Binding Reason}"
+                                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                                       FontSize="10"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       ToolTip="{Binding Reason}" />
+                                                        </StackPanel>
+                                                        <Border Grid.Column="2"
+                                                                Width="34"
+                                                                Height="26"
+                                                                CornerRadius="5"
+                                                                Background="#182333"
+                                                                BorderBrush="#2B3A48"
+                                                                BorderThickness="1"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding ScoreText}"
+                                                                       Foreground="{StaticResource WorkbenchText}"
+                                                                       FontSize="11"
+                                                                       FontWeight="SemiBold"
+                                                                       HorizontalAlignment="Center"
+                                                                       VerticalAlignment="Center" />
+                                                        </Border>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
                                     </Grid>
                                 </Grid>
                             </Border>
