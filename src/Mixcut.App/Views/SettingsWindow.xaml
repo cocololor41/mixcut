@@ -151,32 +151,246 @@
 
                 <Border Style="{StaticResource WorkbenchPanelBorder}" Padding="16" Margin="0,0,0,12">
                     <StackPanel>
-                        <TextBlock Text="导出" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
-                        <Grid>
+                        <TextBlock Text="导出与编码" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,12" />
+                        <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <StackPanel>
-                                <TextBlock Text="默认格式" Foreground="{StaticResource Brush.TextMuted}" />
-                                <ComboBox ItemsSource="{Binding OutputFormatNames}"
-                                          SelectedIndex="{Binding OutputFormatIndex}"
-                                          Margin="0,5,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                <TextBlock Text="输出分辨率" Foreground="{StaticResource Brush.TextMuted}" />
-                                <TextBlock Text="{Binding OutputResolutionText}"
-                                           FontSize="14"
-                                           Margin="0,8,0,0" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2" Margin="14,0,0,0">
-                                <TextBlock Text="编码摘要" Foreground="{StaticResource Brush.TextMuted}" />
-                                <TextBlock Text="{Binding CompressionSummaryText}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,8,0,0" />
+                            <TextBlock Text="默认格式" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding OutputFormatNames}"
+                                      SelectedIndex="{Binding OutputFormatIndex}"
+                                      Margin="8,0,16,0" />
+                            <TextBlock Grid.Column="2" Text="命名模板" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <TextBox Grid.Column="3"
+                                     Text="{Binding OutputFileNameTemplate, UpdateSourceTrigger=PropertyChanged}"
+                                     ToolTip="支持 date / index / random，例如 date_index 或 promo_random" />
+                        </Grid>
+
+                        <CheckBox Content="启用输出压缩"
+                                  IsChecked="{Binding EnableOutputCompression}"
+                                  FontWeight="SemiBold"
+                                  Margin="0,0,0,10" />
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="压缩模式" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding CompressionModeIndex}" Margin="8,0,16,0">
+                                <ComboBoxItem Content="智能推荐" />
+                                <ComboBoxItem Content="优先清晰" />
+                                <ComboBoxItem Content="平衡模式" />
+                                <ComboBoxItem Content="优先体积" />
+                                <ComboBoxItem Content="自定义" />
+                            </ComboBox>
+                            <TextBlock Grid.Column="2" Text="输出分辨率" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="3" SelectedIndex="{Binding CompressionOutputResolutionIndex}">
+                                <ComboBoxItem Content="默认竖屏规格" />
+                                <ComboBoxItem Content="竖屏 1080x1920" />
+                                <ComboBoxItem Content="竖屏 720x1280" />
+                                <ComboBoxItem Content="横屏 1920x1080" />
+                                <ComboBoxItem Content="横屏 1280x720" />
+                                <ComboBoxItem Content="方形 1080x1080" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="画面适配" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1" SelectedIndex="{Binding CompressionVideoFitIndex}" Margin="8,0,16,0">
+                                <ComboBoxItem Content="自动适配" />
+                                <ComboBoxItem Content="自动裁剪填满" />
+                                <ComboBoxItem Content="等比缩放留边" />
+                                <ComboBoxItem Content="模糊背景填充" />
+                            </ComboBox>
+                            <TextBlock Grid.Column="2" Text="视频编码" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="3" SelectedIndex="{Binding CompressionVideoCodecIndex}">
+                                <ComboBoxItem Content="H.264 兼容性最好" />
+                                <ComboBoxItem Content="H.265 体积更小" />
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="硬件编码器" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding AvailableGpuEncoders}"
+                                      SelectedIndex="{Binding SelectedGpuEncoderIndex}"
+                                      DisplayMemberPath="DisplayName"
+                                      Margin="8,0,16,0" />
+                            <TextBlock Grid.Column="2" Text="画质等级" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="3" Orientation="Horizontal">
+                                <Button Content="高清"
+                                        Style="{StaticResource Component.SecondaryButton}"
+                                        Command="{Binding SetCompressionQualityCommand}"
+                                        CommandParameter="0" />
+                                <Button Content="标准"
+                                        Style="{StaticResource Component.SecondaryButton}"
+                                        Margin="8,0,0,0"
+                                        Command="{Binding SetCompressionQualityCommand}"
+                                        CommandParameter="1" />
+                                <Button Content="省空间"
+                                        Style="{StaticResource Component.SecondaryButton}"
+                                        Margin="8,0,0,0"
+                                        Command="{Binding SetCompressionQualityCommand}"
+                                        CommandParameter="2" />
                             </StackPanel>
                         </Grid>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="130" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <CheckBox Content="限制目标大小"
+                                      IsChecked="{Binding LimitTargetSize}"
+                                      VerticalAlignment="Center" />
+                            <Grid Grid.Column="1" Margin="8,0,16,0" IsEnabled="{Binding LimitTargetSize}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="42" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox Text="{Binding CompressionTargetSizeMb, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="MB"
+                                           Foreground="{StaticResource Brush.TextMuted}"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Grid.Column="2" Text="预计输出" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="3"
+                                       Text="{Binding EstimatedOutputSize}"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+
+                        <Border Background="{StaticResource Brush.SurfaceRaised}"
+                                BorderBrush="{StaticResource Brush.Border}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10"
+                                Margin="0,0,0,10"
+                                Visibility="{Binding ShowH265Warning, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="H.265 体积更小，但部分旧设备或平台可能无法播放。"
+                                       Foreground="{StaticResource Brush.Amber}"
+                                       TextWrapping="Wrap" />
+                        </Border>
+
+                        <Expander Header="高级压缩参数" Foreground="{StaticResource Brush.TextMuted}">
+                            <StackPanel Margin="0,8,0,0">
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="42" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="CRF" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1"
+                                            Minimum="0"
+                                            Maximum="51"
+                                            Value="{Binding CompressionCrf}"
+                                            VerticalAlignment="Center"
+                                            Margin="8,0" />
+                                    <TextBlock Grid.Column="2"
+                                               Text="{Binding CompressionCrf}"
+                                               Foreground="{StaticResource Brush.TextMuted}"
+                                               VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="3" Text="Preset" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                    <ComboBox Grid.Column="4" SelectedIndex="{Binding CompressionPresetIndex}">
+                                        <ComboBoxItem Content="ultrafast" />
+                                        <ComboBoxItem Content="superfast" />
+                                        <ComboBoxItem Content="veryfast" />
+                                        <ComboBoxItem Content="faster" />
+                                        <ComboBoxItem Content="fast" />
+                                        <ComboBoxItem Content="medium" />
+                                        <ComboBoxItem Content="slow" />
+                                        <ComboBoxItem Content="slower" />
+                                        <ComboBoxItem Content="veryslow" />
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="视频码率" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding CompressionVideoBitrateKbps, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="8,0,0,0" />
+                                    <TextBlock Grid.Column="2" Text="kbps" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    <TextBlock Grid.Column="3" Text="音频码率" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="4"
+                                             Text="{Binding CompressionAudioBitrateKbps, UpdateSourceTrigger=PropertyChanged}" />
+                                    <TextBlock Grid.Column="5" Text="kbps" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                </Grid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="130" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="帧率" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
+                                    <TextBox Grid.Column="1"
+                                             Text="{Binding CompressionFrameRate, UpdateSourceTrigger=PropertyChanged}"
+                                             Margin="8,0,0,0" />
+                                    <TextBlock Grid.Column="2" Text="fps" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                    <CheckBox Grid.Column="3"
+                                              Content="两遍编码"
+                                              IsChecked="{Binding CompressionTwoPassEncoding}"
+                                              VerticalAlignment="Center" />
+                                    <CheckBox Grid.Column="4"
+                                              Content="faststart 网页播放优化"
+                                              IsChecked="{Binding CompressionFaststart}"
+                                              VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </Expander>
+
+                        <Border Background="{StaticResource Brush.SurfaceRaised}"
+                                BorderBrush="{StaticResource Brush.Border}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10"
+                                Margin="0,12,0,0">
+                            <StackPanel>
+                                <TextBlock Text="当前编码摘要" Foreground="{StaticResource Brush.TextMuted}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding CompressionSummaryText}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,5,0,0" />
+                                <TextBlock Text="{Binding OutputResolutionText, StringFormat=输出规格：{0}}"
+                                           Foreground="{StaticResource Brush.TextMuted}"
+                                           Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Border>
 
