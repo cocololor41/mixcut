@@ -3997,6 +3997,10 @@ public class P0P1CleanupTests
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
             "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+        var window = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "FullscreenCoverWindow.xaml")));
+        var windowCode = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "FullscreenCoverWindow.xaml.cs")));
 
         Assert.Contains("ItemsSource=\"{Binding PublishingPlatformNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding PublishingPlatformIndex}\"", pane);
@@ -4004,12 +4008,49 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding ExtractCoverFrameCommand}\"", pane);
         Assert.Contains("Command=\"{Binding GenerateCoverCandidatesCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ExportCoverImageCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenCoverPreviewCommand}\"", pane);
+        Assert.Contains("IsEnabled=\"{Binding HasOpenableCoverImage}\"", pane);
         Assert.Contains("Source=\"{Binding CoverImagePath}\"", pane);
         Assert.Contains("Visibility=\"{Binding HasCoverImage", pane);
         Assert.Contains("Text=\"{Binding CoverPreviewStatusText}\"", pane);
         Assert.Contains("Text=\"{Binding SelectedCoverCandidateInfo}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding CoverCandidates}\"", pane);
         Assert.Contains("SelectedItem=\"{Binding SelectedCoverCandidate}\"", pane);
+        Assert.Contains("<Window x:Class=\"Mixcut.App.Views.FullscreenCoverWindow\"", window);
+        Assert.Contains("Source=\"{Binding CoverImagePath}\"", window);
+        Assert.Contains("Text=\"{Binding CoverPreviewStatusText}\"", window);
+        Assert.Contains("WindowState=\"Maximized\"", window);
+        Assert.Contains("Key.Escape || e.Key == Key.F11", windowCode);
+    }
+
+    [Fact]
+    public void MainViewModel_OpenCoverPreviewCommand_RequiresExistingCoverImage()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.False(vm.HasOpenableCoverImage);
+        Assert.False(vm.OpenCoverPreviewCommand.CanExecute(null));
+
+        vm.CoverImagePath = Path.Combine(Path.GetTempPath(), "missing-cover.jpg");
+        Assert.True(vm.HasCoverImage);
+        Assert.False(vm.HasOpenableCoverImage);
+        Assert.False(vm.OpenCoverPreviewCommand.CanExecute(null));
+
+        var coverPath = Path.Combine(Path.GetTempPath(), $"mixcut-cover-{Guid.NewGuid():N}.jpg");
+        try
+        {
+            File.WriteAllText(coverPath, "cover");
+            vm.CoverImagePath = coverPath;
+
+            Assert.True(vm.HasCoverImage);
+            Assert.True(vm.HasOpenableCoverImage);
+            Assert.True(vm.OpenCoverPreviewCommand.CanExecute(null));
+        }
+        finally
+        {
+            if (File.Exists(coverPath))
+                File.Delete(coverPath);
+        }
     }
 
     [Fact]

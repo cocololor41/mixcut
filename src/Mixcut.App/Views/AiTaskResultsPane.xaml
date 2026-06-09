@@ -839,6 +839,7 @@
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox Height="22"
                                                  FontSize="10"
@@ -871,6 +872,16 @@
                                                 Command="{Binding ExportCoverImageCommand}"
                                                 ToolTip="按平台尺寸和标题设置导出封面">
                                             <TextBlock Text="导出" FontSize="10" />
+                                        </Button>
+                                        <Button Grid.Column="4"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding OpenCoverPreviewCommand}"
+                                                IsEnabled="{Binding HasOpenableCoverImage}"
+                                                ToolTip="全屏检查当前封面">
+                                            <TextBlock Text="检查" FontSize="10" />
                                         </Button>
                                     </Grid>
                                     <Grid Grid.Row="2" Margin="0,4,0,0">

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
+using System.Windows;
 using CommunityToolkit.Mvvm.Input;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Publishing;
@@ -849,6 +850,23 @@ public partial class MainViewModel
         Log($"已导出封面: {output}");
     }
 
+    private bool CanOpenCoverPreview()
+        => HasOpenableCoverImage;
+
+    [RelayCommand(CanExecute = nameof(CanOpenCoverPreview))]
+    private void OpenCoverPreview()
+    {
+        if (!HasOpenableCoverImage)
+            return;
+
+        var window = new Views.FullscreenCoverWindow
+        {
+            Owner = Application.Current?.MainWindow,
+            DataContext = this
+        };
+        window.ShowDialog();
+    }
+
     partial void OnSelectedCoverCandidateChanged(CoverCandidateItem? value)
     {
         if (value != null)
@@ -859,7 +877,9 @@ public partial class MainViewModel
     partial void OnCoverImagePathChanged(string value)
     {
         OnPropertyChanged(nameof(HasCoverImage));
+        OnPropertyChanged(nameof(HasOpenableCoverImage));
         OnPropertyChanged(nameof(CoverPreviewStatusText));
+        OpenCoverPreviewCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnCoverTitleTextChanged(string value) => RefreshCoverRiskText();

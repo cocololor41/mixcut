@@ -1135,6 +1135,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasCoverCandidates => CoverCandidates.Count > 0;
     public bool HasPlatformSafeAreaOverlays => PlatformSafeAreaOverlays.Count > 0;
     public bool HasCoverImage => !string.IsNullOrWhiteSpace(CoverImagePath);
+    public bool HasOpenableCoverImage => HasCoverImage && File.Exists(CoverImagePath);
     public string CoverPreviewStatusText => HasCoverImage
         ? Path.GetFileName(CoverImagePath)
         : "暂无封面，点击抽帧封面或推荐封面";
