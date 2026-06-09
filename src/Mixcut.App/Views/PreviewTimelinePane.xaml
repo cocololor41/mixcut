@@ -230,6 +230,14 @@
                                                 ToolTip="前进 5 秒">
                                             <TextBlock Text="&#xE893;" Style="{StaticResource SmallIconText}" />
                                         </Button>
+                                        <Button Width="34"
+                                                Style="{StaticResource Component.IconButton}"
+                                                Padding="0"
+                                                Margin="10,0,0,0"
+                                                Command="{Binding ExtractCoverFrameCommand}"
+                                                ToolTip="抽取当前预览帧作为封面截图">
+                                            <TextBlock Text="&#xE722;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                        </Button>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Button Width="26"

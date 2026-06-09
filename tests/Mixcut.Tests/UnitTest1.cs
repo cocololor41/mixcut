@@ -3450,6 +3450,18 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void PreviewTimelinePane_ExposesPreviewFrameCaptureAndZoom()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml")));
+
+        Assert.Contains("Command=\"{Binding ExtractCoverFrameCommand}\"", pane);
+        Assert.Contains("ToolTip=\"抽取当前预览帧作为封面截图\"", pane);
+        Assert.Contains("Value=\"{Binding PreviewTrackZoomFactor}\"", pane);
+        Assert.Contains("Text=\"{Binding PreviewTrackZoomText}\"", pane);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesLongVideoCandidateWorkflow()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
