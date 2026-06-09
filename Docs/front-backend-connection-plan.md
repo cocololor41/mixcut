@@ -55,7 +55,61 @@
 - 音频匹配：用户层显示选中 BGM/许可证/原因；Debug 层显示匹配分和 fallback 链。
 - 质量检查：用户层显示失败原因和建议；Debug 层显示检测字段。
 
-## 2. 当前主要问题
+## 2. 当前功能差异矩阵
+
+这张表只记录当前源码能证明的差异项。判断标准是完整链路是否存在：
+
+```text
+前端入口 -> ViewModel 命令/属性 -> 后端服务/持久化/输出 -> UI 反馈
+```
+
+| 编号 | 功能项 | 类型 | 前端当前状态 | 后端/现有能力证据 | 差异结论 | 建议处理 |
+|---|---|---|---|---|---|---|
+| G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集 | 基本连通 | 保留；后续补导入失败原因的卡片化反馈 |
+| G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台有搜索框、筛选、视图切换 UI，但标注 `TODO-BACKEND` 或禁用 | 未发现对应筛选状态、过滤命令和持久化视图偏好 | 前端有入口，后端/ViewModel 未实现 | P0：先隐藏或禁用并说明；实现时应基于 `VideoMaterials`/`AudioMaterials` 做可测试过滤 |
+| G-03 | 图片素材库 | 用户功能 | 新工作台仅显示“图片 待接入” | 当前核心模型和导入流程以视频、音频为主 | 前端有概念，后端缺模块定义 | P2：发布前隐藏，除非先定义图片素材模型和使用场景 |
+| G-04 | 素材收藏 | 用户功能 | 新工作台仅显示“收藏 待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端有概念，后端缺实现 | P2：隐藏；后续补持久化字段、筛选和批量操作 |
+| G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台只接详情按钮，素材卡片缺编辑/清除入口 | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 后端已有，旧前端有，新工作台迁移不完整 | P0：把编辑/清除入口迁到新素材卡片或详情面板 |
+| G-06 | 素材分析队列暂停/恢复/取消 | 用户功能 | 新工作台和旧任务面板均有 `PauseAnalysisCommand`、`ResumeAnalysisCommand`、`CancelAnalysisCommand` | ViewModel 已有分析队列命令 | 基本连通 | 保留；文案区分“暂停分析”和“取消分析” |
+| G-07 | 内容类型/Profile、风格预设、策略预设 | 用户功能 | 旧 `ParametersPanel` 有完整参数和预设入口；新工作台只显示摘要和部分结果 | `BuiltInContentTemplates`、`BuiltInMixcutStylePresets`、`MixcutPresetResolver`、`StrategyPresetRepository` 已存在 | 后端和旧前端较完整，新工作台缺配置入口 | P0/P1：新工作台必须提供进入参数/预设的主入口 |
+| G-08 | 输出目录和导出参数 | 用户功能 | 旧 `ParametersPanel` 有输出目录、分辨率、码率、平台预设；新工作台只保留打开输出目录和渲染入口 | `AdvancedRenderOptions`、`ResolveOutputDirectory`、平台安全区等已存在 | 新工作台弱于旧前端 | P0：提供真实设置页或参数抽屉，不能只靠旧面板 |
+| G-09 | 设置页 | 用户功能 | `OpenSettingsCommand` 在新旧入口都有，但当前只弹 MessageBox | `UserSettingsRepository` 可持久化键值；已有输出目录、模型目录、音频库目录等状态 | 前端入口存在，但不是设置页 | P0：实现真实设置窗口/页，覆盖目录、AI 模式、日志、导出、模型和音频库 |
+| G-10 | 本地模型状态/模型根目录/删除模型 | 混合功能 | 旧 `ParametersPanel` 可刷新、打开、选择根目录、删除模型；新工作台只显示简要状态 | `LocalModelManifestService`、`ModelStatusService`、`LocalAiExecutionPolicy` 已存在 | 后端已有，新工作台用户化不足 | P1：做模型管理面板；Debug 明细放高级区 |
+| G-11 | Whisper/AI 字幕模型下载 | 用户功能 | 旧 `ParametersPanel` 有 `DownloadWhisperModelCommand` | `WhisperSubtitleGenerator.EnsureModelAsync` 被调用 | 旧前端有，新工作台没有清晰入口 | P1：放入字幕/模型设置；下载必须用户主动确认 |
+| G-12 | 音频素材库扫描和状态 | 用户功能 | 旧 `ParametersPanel` 有音频库根目录、扫描、打开、清缓存；新工作台有扫描入口和少量摘要 | `AudioLibraryService.ScanAsync`、metadata、scan warning、状态快照已存在 | 后端较完整，产品化管理不足 | P0：做音频素材库管理页，显示 BGM/SFX/Voice、许可证、来源、错误 |
+| G-13 | BGM/SFX/Voice 自动匹配 | 混合功能 | 旧参数页有 BGM/替换音频选择；新工作台多为结果摘要 | `AudioMixPlanningService`、`SelectBgm`、`PlanSfx`、`PlanVoice`、audit 中有音频匹配字段 | 后端已有，用户不可解释/不可干预 | P0：在生成解释页展示选择原因；P1：允许用户手动覆盖 |
+| G-14 | 预览播放/静音 | 用户功能 | 新 `PreviewTimelinePane` 和旧 `PreviewPanel` 均接 `PlayPauseCommand`、`ToggleMuteCommand` | `MainViewModel.Preview.cs` 已有播放状态逻辑 | 基本连通 | 保留；继续用同一播放状态源 |
+| G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新工作台有按钮但 `IsEnabled=False` 且 `TODO-BACKEND` | 旧参数页有封面抽帧/导出，未发现通用预览截图和全屏控制链路 | 前端有入口，后端/命令不完整 | P1：截图可复用封面抽帧；全屏/缩放需新增 ViewModel 状态和窗口交互 |
+| G-16 | 字幕编辑 | 用户功能 | 旧 `TasksPanel` 和新 `PreviewTimelinePane` 均接打开、合并、拆分、删除、保存、导出 | `SubtitleDocumentService`、`MainViewModel.Editors.cs` 已实现 | 基本连通 | 保留；后续把字幕状态反馈移到新工作台更显眼位置 |
+| G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新时间线顶部的删除/锁定按钮是 `TODO-BACKEND`，但下方字幕区以外缺完整片段编辑入口 | `EditableClipSegmentItem`、`DeleteSegment`、`ApplySegmentEdits`、`RegenerateCurrentTaskPreview` 已存在 | 后端/ViewModel 已有，新时间线入口未接 | P0/P1：把新时间线按钮接到现有片段编辑命令，补选中片段绑定 |
+| G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 有按钮但禁用并标 `TODO-BACKEND` | 未发现通用命令栈 | 前端有入口，后端缺实现 | P1：若短期不做命令栈，应隐藏；只对时间线编辑先实现局部 undo/redo |
+| G-19 | 时间线吸附 | 用户功能 | 新时间线有禁用按钮 | `AudioBeatPlanner` 有节拍对齐能力，但未形成时间线交互状态 | 后端有部分算法，不等于 UI 吸附功能 | P1：先定义吸附到节拍/片段边界的规则，再接 UI |
+| G-20 | 转场/特效轨道 | 用户功能 | 侧栏和时间线显示转场/特效占位 | audit `Transitions` 目前为空对象列表，未发现可编辑转场/特效模型 | 前端有概念，后端缺产品模型 | P2：隐藏或降级为规划项 |
+| G-21 | 生成任务、预览、批量渲染 | 用户功能 | 新工作台 `AiTaskResultsPane` 已接 `GenerateTaskListCommand`、`GeneratePreviewCommand`、`StartBatchRenderCommand` | `AutoMixPlanner`、`OutputPlanner`、渲染流程和任务模型已存在 | 基本连通 | 保留；需要在失败时给用户化错误和修复建议 |
+| G-22 | 队列暂停 | 用户功能 | 新旧 UI 都有 `PauseQueueCommand` | 当前实现只调用 `_renderCts?.Cancel()`，注释也说明不终止当前 FFmpeg | 文案与行为不一致 | P1：改文案为“停止队列/取消后续”，或实现真正暂停/恢复 |
+| G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台缺主入口 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks` 已存在 | 后端和旧前端有，新工作台缺入口 | P1：迁移到 AI 结果面板或素材分析面板 |
+| G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台缺入口 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand` 已存在 | 后端/ViewModel 有，新工作台缺入口 | P1：放入输出/发布设置或结果详情 |
+| D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
+| D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台有摘要但缺独立可读详情 | `OutputValidationAuditService` 已存在 | Debug 文件可达，用户层不足 | P0：结果详情显示质量摘要；完整 JSON 留高级入口 |
+| D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 均有入口 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在 | 基本连通 | 保留在诊断区，不进入普通用户主流程 |
+| D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台只在日志摘要区弱展示 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog` 已存在 | Debug 能力旧前端更完整 | 保留高级诊断入口；新工作台可提供“打开 FFmpeg 日志” |
+| D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
+| M-01 | 生成解释页 | 混合功能 | 当前主要依赖 audit 文件、结果摘要、tooltip | audit 包含 profile、slot、候选、fallback、音频、质量字段 | 后端数据足够，用户化页面缺失 | P0：从任务卡/结果卡进入解释页；JSON 只做高级展开 |
+| M-02 | 质量检查用户提示 | 混合功能 | 结果表有 `TargetModeValidationSummary`、`OutputValidationAuditSummaryText`，但新工作台缺完整可操作详情 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在 | 摘要存在，修复建议不足 | P1：显示是否阻塞、失败原因、建议操作和重试入口 |
+| M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台显示 AI 模式和 GPU/本地状态摘要 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在 | 技术信息多，用户语言不足 | P1：用户层显示“可用/缺失/正在降级/下一步”，Debug 层保留明细 |
+| M-04 | 音频许可证和归因 | 混合功能 | 旧音频库有扫描计数和路径；新工作台缺许可证详情 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 后端有字段，前端未产品化 | P0：音频库管理页必须展示并支持筛选/警告 |
+| N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏有占位 | 未发现账户系统、云存储状态、自动保存项目模型 | 前端有入口，后端无 | P2：发布前隐藏，避免误导用户 |
+| N-02 | 新建项目 | 用户功能 | 新顶部栏有按钮但禁用 | 当前仓库以导入素材和任务状态为中心，未发现项目文件模型 | 前端有入口，后端无项目系统 | P1/P2：先定义项目模型；短期隐藏 |
+| N-03 | 推荐方案/一键智能生成 | 用户功能 | 新 AI 面板有按钮但禁用 | 有计划生成服务，但没有独立“推荐方案服务”和“一键编排器”产品定义 | 前端概念大于后端能力 | P2：隐藏；等生成解释页、设置页、音频库管理完成后再做 |
+
+### 2.1 差异总览
+
+- 后端已经较强但新工作台没有完整产品化：语义标签编辑、内容/Profile 参数、输出设置、音频素材库、模型状态、字幕编辑、片段编辑、长视频候选、封面工具、生成/验证 audit。
+- 前端已经露出但后端没有产品模型：新建项目、撤销/重做、素材搜索/收藏、图片素材库、首页、账户、存储状态、自动保存、转场/特效、推荐方案、一键智能生成。
+- Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
+- 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
+
+## 3. 当前主要问题
 
 ### P0-1 新工作台存在大量用户功能占位
 
@@ -171,7 +225,7 @@ Debug 层保留：
 - 自动匹配结果可被用户理解和调整。
 - 音频库为空、metadata 错误、文件缺失时 UI 给出明确提示。
 
-## 3. P1 开发项
+## 4. P1 开发项
 
 ### P1-1 模型管理器产品化
 
@@ -245,7 +299,7 @@ Debug 层保留：
 - 渲染失败或质量失败时，用户知道下一步怎么处理。
 - Debug 明细仍可从高级入口查看。
 
-## 4. P2 开发项或隐藏项
+## 5. P2 开发项或隐藏项
 
 ### P2-1 A/B evaluation 高级页
 
@@ -284,7 +338,7 @@ Debug 层保留：
 - 图片素材库先隐藏。
 - 收藏功能需要设计持久化字段和筛选逻辑。
 
-## 5. 不应产品化为主界面的 Debug 功能
+## 6. 不应产品化为主界面的 Debug 功能
 
 以下能力保留在高级/诊断区，不作为普通用户主流程：
 
@@ -300,7 +354,7 @@ Debug 层保留：
 
 用户层只展示摘要和建议。
 
-## 6. 开发顺序建议
+## 7. 开发顺序建议
 
 1. 清理新工作台 `TODO-BACKEND`：接入、隐藏、规划中三分法。
 2. 做真实设置页。
@@ -313,7 +367,7 @@ Debug 层保留：
 9. 做质量检查用户提示。
 10. 最后处理 A/B evaluation、首页、账户、推荐、一键生成等非核心模块。
 
-## 7. 验收口径
+## 8. 验收口径
 
 每个功能项必须验证完整链路：
 
@@ -329,7 +383,7 @@ Debug 层保留：
 - 失败时用户是否知道原因和下一步。
 - Debug 数据是否可导出但不干扰用户主流程。
 
-## 8. 当前结论
+## 9. 当前结论
 
 当前 Mixcut 后端目标模式、audit、音频、模型、诊断能力较强；新工作台视觉层进展明显，但前后端连接还不完整。
 

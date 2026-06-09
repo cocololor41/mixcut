@@ -1,11 +1,11 @@
 # Mixcut 混剪工坊 - AI 开发指导文件
 
-> 版本：v2.0  
-> 日期：2026-05-28  
+> 版本：v3.0  
+> 日期：2026-06-09  
 > 适用对象：Codex / OpenClaw / GPT 编码 Agent  
-> 技术路线：.NET 8 + WPF + FFmpeg / FFprobe + LibVLCSharp.WPF  
+> 技术路线：.NET 8 + WPF + FFmpeg / FFprobe + LibVLCSharp.WPF + SQLite + 本地 AI 能力  
 > 项目定位：本地批量视频二创生成工具  
-> 重点目标：稳定批量生成差异化视频、支持本地音频库、支持替换音频、支持预览播放与低清预览。
+> 当前重点：连接新工作台前端与既有后端能力，产品化目标模式、本地音频库、本地模型状态、生成解释、质量检查和高级诊断。
 
 ---
 
@@ -38,6 +38,152 @@ AI Agent 必须遵守以下规则：
 
 ---
 
+## 0.1 AI Agent 提交规则
+
+AI Agent 在本仓库创建提交前，必须遵守以下规则：
+
+1. 提交日志默认使用中文，除非用户明确要求英文。
+2. 提交正文必须标注执行本次修改的 AI 大模型名称，例如：
+
+```text
+AI 模型：GPT-5 Codex
+```
+
+3. 每次提交必须按功能模块或文档模块拆分，禁止把无关改动混进同一笔提交。
+4. 提交前必须执行并核对：
+
+```text
+git status --short
+git diff --cached --name-only
+git status --ignored --short
+git check-ignore -v Mixcut.7z ab_outputs.7z temp_build ab_outputs "素材库-海洋"
+```
+
+5. 禁止提交以下本地大体积、临时、输出、隐私或机器相关产物：
+   - `Mixcut.7z`
+   - `ab_outputs.7z`
+   - `ab_outputs/`
+   - `temp_build/`
+   - `temp_ab_work/`
+   - `deploy/`
+   - `output/`
+   - `bin/`
+   - `obj/`
+   - `.vs/`
+   - `素材库-*`
+   - `音频素材库/`
+   - `/Models/`
+   - `/AudioLibrary/`
+
+6. 对于用户提供的任务书、素材包、压缩包、A/B 输出目录，除非用户明确要求提交，否则一律只作为参考输入，不自动 stage。
+7. 提交前必须确认 `.gitignore` 覆盖新增的本地输出目录或缓存目录；如果发现缺口，先补 `.gitignore` 并用 `git check-ignore -v` 验证。
+8. 如果本次改动包含代码，提交说明必须写明验证命令和结果；Mixcut 推荐使用隔离输出目录，避免 `deploy/` 文件被运行中的程序锁定：
+
+```text
+dotnet test tests\Mixcut.Tests\Mixcut.Tests.csproj -c Debug -p:UseSharedCompilation=false
+dotnet build Mixcut.sln -c Debug -p:OutDir=C:\tmp\mixcut-build\ -p:UseSharedCompilation=false
+```
+
+9. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
+10. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
+
+---
+
+## 0.2 当前开发阶段与事实基线
+
+本文件描述的是当前 Mixcut 仓库状态，不再是早期 MVP 空白项目指导。AI Agent 必须先以当前源码为准，再决定改动范围。
+
+当前事实：
+
+1. 解决方案实际包含：
+
+```text
+Mixcut.sln
+├── src/Mixcut.AI
+├── src/Mixcut.App
+├── src/Mixcut.Core
+├── src/Mixcut.FFmpeg
+├── src/Mixcut.Infrastructure
+├── src/Mixcut.Player
+└── tests/Mixcut.Tests
+```
+
+2. 新主界面已经切到深色智能工作台：
+   - `MainWindow.xaml`
+   - `Views/WorkbenchTopBar.xaml`
+   - `Views/WorkbenchSidebar.xaml`
+   - `Views/MaterialLibraryPane.xaml`
+   - `Views/PreviewTimelinePane.xaml`
+   - `Views/AiTaskResultsPane.xaml`
+   - `Views/WorkbenchStatusStrip.xaml`
+
+3. 旧面板仍然包含一批真实功能，不能在新工作台中丢失：
+   - `Views/MaterialsPanel.xaml`
+   - `Views/ParametersPanel.xaml`
+   - `Views/TasksPanel.xaml`
+
+4. 当前后端和 ViewModel 已有的关键能力包括：
+   - 素材导入、分析、语义标签查看/编辑/清除。
+   - 内容 Profile、风格预设、策略预设、平台安全区、输出参数。
+   - 本地音频库扫描、BGM/SFX/Voice metadata、许可证和来源字段。
+   - 本地模型 manifest、模型状态、provider fallback、AI 执行策略。
+   - 目标模式 slot 规划、片段选择、去重评分、输出计划生成。
+   - 字幕编辑、片段微调、长视频候选、低清预览、批量渲染。
+   - `OutputPlanAudit`、`OutputValidationAudit`、诊断包、FFmpeg 日志、A/B evaluation 报告。
+
+5. 当前最重要的问题不是“从零开发功能”，而是：
+   - 后端已有能力没有完整产品化到新工作台。
+   - 新工作台存在若干 `TODO-BACKEND` 占位。
+   - Debug 能力和用户功能边界不够清晰。
+   - 旧面板真实能力尚未全部迁移或暴露到新主界面。
+
+6. 前后端连接开发必须以以下文档为直接依据：
+   - `Docs/front-backend-connection-plan.md`
+   - `Docs/Mixcut 深色智能工作台UI设计书 v2.0.md`
+   - `Docs/local-ai-dependencies.md`
+
+---
+
+## 0.3 前后端连接优先级
+
+AI Agent 接到开发任务时，优先级按以下顺序处理：
+
+1. P0：清理或接通新工作台 `TODO-BACKEND` 用户功能入口。
+2. P0：确保新工作台不弱于旧 `MaterialsPanel`、`ParametersPanel`、`TasksPanel`。
+3. P0：把 `OpenSettingsCommand` 从 MessageBox 改成真实设置页。
+4. P0：实现用户可读的生成解释页，不能让普通用户依赖 audit JSON。
+5. P0：产品化音频素材库管理，展示 BGM/SFX/Voice、许可证、来源、错误和扫描状态。
+6. P1：产品化本地模型管理和 fallback 说明。
+7. P1：接通新时间线片段编辑、锁定、删除、重生预览。
+8. P1：修正队列暂停文案或实现真正暂停/恢复。
+9. P1：把质量检查结果转成用户可执行建议。
+10. P2：账户、云存储、首页、图片素材库、收藏、推荐方案、一键智能生成、转场/特效等无完整后端模型的入口，发布前应隐藏或降级为规划项。
+
+---
+
+## 0.4 用户功能、Debug 功能、混合功能边界
+
+开发前必须先判断功能类型：
+
+1. 用户功能：
+   - 普通用户完成导入、分析、配置、预览、生成、渲染、修复结果时必须直接使用。
+   - 不能要求用户阅读 JSON、结构化日志或 FFmpeg stderr。
+   - 典型项：设置页、语义标签编辑、音频库管理、字幕编辑、片段编辑、预览、渲染、输出结果。
+
+2. Debug 功能：
+   - 面向开发、测试、验收和技术支持。
+   - 可以保留打开文件、导出诊断包、复制路径。
+   - 不进入普通用户主流程。
+   - 典型项：完整 audit JSON、A/B evaluation、CorrelationId、provider fallback 明细、FFmpeg 原始日志、完整诊断包。
+
+3. 混合功能：
+   - 必须提供“双层呈现”。
+   - 用户层显示摘要、原因、风险、下一步建议。
+   - Debug 层保留完整数据。
+   - 典型项：模型状态、生成审计、音频匹配、质量检查。
+
+---
+
 ## 1. 产品目标
 
 Mixcut 混剪工坊是一款 Windows 本地桌面工具，面向电商卖家、短视频工作室、本地生活运营、自媒体矩阵号运营者。
@@ -45,37 +191,38 @@ Mixcut 混剪工坊是一款 Windows 本地桌面工具，面向电商卖家、�
 核心功能：
 
 1. 导入多个视频素材。
-2. 按配置随机抽取片段并组合成成品视频。
-3. 对视频进行轻度差异化处理。
-4. 支持去除原片段音频。
-5. 支持从本地音频库选择音频并替换到新视频中。
-6. 支持预览素材、音频、输出视频。
-7. 支持生成低清预览文件并播放。
-8. 支持任务队列、进度显示、失败重试、日志诊断。
-9. 支持输出结果质检。
+2. 对素材做本地分析、语义标签识别和人工修正。
+3. 按内容 Profile、风格预设、目标平台和输出参数生成多个差异化输出计划。
+4. 使用目标模式 slot 规划、片段评分、去重和质量检查生成可解释结果。
+5. 支持本地音频库，按 BGM/SFX/Voice 规划音频，并展示许可证、来源和匹配原因。
+6. 支持字幕编辑、片段微调、长视频候选、封面工具、低清预览和最终渲染。
+7. 支持本地模型状态检查、fallback 说明和用户可执行的修复建议。
+8. 支持任务队列、进度显示、失败重试、日志诊断、输出验证和诊断包导出。
+9. 支持新深色智能工作台作为主界面，同时保留旧面板能力的可达性。
 
 不做：
 
 1. 不做完整剪辑软件。
-2. 不做专业多轨时间线编辑。
+2. 不做专业多轨非线性编辑器；只做与 MixPlan 相关的片段级微调。
 3. 不做热门音频爬取。
 4. 不做自动发布。
 5. 不承诺任何平台审核结果。
+6. 不默认联网下载模型或素材；涉及下载必须由用户主动确认。
 
 ---
 
 ## 2. 总体技术架构
 
-推荐解决方案结构：
+当前解决方案结构：
 
 ```text
 Mixcut.sln
+├── Mixcut.AI                 # AI 能力封装、字幕/分析接口与本地模型相关预留
 ├── Mixcut.App                # WPF UI 层
-├── Mixcut.Core               # 业务模型、任务模型、策略接口
+├── Mixcut.Core               # 业务模型、目标模式、规划、评分、音频、字幕、质量模型
 ├── Mixcut.FFmpeg             # FFmpeg / FFprobe 封装
-├── Mixcut.Infrastructure     # SQLite、日志、配置、授权、诊断包
+├── Mixcut.Infrastructure     # SQLite、日志、配置、授权、audit、诊断包、本地模型状态
 ├── Mixcut.Player             # 预览播放器封装，默认 LibVLCSharp.WPF
-├── Mixcut.Workers            # 后续 Python Worker / AI Worker 预留
 └── Mixcut.Tests              # 单元测试 / 集成测试
 ```
 
@@ -85,15 +232,32 @@ Mixcut.sln
 
 只负责 WPF 页面、ViewModel、命令绑定、用户交互、主题样式、预览区 UI、素材区 UI、配置区 UI、任务区 UI。
 
+当前 App 层必须重点维护：
+
+- 新工作台：`WorkbenchTopBar`、`WorkbenchSidebar`、`MaterialLibraryPane`、`PreviewTimelinePane`、`AiTaskResultsPane`、`WorkbenchStatusStrip`。
+- 旧功能面板：`MaterialsPanel`、`ParametersPanel`、`TasksPanel`，其中已有真实能力，迁移前不能删除或弱化。
+- ViewModel 分区：`MainViewModel.Materials.cs`、`MainViewModel.Parameters.cs`、`MainViewModel.Tasks.cs`、`MainViewModel.Editors.cs`、`MainViewModel.Preview.cs`。
+
 不允许：
 
 - 直接拼 FFmpeg 命令
 - 直接读写 SQLite
 - 直接处理复杂视频策略
+- 把 Debug JSON 当作普通用户理解结果的唯一入口
+- 在主界面保留能点击但无真实行为的按钮
 
 #### Mixcut.Core
 
 负责媒体素材模型、音频素材模型、MixPlan、ClipSegment、MixTask、AudioSettings、OutputSettings、MixSettings、StrategySettings、策略接口、状态枚举。
+
+当前 Core 层还包含目标模式核心能力：
+
+- `Services/Planning`：时间线 slot 结构、slot-based 计划生成和片段选择。
+- `Services/Scoring`：片段评分、去重、相似度、输出计划。
+- `Services/Audio`：本地音频库、BGM/SFX/Voice 音频规划。
+- `Services/Analysis`：语义标签、人工覆盖、分析缓存。
+- `Services/Subtitles`：字幕解析、保存、合并、拆分。
+- `Services/Evaluation`：输出计划 A/B evaluation。
 
 #### Mixcut.FFmpeg
 
@@ -107,7 +271,19 @@ ProcessStartInfo.ArgumentList
 
 #### Mixcut.Infrastructure
 
-负责 SQLite 持久化、Serilog 日志、配置文件、预设保存、诊断包导出、授权系统预留。
+负责 SQLite 持久化、日志、配置文件、预设保存、授权系统预留、audit 和诊断包导出。
+
+当前 Infrastructure 层重点能力：
+
+- `OutputPlanAuditService`
+- `OutputValidationAuditService`
+- `OutputPlanEvaluationReportService`
+- `DiagnosticsCollector`
+- `LogManager`
+- `LocalModelManifestService`
+- `LocalAiExecutionPolicy`
+- `UserSettingsRepository`
+- `StrategyPresetRepository`
 
 #### Mixcut.Player
 
@@ -755,61 +931,66 @@ encoder support
 
 ## 13. AI 开发执行顺序
 
-严格按顺序推进。
+当前阶段不是从零搭骨架，而是把既有后端能力连接到新工作台。严格按以下顺序推进：
 
-1. 多项目解决方案骨架。
-2. WPF UI 静态布局。
-3. 本地素材导入。
-4. FFprobe 解析。
-5. 本地音频库。
-6. 预览播放器。
-7. MixPlan 和任务生成。
-8. FFmpeg 视频渲染。
-9. 音频替换。
-10. 低清预览生成。
-11. 输出质检。
-12. 诊断包。
+1. 先读 `Docs/front-backend-connection-plan.md`，明确本轮是用户功能、Debug 功能还是混合功能。
+2. 搜索当前新工作台 XAML、旧面板 XAML、`MainViewModel.*.cs` 和后端服务，确认真实链路。
+3. 对已有后端能力但新工作台缺入口的功能，优先接入真实命令和状态。
+4. 对前端已有入口但后端缺产品模型的功能，优先隐藏、降级或写入规划，不允许做假按钮。
+5. 对 Debug 能力，保留高级诊断入口，不允许作为普通用户理解结果的唯一方式。
+6. 对混合功能，必须同时提供用户层摘要和 Debug 层完整数据入口。
+7. 每轮只处理一个清晰模块，例如设置页、音频库管理、生成解释页、模型状态页、时间线片段编辑。
+8. 每轮完成后必须运行与风险匹配的验证：
+   - 文档-only：检查 diff、标题结构、提交范围。
+   - XAML/ViewModel：至少 `dotnet build Mixcut.sln -c Debug -p:OutDir=C:\tmp\mixcut-build\ -p:UseSharedCompilation=false`。
+   - Core/Infrastructure/FFmpeg：优先补或运行 `tests/Mixcut.Tests`。
+9. 如果普通 build 因 `deploy/` 文件锁失败，先使用隔离 `OutDir`，不要误判为代码错误。
+10. 提交前按 0.1 节执行提交规则。
 
-每一步都必须可编译、可运行、可验收。
+每一步都必须可编译、可运行、可验收；不能只做视觉入口，不接真实状态和行为。
 
 ---
 
-## 14. 最终 MVP 成功标准
+## 14. 当前版本成功标准
 
-MVP 完成后必须满足：
+当前版本完成后必须满足：
 
 ```text
-1. 用户能导入视频素材。
-2. 用户能导入本地音频素材。
-3. 用户能试听音频。
-4. 用户能配置输出目录、生成数量、比例、分辨率、处理强度。
-5. 用户能选择音频模式：保留原音 / 移除原音 / 替换新音频。
-6. 用户能生成任务队列。
-7. 用户能为任务生成低清预览。
-8. 用户能播放预览并拖动进度条。
-9. 程序能调用 FFmpeg 生成最终视频。
-10. 每条任务有状态、进度、日志。
-11. 失败任务可以重试。
-12. 输出视频有质检结果。
-13. 用户可以打开输出目录。
-14. 程序可以导出诊断包。
-15. 界面文案合规，不承诺平台审核结果。
+1. 新工作台能完成导入、分析、配置、生成任务、预览、渲染、查看结果的主流程。
+2. 新工作台不弱于旧 MaterialsPanel、ParametersPanel、TasksPanel 的核心能力。
+3. 语义标签查看、编辑、清除可以从新工作台到达，并保留人工覆盖。
+4. 设置入口是真实设置页，不再只是 MessageBox。
+5. 用户能管理音频素材库，看到 BGM/SFX/Voice、许可证、来源、扫描错误和无效素材提示。
+6. 用户能看到本地模型状态、缺失原因、fallback 状态和下一步修复建议。
+7. 用户能理解生成结果：内容 Profile、slot、片段选择原因、音频选择原因、fallback、质量检查结果。
+8. 用户能进行字幕编辑、片段微调、重生预览，并让修改影响预览和最终渲染。
+9. 失败任务、质量检查失败和渲染失败必须给出用户可执行建议。
+10. Debug 数据仍可导出或打开，但不干扰普通用户主流程。
+11. 所有主流程按钮必须有真实命令、状态反馈和失败处理。
+12. 所有前端占位必须隐藏、禁用并说明，或写入明确规划。
+13. 输出结果、audit、日志和诊断包不泄露用户原始素材文件。
+14. 界面文案合规，不承诺平台审核结果。
+15. build/test 稳定，并用隔离输出目录规避本地部署锁。
 ```
 
 ---
 
-## 15. 后续增强
+## 15. 后续增强与延期项
 
-二期功能：
+优先增强：
 
 ```text
-音频波形图
-代理文件机制
-字幕叠加
-BGM音量自动平衡
-片段拖动排序
+真实项目文件模型和新建项目入口
+素材搜索、过滤、收藏
+图片素材库
+时间线撤销/重做
+时间线吸附到节拍或片段边界
+预览截图、全屏、缩放模式
+封面工具迁移到新工作台
+长视频候选迁移到新工作台
+音频波形图和试听增强
 低清代理缓存
-预设市场
+局部多轨能力
 授权激活
 自动更新
 ```
@@ -818,7 +999,12 @@ BGM音量自动平衡
 
 ```text
 实时多源合成预览
-完整剪辑时间线
+完整专业剪辑时间线
 热门音频爬虫
 自动发布
+账户系统
+云存储状态
+推荐方案服务
+一键智能生成编排器
+转场/特效产品模型
 ```
