@@ -246,6 +246,31 @@ public partial class MainViewModel
         SaveIntSetting(nameof(SelectedGpuEncoderIndex), value);
     }
 
+    partial void OnAudioLibrarySearchTextChanged(string value)
+    {
+        ApplyAudioLibraryFilters();
+    }
+
+    partial void OnAudioLibraryTypeFilterIndexChanged(int value)
+    {
+        ApplyAudioLibraryFilters();
+    }
+
+    partial void OnAudioLibraryLicenseFilterIndexChanged(int value)
+    {
+        ApplyAudioLibraryFilters();
+    }
+
+    partial void OnAudioLibraryAttributionFilterIndexChanged(int value)
+    {
+        ApplyAudioLibraryFilters();
+    }
+
+    partial void OnAudioLibraryFileStateFilterIndexChanged(int value)
+    {
+        ApplyAudioLibraryFilters();
+    }
+
     private void RefreshCompressionPresentation()
     {
         EstimatedOutputSize = BuildEstimatedOutputSizeText();
@@ -687,18 +712,68 @@ public partial class MainViewModel
 
     private void RefreshAudioLibraryItems(IReadOnlyList<AudioAssetMetadata> assets, string? warning)
     {
-        AudioLibraryItems = new ObservableCollection<AudioLibraryAssetItem>(
-            assets
-                .OrderBy(asset => asset.Type)
-                .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
-                .Select(AudioLibraryAssetItem.FromMetadata));
-        SelectedAudioLibraryAsset = AudioLibraryItems.FirstOrDefault();
+        _allAudioLibraryItems = assets
+            .OrderBy(asset => asset.Type)
+            .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
+            .Select(AudioLibraryAssetItem.FromMetadata)
+            .ToList();
+
+        ApplyAudioLibraryFilters(updateStatus: false);
         AudioLibraryManagerStatusText = assets.Count == 0
             ? string.IsNullOrWhiteSpace(warning)
                 ? "音频素材库为空。可点击扫描，或把音频放入 BGM/SFX/Voice 子目录。"
                 : $"音频素材库为空：{warning}"
             : $"已载入 {assets.Count} 个音频资产；BGM {AudioLibraryBgmCount} / SFX {AudioLibrarySfxCount} / Voice {AudioLibraryVoiceCount}";
         OnPropertyChanged(nameof(HasAudioLibraryItems));
+    }
+
+    private void ApplyAudioLibraryFilters(bool updateStatus = true)
+    {
+        var query = AudioLibrarySearchText.Trim();
+        IEnumerable<AudioLibraryAssetItem> filtered = _allAudioLibraryItems;
+
+        filtered = AudioLibraryTypeFilterIndex switch
+        {
+            1 => filtered.Where(item => item.Type == AudioAssetType.Bgm),
+            2 => filtered.Where(item => item.Type == AudioAssetType.Sfx),
+            3 => filtered.Where(item => item.Type == AudioAssetType.Voice),
+            _ => filtered
+        };
+
+        filtered = AudioLibraryLicenseFilterIndex switch
+        {
+            1 => filtered.Where(item => !item.HasUnknownLicense),
+            2 => filtered.Where(item => item.HasUnknownLicense),
+            _ => filtered
+        };
+
+        filtered = AudioLibraryAttributionFilterIndex switch
+        {
+            1 => filtered.Where(item => item.AttributionRequired),
+            2 => filtered.Where(item => !item.AttributionRequired),
+            _ => filtered
+        };
+
+        filtered = AudioLibraryFileStateFilterIndex switch
+        {
+            1 => filtered.Where(item => item.FileExists),
+            2 => filtered.Where(item => !item.FileExists),
+            _ => filtered
+        };
+
+        if (!string.IsNullOrWhiteSpace(query))
+            filtered = filtered.Where(item => item.Matches(query));
+
+        var items = filtered.ToList();
+        AudioLibraryItems = new ObservableCollection<AudioLibraryAssetItem>(items);
+        SelectedAudioLibraryAsset = AudioLibraryItems.FirstOrDefault();
+        AudioLibraryEmptyText = _allAudioLibraryItems.Count == 0
+            ? "音频素材库为空。点击扫描，或把文件放入 BGM/SFX/Voice 子目录。"
+            : "没有符合当前筛选条件的音频资产。请调整类型、许可证、署名、状态或搜索词。";
+        OnPropertyChanged(nameof(HasAudioLibraryItems));
+
+        if (updateStatus && _allAudioLibraryItems.Count > 0)
+            AudioLibraryManagerStatusText = $"当前筛选显示 {items.Count}/{_allAudioLibraryItems.Count} 个音频资产。";
     }
 
     private void RefreshTargetBgmAssetOptions(IReadOnlyList<AudioAssetMetadata> assets)

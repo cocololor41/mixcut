@@ -25,6 +25,8 @@ public sealed class AudioLibraryAssetItem
     public string Source { get; init; } = "Local";
     public bool AttributionRequired { get; init; }
     public bool FileExists { get; init; }
+    public bool HasUnknownLicense => string.IsNullOrWhiteSpace(License) ||
+                                     string.Equals(License, "Unknown", StringComparison.OrdinalIgnoreCase);
     public string FileStateText => FileExists ? "文件正常" : "文件缺失";
     public string AttributionText => AttributionRequired ? "需要署名" : "无需署名";
     public string Summary => $"{TypeText} · {EnergyText} · {BpmText} · {License} · {AttributionText}";
@@ -53,6 +55,25 @@ public sealed class AudioLibraryAssetItem
             AttributionRequired = asset.AttributionRequired,
             FileExists = !string.IsNullOrWhiteSpace(path) && File.Exists(path)
         };
+    }
+
+    public bool Matches(string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+
+        return Contains(FileName, query) ||
+               Contains(FilePath, query) ||
+               Contains(MoodText, query) ||
+               Contains(TagsText, query) ||
+               Contains(License, query) ||
+               Contains(Source, query) ||
+               Contains(TypeText, query);
+    }
+
+    private static bool Contains(string value, string query)
+    {
+        return value.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0;
     }
 
     private static string JoinOrDash(IEnumerable<string> values)

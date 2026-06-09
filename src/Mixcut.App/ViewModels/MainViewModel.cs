@@ -360,11 +360,60 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private ObservableCollection<AudioLibraryAssetItem> _audioLibraryItems = new();
 
+    private List<AudioLibraryAssetItem> _allAudioLibraryItems = new();
+
     [ObservableProperty]
     private AudioLibraryAssetItem? _selectedAudioLibraryAsset;
 
     [ObservableProperty]
     private string _audioLibraryManagerStatusText = "打开音频素材库管理页可查看许可证、来源和归因状态。";
+
+    [ObservableProperty]
+    private string _audioLibrarySearchText = string.Empty;
+
+    [ObservableProperty]
+    private int _audioLibraryTypeFilterIndex;
+
+    [ObservableProperty]
+    private int _audioLibraryLicenseFilterIndex;
+
+    [ObservableProperty]
+    private int _audioLibraryAttributionFilterIndex;
+
+    [ObservableProperty]
+    private int _audioLibraryFileStateFilterIndex;
+
+    [ObservableProperty]
+    private string _audioLibraryEmptyText = "音频素材库为空。点击扫描，或把文件放入 BGM/SFX/Voice 子目录。";
+
+    public IReadOnlyList<string> AudioLibraryTypeFilterNames { get; } = new[]
+    {
+        "全部类型",
+        "BGM",
+        "SFX",
+        "Voice"
+    };
+
+    public IReadOnlyList<string> AudioLibraryLicenseFilterNames { get; } = new[]
+    {
+        "全部许可证",
+        "已填许可证",
+        "未知许可证"
+    };
+
+    public IReadOnlyList<string> AudioLibraryAttributionFilterNames { get; } = new[]
+    {
+        "全部归因",
+        "需要署名",
+        "无需署名"
+    };
+
+    public IReadOnlyList<string> AudioLibraryFileStateFilterNames { get; } = new[]
+    {
+        "全部状态",
+        "文件正常",
+        "文件缺失"
+    };
 
     [ObservableProperty]
     private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";

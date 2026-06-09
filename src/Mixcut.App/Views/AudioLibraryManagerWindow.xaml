@@ -100,13 +100,54 @@
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <TextBlock Text="资产列表"
-                               FontSize="15"
-                               FontWeight="SemiBold"
-                               Margin="0,0,0,10" />
-                    <DataGrid Grid.Row="1"
+                    <Grid Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="资产列表"
+                                   FontSize="15"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding AudioLibraryItems.Count, StringFormat=显示 {0} 项}"
+                                   Foreground="{StaticResource Brush.TextMuted}"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+
+                    <Grid Grid.Row="1" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*" />
+                            <ColumnDefinition Width="94" />
+                            <ColumnDefinition Width="116" />
+                            <ColumnDefinition Width="104" />
+                            <ColumnDefinition Width="104" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox Text="{Binding AudioLibrarySearchText, UpdateSourceTrigger=PropertyChanged}"
+                                 VerticalContentAlignment="Center"
+                                 ToolTip="按文件名、路径、标签、情绪、来源或许可证搜索" />
+                        <ComboBox Grid.Column="1"
+                                  ItemsSource="{Binding AudioLibraryTypeFilterNames}"
+                                  SelectedIndex="{Binding AudioLibraryTypeFilterIndex}"
+                                  Margin="8,0,0,0" />
+                        <ComboBox Grid.Column="2"
+                                  ItemsSource="{Binding AudioLibraryLicenseFilterNames}"
+                                  SelectedIndex="{Binding AudioLibraryLicenseFilterIndex}"
+                                  Margin="8,0,0,0" />
+                        <ComboBox Grid.Column="3"
+                                  ItemsSource="{Binding AudioLibraryAttributionFilterNames}"
+                                  SelectedIndex="{Binding AudioLibraryAttributionFilterIndex}"
+                                  Margin="8,0,0,0" />
+                        <ComboBox Grid.Column="4"
+                                  ItemsSource="{Binding AudioLibraryFileStateFilterNames}"
+                                  SelectedIndex="{Binding AudioLibraryFileStateFilterIndex}"
+                                  Margin="8,0,0,0" />
+                    </Grid>
+
+                    <DataGrid Grid.Row="2"
                               ItemsSource="{Binding AudioLibraryItems}"
                               SelectedItem="{Binding SelectedAudioLibraryAsset}"
                               AutoGenerateColumns="False"
@@ -123,8 +164,8 @@
                             <DataGridTextColumn Header="状态" Binding="{Binding FileStateText}" Width="82" />
                         </DataGrid.Columns>
                     </DataGrid>
-                    <TextBlock Grid.Row="1"
-                               Text="音频素材库为空。点击扫描，或把文件放入 BGM/SFX/Voice 子目录。"
+                    <TextBlock Grid.Row="2"
+                               Text="{Binding AudioLibraryEmptyText}"
                                Style="{StaticResource EmptyGuideStyle}"
                                Visibility="{Binding HasAudioLibraryItems, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                 </Grid>
