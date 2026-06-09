@@ -4121,6 +4121,9 @@ public class P0P1CleanupTests
         Assert.Contains("FontFamily=\"Consolas\"", pane);
         Assert.Contains("ToolTip=\"当前任务 FFmpeg 原始日志；完整文件可从日志目录打开\"", pane);
         Assert.Contains("Command=\"{Binding OpenLogDirectoryCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding CopySelectedFfmpegLogTailCommand}\"", pane);
+        Assert.Contains("ToolTip=\"复制当前 FFmpeg 日志尾部，便于粘贴到问题报告\"", pane);
+        Assert.Contains("Text=\"复制尾部\"", pane);
     }
 
     [Fact]
@@ -4139,6 +4142,27 @@ public class P0P1CleanupTests
         vm.SelectedFfmpegLog = "frame=10 fps=30";
         Assert.True(vm.HasSelectedFfmpegLog);
     }
+
+    [Fact]
+    public void MainViewModel_BuildSelectedFfmpegLogTail_TrimsEmptyStatesAndKeepsTail()
+    {
+        var method = typeof(MainViewModel).GetMethod(
+            "BuildSelectedFfmpegLogTail",
+            BindingFlags.Static | BindingFlags.NonPublic)!;
+
+        Assert.Equal(string.Empty, InvokeBuildSelectedFfmpegLogTail(method, "暂无任务。", 20));
+        Assert.Equal("frame=10 fps=30", InvokeBuildSelectedFfmpegLogTail(method, "  frame=10 fps=30  ", 20));
+
+        var longLog = "HEAD-" + new string('x', 40) + "-TAIL";
+        var tail = InvokeBuildSelectedFfmpegLogTail(method, longLog, 12);
+
+        Assert.Equal(12, tail.Length);
+        Assert.DoesNotContain("HEAD", tail);
+        Assert.EndsWith("-TAIL", tail);
+    }
+
+    private static string InvokeBuildSelectedFfmpegLogTail(MethodInfo method, string? log, int maxChars)
+        => (string)method.Invoke(null, new object?[] { log, maxChars })!;
 
     [Fact]
     public void MainViewModel_MaterialFilters_SearchVideoAndAudioMetadata()

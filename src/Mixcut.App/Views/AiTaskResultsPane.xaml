@@ -1113,12 +1113,22 @@
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBlock Text="当前任务 FFmpeg"
                                                                Foreground="{StaticResource WorkbenchTextSecondary}"
                                                                FontSize="11"
                                                                FontWeight="SemiBold" />
-                                                    <TextBlock Grid.Column="1"
+                                                    <Button Grid.Column="1"
+                                                            Style="{StaticResource Component.SecondaryButton}"
+                                                            Height="22"
+                                                            Padding="8,0"
+                                                            Margin="0,0,8,0"
+                                                            Command="{Binding CopySelectedFfmpegLogTailCommand}"
+                                                            ToolTip="复制当前 FFmpeg 日志尾部，便于粘贴到问题报告">
+                                                        <TextBlock Text="复制尾部" FontSize="10" />
+                                                    </Button>
+                                                    <TextBlock Grid.Column="2"
                                                                Text="高级诊断"
                                                                Foreground="{StaticResource WorkbenchTextMuted}"
                                                                FontSize="10" />

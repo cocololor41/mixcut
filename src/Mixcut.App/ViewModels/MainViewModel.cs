@@ -463,6 +463,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasSelectedFfmpegLog));
         OnPropertyChanged(nameof(HasWorkflowMessages));
+        CopySelectedFfmpegLogTailCommand.NotifyCanExecuteChanged();
     }
 
     // ==================== 任务区 Tab 切换 ====================
@@ -1892,6 +1893,34 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var path = GetLogDirectory();
         Directory.CreateDirectory(path);
         Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+    }
+
+    private bool CanCopySelectedFfmpegLogTail()
+        => HasSelectedFfmpegLog;
+
+    [RelayCommand(CanExecute = nameof(CanCopySelectedFfmpegLogTail))]
+    private void CopySelectedFfmpegLogTail()
+    {
+        var tail = BuildSelectedFfmpegLogTail(SelectedFfmpegLog);
+        if (string.IsNullOrWhiteSpace(tail))
+            return;
+
+        Clipboard.SetText(tail);
+        Log("已复制当前 FFmpeg 日志尾部。");
+    }
+
+    private static string BuildSelectedFfmpegLogTail(string? log, int maxChars = 4000)
+    {
+        if (string.IsNullOrWhiteSpace(log) || IsEmptySelectedFfmpegLog(log))
+            return string.Empty;
+
+        var normalized = log.Trim();
+        if (maxChars <= 0)
+            return string.Empty;
+
+        return normalized.Length <= maxChars
+            ? normalized
+            : normalized[^maxChars..];
     }
 
     [RelayCommand]
