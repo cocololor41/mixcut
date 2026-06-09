@@ -66,7 +66,7 @@
 | 编号 | 功能项 | 类型 | 前端当前状态 | 后端/现有能力证据 | 差异结论 | 建议处理 |
 |---|---|---|---|---|---|---|
 | G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集 | 基本连通 | 保留；后续补导入失败原因的卡片化反馈 |
-| G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台有搜索框、筛选、视图切换 UI，但标注 `TODO-BACKEND` 或禁用 | 未发现对应筛选状态、过滤命令和持久化视图偏好 | 前端有入口，后端/ViewModel 未实现 | P0：先隐藏或禁用并说明；实现时应基于 `VideoMaterials`/`AudioMaterials` 做可测试过滤 |
+| G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、匹配数量摘要和空结果提示；视频/音频列表绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新 | 搜索和类型过滤已接通；网格/列表视图偏好仍未产品化 | 搜索/过滤已完成并有测试覆盖；后续如需要再单独做视图切换和持久化偏好 |
 | G-03 | 图片素材库 | 用户功能 | 新工作台仅显示“图片 待接入” | 当前核心模型和导入流程以视频、音频为主 | 前端有概念，后端缺模块定义 | P2：发布前隐藏，除非先定义图片素材模型和使用场景 |
 | G-04 | 素材收藏 | 用户功能 | 新工作台仅显示“收藏 待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端有概念，后端缺实现 | P2：隐藏；后续补持久化字段、筛选和批量操作 |
 | G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台只接详情按钮，素材卡片缺编辑/清除入口 | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 后端已有，旧前端有，新工作台迁移不完整 | P0：把编辑/清除入口迁到新素材卡片或详情面板 |

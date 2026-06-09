@@ -271,6 +271,16 @@ public partial class MainViewModel
         ApplyAudioLibraryFilters();
     }
 
+    partial void OnMaterialSearchTextChanged(string value)
+    {
+        RefreshFilteredMaterials();
+    }
+
+    partial void OnMaterialKindFilterIndexChanged(int value)
+    {
+        RefreshFilteredMaterials();
+    }
+
     private void RefreshCompressionPresentation()
     {
         EstimatedOutputSize = BuildEstimatedOutputSizeText();

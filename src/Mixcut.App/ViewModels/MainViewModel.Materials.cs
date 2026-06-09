@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
@@ -26,6 +27,143 @@ public partial class MainViewModel
     {
         ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"
     };
+
+    public bool ShowVideoMaterialSection => MaterialKindFilterIndex != 2;
+
+    public bool ShowAudioMaterialSection => MaterialKindFilterIndex != 1;
+
+    public bool HasFilteredVideoMaterials => FilteredVideoMaterials.Count > 0;
+
+    public bool HasFilteredAudioMaterials => FilteredAudioMaterials.Count > 0;
+
+    public bool ShowDesignVideoMaterialSamples => ShowVideoMaterialSection && !HasVideoMaterials;
+
+    public bool ShowDesignAudioMaterialSamples => ShowAudioMaterialSection && !HasAudioMaterials;
+
+    public bool ShowVideoMaterialNoResults => ShowVideoMaterialSection && HasVideoMaterials && !HasFilteredVideoMaterials;
+
+    public bool ShowAudioMaterialNoResults => ShowAudioMaterialSection && HasAudioMaterials && !HasFilteredAudioMaterials;
+
+    public string VideoMaterialEmptyText => string.IsNullOrWhiteSpace(MaterialSearchText)
+        ? "还没有导入视频素材"
+        : "没有匹配的视频素材";
+
+    public string AudioMaterialEmptyText => string.IsNullOrWhiteSpace(MaterialSearchText)
+        ? "还没有导入音频素材"
+        : "没有匹配的音频素材";
+
+    public string MaterialFilterSummaryText => BuildMaterialFilterSummaryText();
+
+    private void AttachMaterialCollectionObservers()
+    {
+        VideoMaterials.CollectionChanged += OnMaterialCollectionChanged;
+        AudioMaterials.CollectionChanged += OnMaterialCollectionChanged;
+        RefreshFilteredMaterials();
+    }
+
+    private void DetachMaterialCollectionObservers()
+    {
+        VideoMaterials.CollectionChanged -= OnMaterialCollectionChanged;
+        AudioMaterials.CollectionChanged -= OnMaterialCollectionChanged;
+    }
+
+    partial void OnVideoMaterialsChanged(ObservableCollection<MediaInfo>? oldValue, ObservableCollection<MediaInfo> newValue)
+    {
+        if (oldValue != null)
+            oldValue.CollectionChanged -= OnMaterialCollectionChanged;
+
+        newValue.CollectionChanged += OnMaterialCollectionChanged;
+        HasVideoMaterials = newValue.Count > 0;
+        RefreshFilteredMaterials();
+    }
+
+    partial void OnAudioMaterialsChanged(ObservableCollection<AudioAsset>? oldValue, ObservableCollection<AudioAsset> newValue)
+    {
+        if (oldValue != null)
+            oldValue.CollectionChanged -= OnMaterialCollectionChanged;
+
+        newValue.CollectionChanged += OnMaterialCollectionChanged;
+        HasAudioMaterials = newValue.Count > 0;
+        RefreshFilteredMaterials();
+    }
+
+    private void OnMaterialCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        HasVideoMaterials = VideoMaterials.Count > 0;
+        HasAudioMaterials = AudioMaterials.Count > 0;
+        RefreshFilteredMaterials();
+    }
+
+    private void RefreshFilteredMaterials()
+    {
+        var query = MaterialSearchText?.Trim() ?? string.Empty;
+
+        FilteredVideoMaterials = new ObservableCollection<MediaInfo>(
+            MaterialKindFilterIndex == 2
+                ? Enumerable.Empty<MediaInfo>()
+                : VideoMaterials.Where(item => MatchesVideoMaterial(item, query)));
+        FilteredAudioMaterials = new ObservableCollection<AudioAsset>(
+            MaterialKindFilterIndex == 1
+                ? Enumerable.Empty<AudioAsset>()
+                : AudioMaterials.Where(item => MatchesAudioMaterial(item, query)));
+
+        OnPropertyChanged(nameof(ShowVideoMaterialSection));
+        OnPropertyChanged(nameof(ShowAudioMaterialSection));
+        OnPropertyChanged(nameof(HasFilteredVideoMaterials));
+        OnPropertyChanged(nameof(HasFilteredAudioMaterials));
+        OnPropertyChanged(nameof(ShowDesignVideoMaterialSamples));
+        OnPropertyChanged(nameof(ShowDesignAudioMaterialSamples));
+        OnPropertyChanged(nameof(ShowVideoMaterialNoResults));
+        OnPropertyChanged(nameof(ShowAudioMaterialNoResults));
+        OnPropertyChanged(nameof(VideoMaterialEmptyText));
+        OnPropertyChanged(nameof(AudioMaterialEmptyText));
+        OnPropertyChanged(nameof(MaterialFilterSummaryText));
+    }
+
+    private string BuildMaterialFilterSummaryText()
+    {
+        var visibleKinds = MaterialKindFilterIndex switch
+        {
+            1 => "视频",
+            2 => "音频",
+            _ => "全部"
+        };
+        var queryText = string.IsNullOrWhiteSpace(MaterialSearchText) ? "未搜索" : $"搜索“{MaterialSearchText.Trim()}”";
+        return $"{visibleKinds} · {queryText} · 视频 {FilteredVideoMaterials.Count}/{VideoMaterials.Count} · 音频 {FilteredAudioMaterials.Count}/{AudioMaterials.Count}";
+    }
+
+    private static bool MatchesVideoMaterial(MediaInfo item, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+
+        return ContainsSearchText(item.FileName, query)
+               || ContainsSearchText(item.Path, query)
+               || ContainsSearchText(item.PrimaryCategory, query)
+               || ContainsSearchText(item.SemanticTagsPreview, query)
+               || ContainsSearchText(item.AnalysisStatusText, query)
+               || ContainsSearchText(item.VideoCodec, query)
+               || ContainsSearchText(item.AudioCodec, query);
+    }
+
+    private static bool MatchesAudioMaterial(AudioAsset item, string query)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return true;
+
+        return ContainsSearchText(item.Title, query)
+               || ContainsSearchText(item.LocalPath, query)
+               || ContainsSearchText(item.Format, query)
+               || ContainsSearchText(item.Source, query)
+               || ContainsSearchText(item.LicenseName, query)
+               || item.Tags.Any(tag => ContainsSearchText(tag, query));
+    }
+
+    private static bool ContainsSearchText(string? value, string query)
+    {
+        return !string.IsNullOrWhiteSpace(value)
+               && value.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string BuildReadableMaterialAnalysisDetails(
         MediaInfo media,

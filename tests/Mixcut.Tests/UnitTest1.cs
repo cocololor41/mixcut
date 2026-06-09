@@ -3455,6 +3455,76 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MainViewModel_MaterialFilters_SearchVideoAndAudioMetadata()
+    {
+        using var vm = new MainViewModel();
+        vm.VideoMaterials.Add(new MediaInfo
+        {
+            FileName = "city-night.mp4",
+            Path = @"C:\media\city-night.mp4",
+            PrimaryCategory = "城市",
+            SemanticTagsPreview = "夜景, 街道",
+            VideoCodec = "h264"
+        });
+        vm.VideoMaterials.Add(new MediaInfo
+        {
+            FileName = "kitchen-demo.mp4",
+            Path = @"C:\media\kitchen-demo.mp4",
+            PrimaryCategory = "产品",
+            SemanticTagsPreview = "食物, 展示",
+            VideoCodec = "h265"
+        });
+        vm.AudioMaterials.Add(new AudioAsset
+        {
+            Title = "urban-pulse",
+            LocalPath = @"C:\audio\urban-pulse.mp3",
+            Format = "mp3",
+            Source = "LocalLibrary/BGM",
+            LicenseName = "CC0",
+            Tags = new List<string> { "urban", "night" }
+        });
+
+        vm.MaterialSearchText = "night";
+
+        Assert.Single(vm.FilteredVideoMaterials);
+        Assert.Equal("city-night.mp4", vm.FilteredVideoMaterials[0].FileName);
+        Assert.Single(vm.FilteredAudioMaterials);
+        Assert.Equal("urban-pulse", vm.FilteredAudioMaterials[0].Title);
+        Assert.Contains("视频 1/2", vm.MaterialFilterSummaryText);
+        Assert.Contains("音频 1/1", vm.MaterialFilterSummaryText);
+
+        vm.MaterialKindFilterIndex = 1;
+
+        Assert.True(vm.ShowVideoMaterialSection);
+        Assert.False(vm.ShowAudioMaterialSection);
+        Assert.Single(vm.FilteredVideoMaterials);
+        Assert.Empty(vm.FilteredAudioMaterials);
+
+        vm.MaterialKindFilterIndex = 2;
+
+        Assert.False(vm.ShowVideoMaterialSection);
+        Assert.True(vm.ShowAudioMaterialSection);
+        Assert.Empty(vm.FilteredVideoMaterials);
+        Assert.Single(vm.FilteredAudioMaterials);
+    }
+
+    [Fact]
+    public void MaterialLibraryPane_UsesConnectedMaterialFilterBindings()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml")));
+
+        Assert.Contains("ItemsSource=\"{Binding MaterialKindFilterNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding MaterialKindFilterIndex}\"", pane);
+        Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Text=\"{Binding MaterialFilterSummaryText}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding FilteredVideoMaterials}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding FilteredAudioMaterials}\"", pane);
+        Assert.Contains("Visibility=\"{Binding ShowVideoMaterialSection", pane);
+        Assert.Contains("Visibility=\"{Binding ShowAudioMaterialSection", pane);
+    }
+
+    [Fact]
     public void MainViewModel_BuildTargetModeGenerationResult_ConnectsSlotPlannerAudioAndLibraryScan()
     {
         var root = CreateTempDirectory();

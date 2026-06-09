@@ -204,6 +204,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         try { _presetDb?.Dispose(); } catch { }
         try { _playbackCommandGate.Dispose(); } catch { }
         try { _materialAssetGenerationGate.Dispose(); } catch { }
+        try { DetachMaterialCollectionObservers(); } catch { }
 
         Log("MainViewModel 已释放所有资源");
     }
@@ -298,6 +299,25 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private MediaInfo? _selectedVideoMaterial;
+
+    [ObservableProperty]
+    private ObservableCollection<MediaInfo> _filteredVideoMaterials = new();
+
+    [ObservableProperty]
+    private ObservableCollection<AudioAsset> _filteredAudioMaterials = new();
+
+    [ObservableProperty]
+    private string _materialSearchText = string.Empty;
+
+    [ObservableProperty]
+    private int _materialKindFilterIndex;
+
+    public IReadOnlyList<string> MaterialKindFilterNames { get; } = new[]
+    {
+        "全部素材",
+        "只看视频",
+        "只看音频"
+    };
 
     [ObservableProperty]
     private bool _isAnalysisRunning;
@@ -2310,6 +2330,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PreviewTimeline = new PreviewTimelinePaneViewModel(this);
         AiTaskResults = new AiTaskResultsPaneViewModel(this);
         StatusStrip = new WorkbenchStatusStripViewModel(this);
+        AttachMaterialCollectionObservers();
 
         _logManager = new LogManager(GetLogDirectory());
 

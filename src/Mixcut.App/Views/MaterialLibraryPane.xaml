@@ -34,12 +34,24 @@
                                 </Button>
                             </Grid>
 
-                            <StackPanel Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                <Border Background="{StaticResource WorkbenchBlueSoft}" CornerRadius="6" Padding="12,7" Margin="0,0,10,0">
-                                    <TextBlock Text="全部" Foreground="{StaticResource WorkbenchText}" FontSize="12" FontWeight="SemiBold" />
-                                </Border>
-                                <TextBlock Text="视频" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0" />
-                            </StackPanel>
+                            <Grid Grid.Row="1" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ComboBox ItemsSource="{Binding MaterialKindFilterNames}"
+                                          SelectedIndex="{Binding MaterialKindFilterIndex}"
+                                          Height="28"
+                                          FontSize="12"
+                                          ToolTip="筛选素材类型" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding MaterialFilterSummaryText}"
+                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                           FontSize="11"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0,0,0"
+                                           TextTrimming="CharacterEllipsis" />
+                            </Grid>
 
                             <Grid Grid.Row="2">
                                 <Grid.ColumnDefinitions>
@@ -47,24 +59,32 @@
                                     <ColumnDefinition Width="38" />
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
-                                <Border Style="{StaticResource StaticSearchSurface}"
-                                        Opacity="0.55">
+                                <Border Style="{StaticResource StaticSearchSurface}">
                                     <Grid Margin="10,0,8,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="20" />
                                             <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="22" />
+                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="&#xE721;"
                                                    FontFamily="Segoe MDL2 Assets"
                                                    Foreground="{StaticResource WorkbenchTextMuted}"
                                                    FontSize="13"
                                                    VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="素材列表按导入顺序显示"
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                 BorderThickness="0"
+                                                 Background="Transparent"
+                                                 Foreground="{StaticResource WorkbenchText}"
+                                                 FontSize="12"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="按文件名、路径、语义标签、格式、来源或许可证搜索素材" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding MaterialFilterSummaryText}"
                                                    Foreground="{StaticResource WorkbenchTextMuted}"
-                                                   FontSize="12"
-                                                   VerticalAlignment="Center" />
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
                                 <Button Grid.Column="1" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" Visibility="Collapsed">
@@ -88,9 +108,10 @@
                                         <RowDefinition Height="168" />
                                     </Grid.RowDefinitions>
 
-                                    <Grid Grid.Row="0">
+                                    <Grid Grid.Row="0"
+                                          Visibility="{Binding ShowVideoMaterialSection, Converter={StaticResource BoolToVisibility}}">
                                         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                      Visibility="{Binding HasVideoMaterials, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                                      Visibility="{Binding ShowDesignVideoMaterialSamples, Converter={StaticResource BoolToVisibility}}">
                                             <ItemsControl ItemsSource="{Binding DesignMaterialSamples}"
                                                           ItemTemplate="{StaticResource DesignMaterialCardTemplate}">
                                                 <ItemsControl.ItemsPanel>
@@ -98,9 +119,15 @@
                                                 </ItemsControl.ItemsPanel>
                                             </ItemsControl>
                                         </ScrollViewer>
+                                        <TextBlock Text="{Binding VideoMaterialEmptyText}"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="12"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding ShowVideoMaterialNoResults, Converter={StaticResource BoolToVisibility}}" />
                                         <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                      Visibility="{Binding HasVideoMaterials, Converter={StaticResource BoolToVisibility}}">
-                                            <ItemsControl ItemsSource="{Binding VideoMaterials}"
+                                                      Visibility="{Binding HasFilteredVideoMaterials, Converter={StaticResource BoolToVisibility}}">
+                                            <ItemsControl ItemsSource="{Binding FilteredVideoMaterials}"
                                                           ItemTemplate="{StaticResource MaterialCardTemplate}">
                                                 <ItemsControl.ItemsPanel>
                                                     <StaticResource ResourceKey="Component.WrapMaterialItemsPanel" />
@@ -119,7 +146,8 @@
                                             Grid.Row="2"
                                             Style="{StaticResource WorkbenchCardBorder}"
                                             Padding="10"
-                                            Focusable="True">
+                                            Focusable="True"
+                                            Visibility="{Binding ShowAudioMaterialSection, Converter={StaticResource BoolToVisibility}}">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="24" />
@@ -132,7 +160,7 @@
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="音频素材" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding AudioMaterials.Count, StringFormat={}共 {0} 首}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding FilteredAudioMaterials.Count, StringFormat={}显示 {0} 首}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                 <Button Grid.Column="2"
                                                         Content="管理"
                                                         Height="22"
@@ -144,12 +172,19 @@
                                             </Grid>
                                             <ScrollViewer Grid.Row="1"
                                                           VerticalScrollBarVisibility="Auto"
-                                                          Visibility="{Binding HasAudioMaterials, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                                          Visibility="{Binding ShowDesignAudioMaterialSamples, Converter={StaticResource BoolToVisibility}}">
                                                 <ItemsControl ItemsSource="{Binding DesignAudioSamples}"
                                                               ItemTemplate="{StaticResource DesignAudioMaterialCardTemplate}" />
                                             </ScrollViewer>
-                                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasAudioMaterials, Converter={StaticResource BoolToVisibility}}">
-                                                <ItemsControl ItemsSource="{Binding AudioMaterials}"
+                                            <TextBlock Grid.Row="1"
+                                                       Text="{Binding AudioMaterialEmptyText}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="12"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding ShowAudioMaterialNoResults, Converter={StaticResource BoolToVisibility}}" />
+                                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Visibility="{Binding HasFilteredAudioMaterials, Converter={StaticResource BoolToVisibility}}">
+                                                <ItemsControl ItemsSource="{Binding FilteredAudioMaterials}"
                                                               ItemTemplate="{StaticResource AudioMaterialCardTemplate}">
                                                     <ItemsControl.ItemContainerStyle>
                                                         <Style TargetType="ContentPresenter">
