@@ -346,6 +346,7 @@
                                         Padding="8"
                                         Margin="0,7,0,0"
                                         Opacity="0.7">
+                                    <StackPanel>
                                     <Grid>
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="54" />
@@ -471,6 +472,35 @@
                                             </Button>
                                         </Grid>
                                     </Grid>
+                                    <Expander Header="高级降级明细"
+                                              Foreground="{StaticResource WorkbenchTextMuted}"
+                                              FontSize="10"
+                                              Margin="0,6,0,0"
+                                              Visibility="{Binding HasLocalAiPolicyProviderFallbacks, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding LocalAiPolicySummaryText}"
+                                                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                       FontSize="10"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding LocalAiPolicyFallbackText}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="10"
+                                                       TextWrapping="Wrap"
+                                                       Margin="0,3,0,4" />
+                                            <ItemsControl ItemsSource="{Binding LocalAiPolicyProviderFallbacks}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}"
+                                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                                   FontSize="10"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,1,0,0" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Expander>
+                                    </StackPanel>
                                 </Border>
                                 <Border Background="#790A1118"
                                         BorderBrush="#1F3140"

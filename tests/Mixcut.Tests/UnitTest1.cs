@@ -4007,6 +4007,9 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding LocalAiUserNextStepText}\"", pane);
         Assert.Contains("ToolTip=\"{Binding LocalAiPolicySummaryText}\"", pane);
         Assert.Contains("ToolTip=\"{Binding LocalAiPolicyFallbackText}\"", pane);
+        Assert.Contains("Header=\"高级降级明细\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasLocalAiPolicyProviderFallbacks", pane);
+        Assert.Contains("ItemsSource=\"{Binding LocalAiPolicyProviderFallbacks}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding StylePresetNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding StylePresetIndex}\"", pane);
         Assert.Contains("Command=\"{Binding SaveStrategyPresetCommand}\"", pane);
