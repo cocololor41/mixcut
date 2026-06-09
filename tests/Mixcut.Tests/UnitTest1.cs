@@ -3429,6 +3429,27 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void PreviewTimelinePane_ExposesSegmentEditingWorkflow()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml")));
+        var templates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "TimelineTemplates.xaml")));
+
+        Assert.Contains("Command=\"{Binding DataContext.SelectTimelineSegmentCommand", templates);
+        Assert.Contains("CommandParameter=\"{Binding}\"", templates);
+        Assert.Contains("Visibility=\"{Binding HasEditableSegments", pane);
+        Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceFileName}\"", pane);
+        Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceStartSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceEndSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("IsChecked=\"{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Command=\"{Binding ToggleSelectedSegmentLockCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ApplySegmentEditsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding DeleteSegmentCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding RegenerateCurrentTaskPreviewCommand}\"", pane);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesLongVideoCandidateWorkflow()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(

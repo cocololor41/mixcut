@@ -81,7 +81,7 @@
 | G-14 | 预览播放/静音 | 用户功能 | 新 `PreviewTimelinePane` 和旧 `PreviewPanel` 均接 `PlayPauseCommand`、`ToggleMuteCommand` | `MainViewModel.Preview.cs` 已有播放状态逻辑 | 基本连通 | 保留；继续用同一播放状态源 |
 | G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新工作台有按钮但 `IsEnabled=False` 且 `TODO-BACKEND` | 旧参数页有封面抽帧/导出，未发现通用预览截图和全屏控制链路 | 前端有入口，后端/命令不完整 | P1：截图可复用封面抽帧；全屏/缩放需新增 ViewModel 状态和窗口交互 |
 | G-16 | 字幕编辑 | 用户功能 | 旧 `TasksPanel` 和新 `PreviewTimelinePane` 均接打开、合并、拆分、删除、保存、导出 | `SubtitleDocumentService`、`MainViewModel.Editors.cs` 已实现 | 基本连通 | 保留；后续把字幕状态反馈移到新工作台更显眼位置 |
-| G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新时间线顶部的删除/锁定按钮是 `TODO-BACKEND`，但下方字幕区以外缺完整片段编辑入口 | `EditableClipSegmentItem`、`DeleteSegment`、`ApplySegmentEdits`、`RegenerateCurrentTaskPreview` 已存在 | 后端/ViewModel 已有，新时间线入口未接 | P0/P1：把新时间线按钮接到现有片段编辑命令，补选中片段绑定 |
+| G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新 `PreviewTimelinePane` 已通过时间线片段点击绑定 `SelectTimelineSegmentCommand`，顶部接入删除/锁定/应用/重生预览命令，底部显示选中片段文件名、起止时间和锁定状态编辑行 | `EditableClipSegmentItem`、`SelectTimelineSegment`、`ToggleSelectedSegmentLock`、`DeleteSegment`、`ApplySegmentEdits`、`RegenerateCurrentTaskPreview` 已存在并接入当前任务 `MixPlan` | 已接通；用户可在新时间线完成片段级微调并影响预览/渲染使用的计划 | 已完成并有 XAML 绑定测试；撤销/重做和吸附仍按 G-18/G-19 单独处理 |
 | G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 有按钮但禁用并标 `TODO-BACKEND` | 未发现通用命令栈 | 前端有入口，后端缺实现 | P1：若短期不做命令栈，应隐藏；只对时间线编辑先实现局部 undo/redo |
 | G-19 | 时间线吸附 | 用户功能 | 新时间线有禁用按钮 | `AudioBeatPlanner` 有节拍对齐能力，但未形成时间线交互状态 | 后端有部分算法，不等于 UI 吸附功能 | P1：先定义吸附到节拍/片段边界的规则，再接 UI |
 | G-20 | 转场/特效轨道 | 用户功能 | 侧栏和时间线显示转场/特效占位 | audit `Transitions` 目前为空对象列表，未发现可编辑转场/特效模型 | 前端有概念，后端缺产品模型 | P2：隐藏或降级为规划项 |
