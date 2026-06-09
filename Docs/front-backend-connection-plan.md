@@ -79,7 +79,7 @@
 | G-12 | 音频素材库扫描和状态 | 用户功能 | 旧 `ParametersPanel` 有音频库根目录、扫描、打开、清缓存；新工作台音频素材区和设置页均可打开 `AudioLibraryManagerWindow` | `AudioLibraryService.ScanAsync`、metadata、scan warning、状态快照已存在；管理页展示 BGM/SFX/Voice、许可证、来源、归因和文件状态筛选 | 已产品化主入口；空库、错误和文件缺失可在管理页说明 | 已完成并有管理页静态测试；后续可补试听波形和批量修复 |
 | G-13 | BGM/SFX/Voice 自动匹配 | 混合功能 | 旧参数页有 BGM/替换音频选择；新工作台多为结果摘要 | `AudioMixPlanningService`、`SelectBgm`、`PlanSfx`、`PlanVoice`、audit 中有音频匹配字段 | 后端已有，用户不可解释/不可干预 | P0：在生成解释页展示选择原因；P1：允许用户手动覆盖 |
 | G-14 | 预览播放/静音 | 用户功能 | 新 `PreviewTimelinePane` 和旧 `PreviewPanel` 均接 `PlayPauseCommand`、`ToggleMuteCommand` | `MainViewModel.Preview.cs` 已有播放状态逻辑 | 基本连通 | 保留；继续用同一播放状态源 |
-| G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新 `PreviewTimelinePane` 播放控制区已接入 `ExtractCoverFrameCommand`，可抽取当前预览帧作为封面截图；时间线缩放已绑定 `PreviewTrackZoomFactor` 和 `PreviewTrackZoomText` | `ExtractCoverFrame` 复用 FFmpeg 抽帧并写入 `CoverImagePath`；预览轨道缩放由 `PreviewTrackLayoutHelper` 和 ViewModel 状态驱动 | 预览截图/抽帧和缩放已接通；全屏窗口交互仍未定义 | 已完成截图/抽帧入口并有 XAML 绑定测试；全屏和更多操作后续需新增明确窗口交互模型 |
+| G-15 | 预览截图、全屏、缩放模式、更多操作 | 用户功能 | 新 `PreviewTimelinePane` 播放控制区已接入 `ExtractCoverFrameCommand` 和全屏预览按钮；时间线缩放已绑定 `PreviewTrackZoomFactor` 和 `PreviewTrackZoomText` | `ExtractCoverFrame` 复用 FFmpeg 抽帧并写入 `CoverImagePath`；全屏窗口临时接管同一个 LibVLC `MediaPlayer`，关闭后恢复主工作台 `VideoView`；预览轨道缩放由 `PreviewTrackLayoutHelper` 和 ViewModel 状态驱动 | 预览截图/抽帧、全屏播放和缩放已接通；更多操作菜单仍未单独定义 | 已完成截图/抽帧、全屏入口和缩放绑定并有 XAML/ViewModel 测试；更多操作后续按真实动作补充 |
 | G-16 | 字幕编辑 | 用户功能 | 旧 `TasksPanel` 和新 `PreviewTimelinePane` 均接打开、合并、拆分、删除、保存、导出 | `SubtitleDocumentService`、`MainViewModel.Editors.cs` 已实现 | 基本连通 | 保留；后续把字幕状态反馈移到新工作台更显眼位置 |
 | G-17 | 片段微调、删除、锁定、应用、重生预览 | 用户功能 | 旧 `TasksPanel` 有完整片段编辑表；新 `PreviewTimelinePane` 已通过时间线片段点击绑定 `SelectTimelineSegmentCommand`，顶部接入删除/锁定/应用/重生预览命令，底部显示选中片段文件名、起止时间和锁定状态编辑行 | `EditableClipSegmentItem`、`SelectTimelineSegment`、`ToggleSelectedSegmentLock`、`DeleteSegment`、`ApplySegmentEdits`、`RegenerateCurrentTaskPreview` 已存在并接入当前任务 `MixPlan` | 已接通；用户可在新时间线完成片段级微调并影响预览/渲染使用的计划 | 已完成并有 XAML 绑定测试；撤销/重做和吸附仍按 G-18/G-19 单独处理 |
 | G-18 | 撤销/重做 | 用户功能 | 新 `WorkbenchTopBar` 未暴露撤销/重做按钮；当前只保留直接片段编辑和应用动作 | 未发现通用命令栈 | 后端缺通用命令栈，前端入口已隐藏，避免误导 | P1：若要做，先从时间线编辑局部 undo/redo 状态机开始 |
@@ -104,7 +104,7 @@
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、独立质量详情窗口、A/B evaluation。
+- 后端已经较强但新工作台仍需继续产品化：时间线吸附、独立质量详情窗口，以及 A/B evaluation 的完整高级页。
 - 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
@@ -120,7 +120,7 @@
 - 图片素材库、收藏。
 - 新建项目、项目文件、自动保存。
 - 撤销/重做命令栈。
-- 全屏预览、时间线吸附。
+- 时间线吸附。
 - 首页、账户、云存储状态。
 - 转场/特效编辑轨道。
 - 推荐方案、一键智能生成。

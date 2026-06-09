@@ -134,6 +134,7 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(PlayPauseButtonText));
         OnPropertyChanged(nameof(PreviewHintText));
+        OnPropertyChanged(nameof(CanOpenFullscreenPreview));
         RefreshTimelinePresentation();
     }
 
@@ -142,6 +143,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(PreviewHintText));
         OnPropertyChanged(nameof(PreviewTrackModeDetail));
         OnPropertyChanged(nameof(CanAdjustPreviewTrackDensity));
+        OnPropertyChanged(nameof(CanOpenFullscreenPreview));
         RefreshTimelinePresentation();
     }
 

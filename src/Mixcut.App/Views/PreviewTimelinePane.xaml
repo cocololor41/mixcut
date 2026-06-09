@@ -238,6 +238,15 @@
                                                 ToolTip="抽取当前预览帧作为封面截图">
                                             <TextBlock Text="&#xE722;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                         </Button>
+                                        <Button Width="34"
+                                                Style="{StaticResource Component.IconButton}"
+                                                Padding="0"
+                                                Margin="8,0,0,0"
+                                                Click="OpenFullscreenPreview_Click"
+                                                IsEnabled="{Binding CanOpenFullscreenPreview}"
+                                                ToolTip="打开全屏预览；按 Esc 或 F11 返回工作台">
+                                            <TextBlock Text="&#xE740;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                        </Button>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Button Width="26"

@@ -281,6 +281,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanAdjustPreviewTrackDensity => HasPreviewTrackMedia && ShowVideoSurface;
 
+    public bool CanOpenFullscreenPreview => HasPreviewMedia && ShowVideoSurface;
+
     public string PreviewTrackFrameDensityText => $"{PreviewTrackFrameDensityFactor:F1}x";
 
     public string PreviewTrackZoomText => $"Zoom {PreviewTrackZoomFactor:F1}x";

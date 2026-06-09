@@ -12,6 +12,7 @@ public partial class PreviewTimelinePane : UserControl
 {
     private MainViewModel? _viewModel;
     private PropertyChangedEventHandler? _viewModelPropertyChangedHandler;
+    private FullscreenPreviewWindow? _fullscreenPreviewWindow;
 
     public PreviewTimelinePane()
     {
@@ -42,6 +43,9 @@ public partial class PreviewTimelinePane : UserControl
 
     public void DetachPreviewPlayer()
     {
+        _fullscreenPreviewWindow?.Close();
+        _fullscreenPreviewWindow = null;
+
         if (_viewModel != null && _viewModelPropertyChangedHandler != null)
             _viewModel.PropertyChanged -= _viewModelPropertyChangedHandler;
 
@@ -68,6 +72,40 @@ public partial class PreviewTimelinePane : UserControl
     private void SeekForward_Click(object sender, RoutedEventArgs e)
     {
         SeekPreviewBy(5);
+    }
+
+    private void OpenFullscreenPreview_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel == null || !_viewModel.CanOpenFullscreenPreview)
+            return;
+
+        if (_fullscreenPreviewWindow != null)
+        {
+            _fullscreenPreviewWindow.Activate();
+            return;
+        }
+
+        PlayerView.MediaPlayer = null;
+        PlayerView.Visibility = Visibility.Hidden;
+
+        var owner = Window.GetWindow(this);
+        var window = new FullscreenPreviewWindow(_viewModel)
+        {
+            Owner = owner
+        };
+        _fullscreenPreviewWindow = window;
+        window.Closed += (_, _) =>
+        {
+            _fullscreenPreviewWindow = null;
+            if (_viewModel == null)
+                return;
+
+            PlayerView.MediaPlayer = _viewModel.MediaPlayer;
+            _viewModel.VideoView = PlayerView;
+            SyncPreviewSurfaceVisibility();
+        };
+        window.Show();
+        window.Activate();
     }
 
     private void PreviewProgressSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

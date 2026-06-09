@@ -3469,11 +3469,45 @@ public class P0P1CleanupTests
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
             "src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml")));
+        var paneCode = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml.cs")));
+        var fullscreen = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "FullscreenPreviewWindow.xaml")));
+        var fullscreenCode = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "FullscreenPreviewWindow.xaml.cs")));
 
         Assert.Contains("Command=\"{Binding ExtractCoverFrameCommand}\"", pane);
         Assert.Contains("ToolTip=\"抽取当前预览帧作为封面截图\"", pane);
         Assert.Contains("Value=\"{Binding PreviewTrackZoomFactor}\"", pane);
         Assert.Contains("Text=\"{Binding PreviewTrackZoomText}\"", pane);
+        Assert.Contains("Click=\"OpenFullscreenPreview_Click\"", pane);
+        Assert.Contains("IsEnabled=\"{Binding CanOpenFullscreenPreview}\"", pane);
+        Assert.Contains("ToolTip=\"打开全屏预览；按 Esc 或 F11 返回工作台\"", pane);
+        Assert.Contains("new FullscreenPreviewWindow(_viewModel)", paneCode);
+        Assert.Contains("PlayerView.MediaPlayer = null;", paneCode);
+        Assert.Contains("PlayerView.MediaPlayer = _viewModel.MediaPlayer;", paneCode);
+        Assert.Contains("<vlc:VideoView x:Name=\"FullscreenPlayerView\"", fullscreen);
+        Assert.Contains("Command=\"{Binding PlayPauseCommand}\"", fullscreen);
+        Assert.Contains("Command=\"{Binding ToggleMuteCommand}\"", fullscreen);
+        Assert.Contains("WindowState=\"Maximized\"", fullscreen);
+        Assert.Contains("FullscreenPlayerView.MediaPlayer = viewModel.MediaPlayer;", fullscreenCode);
+        Assert.Contains("_viewModel.VideoView = FullscreenPlayerView;", fullscreenCode);
+        Assert.Contains("FullscreenPlayerView.MediaPlayer = null;", fullscreenCode);
+    }
+
+    [Fact]
+    public void MainViewModel_CanOpenFullscreenPreview_RequiresVideoPreview()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.False(vm.CanOpenFullscreenPreview);
+
+        vm.HasPreviewMedia = true;
+        vm.ShowVideoSurface = false;
+        Assert.False(vm.CanOpenFullscreenPreview);
+
+        vm.ShowVideoSurface = true;
+        Assert.True(vm.CanOpenFullscreenPreview);
     }
 
     [Fact]
