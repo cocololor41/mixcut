@@ -60,6 +60,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private readonly LicenseTraceService _licenseTraceService;
     private readonly Mixcut.FFmpeg.Quality.OutputQualityChecker _qualityChecker;
     private readonly LogManager _logManager;
+    private string? _lastDiagnosticAudioLibraryStatusJson;
     private ModelCheckSummary? _lastModelCheckSummary;
     private readonly DatabaseContext _presetDb;
     private readonly StrategyPresetRepository _strategyPresetRepository;
@@ -1703,24 +1704,46 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private async Task<string> ExportDiagnosticsPackageAsync(string outputDir)
     {
-        await RefreshDiagnosticSnapshotsForExportAsync();
+        var snapshotOverrides = await RefreshDiagnosticSnapshotsForExportAsync();
         var collector = new DiagnosticsCollector(_logManager, _ffEnv);
-        return await Task.Run(() => collector.CreateZip(outputDir));
+        if (snapshotOverrides.Count == 0)
+            return await Task.Run(() => collector.CreateZip(outputDir));
+
+        return await Task.Run(() => collector.CreateZip(
+            outputDir,
+            new DiagnosticExportOptions
+            {
+                SnapshotFileOverrides = snapshotOverrides
+            }));
     }
 
-    private async Task RefreshDiagnosticSnapshotsForExportAsync()
+    private static Dictionary<string, string> BuildDiagnosticSnapshotOverrides(
+        string? audioLibraryStatusJson,
+        string? manualSemanticOverridesStatusJson)
+    {
+        var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (audioLibraryStatusJson != null)
+            files["audio/audio-library-status.json"] = audioLibraryStatusJson;
+        if (manualSemanticOverridesStatusJson != null)
+            files["semantic/manual-overrides-status.json"] = manualSemanticOverridesStatusJson;
+        return files;
+    }
+
+    private async Task<Dictionary<string, string>> RefreshDiagnosticSnapshotsForExportAsync()
     {
         _lastModelCheckSummary = await CheckLocalModelsAsync(DiagnosticContext.Create());
-        await RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync();
+        var semanticSnapshot = await RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync();
+        _lastDiagnosticAudioLibraryStatusJson = null;
         await RefreshAudioLibrarySnapshotForDiagnosticsAsync();
+        return BuildDiagnosticSnapshotOverrides(_lastDiagnosticAudioLibraryStatusJson, semanticSnapshot);
     }
 
-    private async Task RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync()
+    private async Task<string?> RefreshManualSemanticOverrideSnapshotForDiagnosticsAsync()
     {
         try
         {
             var overrides = await _manualOverrideStore.LoadAllAsync();
-            WriteManualSemanticOverrideSnapshot(overrides, "diagnostic-export");
+            return WriteManualSemanticOverrideSnapshot(overrides, "diagnostic-export");
         }
         catch (Exception ex)
         {
@@ -1737,6 +1760,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     ["fallback"] = "keep-existing-manual-override-snapshot"
                 },
                 ex);
+            return null;
         }
     }
 
@@ -1761,7 +1785,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             stopwatch.Stop();
             var warning = BuildAudioLibraryWarning(assets, service.LastScanWarnings, warnWhenEmpty: false);
             RefreshAudioLibraryStatus(assets, service.RootDirectory, warning);
-            WriteAudioLibraryStatusSnapshot(assets, service.RootDirectory, scanReason, warning, service.LastScanWarnings);
+            _lastDiagnosticAudioLibraryStatusJson = WriteAudioLibraryStatusSnapshot(assets, service.RootDirectory, scanReason, warning, service.LastScanWarnings);
             WriteAudioLibraryScanLifecycleEvent(
                 "audio.library.export_scan.completed",
                 scanReason,
@@ -1776,7 +1800,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             var root = ResolveAudioLibraryRoot();
             var warning = "Audio library scan failed during diagnostic export; package was created with empty refreshed audio snapshot.";
-            WriteAudioLibraryStatusSnapshot(Array.Empty<AudioAssetMetadata>(), root, scanReason, warning, new[] { ex.GetType().Name });
+            _lastDiagnosticAudioLibraryStatusJson = WriteAudioLibraryStatusSnapshot(Array.Empty<AudioAssetMetadata>(), root, scanReason, warning, new[] { ex.GetType().Name });
             AudioLibraryStatusText = "音频库诊断刷新失败，已写入空库快照";
             Log($"Audio library diagnostic refresh failed: {ex.GetType().Name}: {ex.Message}");
             WriteDiagnostic(

@@ -952,7 +952,7 @@ public partial class MainViewModel
         };
     }
 
-    private void WriteAudioLibraryStatusSnapshot(
+    private string? WriteAudioLibraryStatusSnapshot(
         IReadOnlyList<AudioAssetMetadata> assets,
         string rootDirectory,
         string scanReason,
@@ -1045,10 +1045,12 @@ public partial class MainViewModel
                     ["warning"] = warning,
                     ["warnings"] = warnings?.ToList() ?? new List<string>()
                 });
+            return json;
         }
         catch (Exception ex)
         {
             Log($"Audio library status snapshot failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
         }
     }
 

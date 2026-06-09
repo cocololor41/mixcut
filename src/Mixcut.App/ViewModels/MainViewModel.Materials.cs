@@ -850,7 +850,7 @@ public partial class MainViewModel
             .ToList();
     }
 
-    private void WriteManualSemanticOverrideSnapshot(
+    private string? WriteManualSemanticOverrideSnapshot(
         IReadOnlyList<ManualSemanticOverride> overrides,
         string reason)
     {
@@ -902,10 +902,12 @@ public partial class MainViewModel
                     ["reason"] = reason,
                     ["total_count"] = overrides.Count
                 });
+            return json;
         }
         catch (Exception ex)
         {
             Log($"Manual semantic override snapshot failed: {ex.GetType().Name}: {ex.Message}");
+            return null;
         }
     }
 

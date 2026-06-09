@@ -34,6 +34,7 @@ public class DiagnosticsCollector
                     _logManager.BuildInfo,
                     new JsonSerializerOptions { WriteIndented = true }));
             CopyLogs(tempDir, options);
+            ApplySnapshotFileOverrides(tempDir, options);
             WriteTargetModeSupportSummary(tempDir, options);
             WriteTargetModePlanSummary(tempDir, options);
             WriteTargetModeValidationSummary(tempDir, options);
@@ -70,6 +71,23 @@ public class DiagnosticsCollector
 
         CopyDirectory(Path.Combine(baseDir, "tasks"), Path.Combine(tempDir, "tasks"), "*.*", options);
         CopyDirectory(Path.Combine(baseDir, "ffmpeg"), Path.Combine(tempDir, "ffmpeg"), "*.*", options);
+    }
+
+    private static void ApplySnapshotFileOverrides(string tempDir, DiagnosticExportOptions options)
+    {
+        foreach (var (relativePath, content) in options.SnapshotFileOverrides)
+        {
+            if (string.IsNullOrWhiteSpace(relativePath))
+                continue;
+
+            var normalized = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
+            if (Path.IsPathRooted(normalized) || normalized.Split(Path.DirectorySeparatorChar).Contains(".."))
+                continue;
+
+            var targetPath = Path.Combine(tempDir, normalized);
+            Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+            File.WriteAllText(targetPath, content);
+        }
     }
 
     private void WriteTargetModeValidationSummary(string tempDir, DiagnosticExportOptions options)
@@ -2674,4 +2692,7 @@ public sealed class DiagnosticExportOptions
     public bool SanitizePaths { get; init; } = true;
 
     public bool IncludeTranscriptText { get; init; }
+
+    public IReadOnlyDictionary<string, string> SnapshotFileOverrides { get; init; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
