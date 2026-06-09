@@ -38,6 +38,7 @@ public class MixTask : INotifyPropertyChanged
             OnPropertyChanged(nameof(TargetModeSummaryText));
             OnPropertyChanged(nameof(AudioPlanSummaryText));
             OnPropertyChanged(nameof(TargetModeTooltip));
+            OnPropertyChanged(nameof(CanRetryRender));
         }
     }
 
@@ -132,6 +133,7 @@ public class MixTask : INotifyPropertyChanged
             OnPropertyChanged();
             OnPropertyChanged(nameof(StatusText));
             OnPropertyChanged(nameof(StatusBrushHex));
+            OnPropertyChanged(nameof(CanRetryRender));
         }
     }
 
@@ -423,6 +425,11 @@ public class MixTask : INotifyPropertyChanged
 
     [JsonPropertyName("retry_count")]
     public int RetryCount { get; set; }
+
+    [JsonIgnore]
+    public bool CanRetryRender =>
+        MixPlan != null &&
+        (Status == TaskStatus.Failed || Status == TaskStatus.Cancelled);
 
     [JsonPropertyName("error_code")]
     public string? ErrorCode { get; set; }

@@ -148,16 +148,30 @@
                                Margin="0,5,0,0"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding QualityTooltip}" />
-                    <Button Style="{StaticResource StaticButton}"
-                            Height="22"
-                            MinWidth="0"
-                            Padding="7,0"
-                            Margin="0,6,0,0"
-                            Command="{Binding DataContext.ShowTaskGenerationExplanationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                            CommandParameter="{Binding}"
-                            ToolTip="查看此任务的用户层生成解释">
-                        <TextBlock Text="解释" FontSize="10" />
-                    </Button>
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,6,0,0">
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Command="{Binding DataContext.ShowTaskGenerationExplanationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="查看此任务的用户层生成解释">
+                            <TextBlock Text="解释" FontSize="10" />
+                        </Button>
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Margin="6,0,0,0"
+                                Command="{Binding DataContext.RetryFailedTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                IsEnabled="{Binding CanRetryRender}"
+                                ToolTip="将失败或取消的任务重新加入待渲染队列；点击开始渲染后执行">
+                            <TextBlock Text="重试" FontSize="10" />
+                        </Button>
+                    </StackPanel>
                 </StackPanel>
             </Grid>
         </Border>

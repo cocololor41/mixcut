@@ -3891,6 +3891,10 @@ public class P0P1CleanupTests
 
         Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", taskCards);
         Assert.Contains("ToolTip=\"{Binding QualityTooltip}\"", taskCards);
+        Assert.Contains("Command=\"{Binding DataContext.RetryFailedTaskCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}\"", taskCards);
+        Assert.Contains("IsEnabled=\"{Binding CanRetryRender}\"", taskCards);
+        Assert.Contains("ToolTip=\"将失败或取消的任务重新加入待渲染队列；点击开始渲染后执行\"", taskCards);
+        Assert.Contains("<TextBlock Text=\"重试\" FontSize=\"10\" />", taskCards);
         Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", resultCards);
         Assert.Contains("ToolTip=\"{Binding QualitySummary}\"", resultCards);
         Assert.Contains("Text=\"{Binding OutputValidationUserSummaryText}\"", resultCards);
@@ -3901,6 +3905,59 @@ public class P0P1CleanupTests
         Assert.Contains("ToolTip=\"查看此输出的用户层生成解释、质检和修复建议\"", resultCards);
         Assert.Contains("<TextBlock Text=\"详情\" FontSize=\"10\" />", resultCards);
         Assert.Contains("ToolTip=\"打开完整输出验证审计 JSON\"", resultCards);
+    }
+
+    [Fact]
+    public void MainViewModel_RetryFailedTask_RequeuesFailedTask()
+    {
+        using var vm = new MainViewModel();
+        using var cts = new CancellationTokenSource();
+        var task = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "failed.mp4"),
+            MixPlan = new MixPlan { ContentProfile = "TestProfile" },
+            Status = Mixcut.Core.Enums.TaskStatus.Failed,
+            ProgressPercent = 87,
+            ErrorMessage = "render failed",
+            ErrorCode = "FFMPEG_FAILED",
+            QualityCheck = new QualityCheckResult { Status = QualityCheckStatus.Failed },
+            OutputValidationAuditPath = Path.Combine(Path.GetTempPath(), "audit.json"),
+            RetryCount = 2,
+            CancellationTokenSource = cts
+        };
+        vm.Tasks.Add(task);
+
+        vm.RetryFailedTaskCommand.Execute(task);
+
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Pending, task.Status);
+        Assert.Equal(0, task.ProgressPercent);
+        Assert.Null(task.ErrorMessage);
+        Assert.Null(task.ErrorCode);
+        Assert.Null(task.QualityCheck);
+        Assert.Null(task.OutputValidationAuditPath);
+        Assert.Equal(0, task.RetryCount);
+        Assert.Null(task.CancellationTokenSource);
+        Assert.Same(task, vm.SelectedTask);
+        Assert.Contains("重新加入待渲染队列", vm.CapacityStatusText);
+        Assert.False(task.CanRetryRender);
+    }
+
+    [Fact]
+    public void MixTask_CanRetryRender_OnlyAllowsFailedOrCancelledTasksWithPlan()
+    {
+        var task = new MixTask { MixPlan = new MixPlan() };
+
+        task.Status = Mixcut.Core.Enums.TaskStatus.Pending;
+        Assert.False(task.CanRetryRender);
+
+        task.Status = Mixcut.Core.Enums.TaskStatus.Failed;
+        Assert.True(task.CanRetryRender);
+
+        task.Status = Mixcut.Core.Enums.TaskStatus.Cancelled;
+        Assert.True(task.CanRetryRender);
+
+        task.MixPlan = null;
+        Assert.False(task.CanRetryRender);
     }
 
     [Fact]

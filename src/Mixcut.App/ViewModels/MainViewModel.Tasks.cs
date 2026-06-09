@@ -1083,6 +1083,27 @@ public partial class MainViewModel
 
     // ==================== 任务队列命令 ====================
 
+    [RelayCommand]
+    private void RetryFailedTask(MixTask? task)
+    {
+        var retryTask = task ?? SelectedTask;
+        if (retryTask is not { CanRetryRender: true })
+            return;
+
+        retryTask.Status = Core.Enums.TaskStatus.Pending;
+        retryTask.ProgressPercent = 0;
+        retryTask.ErrorMessage = null;
+        retryTask.ErrorCode = null;
+        retryTask.QualityCheck = null;
+        retryTask.OutputValidationAuditPath = null;
+        retryTask.RetryCount = 0;
+        retryTask.CancellationTokenSource = null;
+        SelectedTask = retryTask;
+        CapacityStatusText = $"已将 {Path.GetFileName(retryTask.OutputPath)} 重新加入待渲染队列。";
+        Log($"任务已重新加入待渲染队列: {retryTask.TaskId}");
+        RefreshTaskDashboard();
+    }
+
     /// <summary>
     /// 分析素材，将已导入视频构建为候选片段池，计算推荐/理论最大生成数量。
     /// 结果回写组片 Tab 的素材分析区域和数量评估区域。
