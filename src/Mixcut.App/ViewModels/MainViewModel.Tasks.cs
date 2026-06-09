@@ -379,16 +379,80 @@ public partial class MainViewModel
     partial void OnIsAnalysisRunningChanged(bool value)
     {
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+        NotifyAnalysisQueueUserStatusChanged();
     }
 
     partial void OnIsAnalysisPausedChanged(bool value)
     {
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+        NotifyAnalysisQueueUserStatusChanged();
     }
 
     partial void OnRunningTaskCountChanged(int value)
     {
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+    }
+
+    partial void OnAnalysisQueuedCountChanged(int value) => NotifyAnalysisQueueUserStatusChanged();
+
+    partial void OnAnalysisRunningCountChanged(int value) => NotifyAnalysisQueueUserStatusChanged();
+
+    partial void OnCapacityStatusTextChanged(string value) => NotifyAnalysisQueueUserStatusChanged();
+
+    public string AnalysisQueueUserStatusText => BuildAnalysisQueueUserStatusText();
+
+    public string AnalysisQueueUserNextStepText => BuildAnalysisQueueUserNextStepText();
+
+    private void NotifyAnalysisQueueUserStatusChanged()
+    {
+        OnPropertyChanged(nameof(AnalysisQueueUserStatusText));
+        OnPropertyChanged(nameof(AnalysisQueueUserNextStepText));
+    }
+
+    private string BuildAnalysisQueueUserStatusText()
+    {
+        if (IsAnalysisRunning && IsAnalysisPaused)
+            return $"分析已暂停 · 待处理 {AnalysisQueuedCount} · 正在处理 {AnalysisRunningCount}";
+
+        if (IsAnalysisRunning)
+            return $"分析中 · 待处理 {AnalysisQueuedCount} · 正在处理 {AnalysisRunningCount}";
+
+        if (CapacityStatusText.StartsWith("分析完成", StringComparison.Ordinal))
+            return "分析完成 · 可生成任务";
+
+        if (CapacityStatusText.StartsWith("分析已取消", StringComparison.Ordinal))
+            return "分析已取消";
+
+        if (CapacityStatusText.StartsWith("分析异常", StringComparison.Ordinal))
+            return "分析异常";
+
+        if (VideoMaterials.Count > 0)
+            return $"待分析 · 已导入 {VideoMaterials.Count} 个视频";
+
+        return "待导入素材";
+    }
+
+    private string BuildAnalysisQueueUserNextStepText()
+    {
+        if (IsAnalysisRunning && IsAnalysisPaused)
+            return "点击恢复分析继续队列，或取消分析放弃剩余任务。";
+
+        if (IsAnalysisRunning)
+            return "可暂停队列保留进度，也可取消当前分析。";
+
+        if (CapacityStatusText.StartsWith("分析完成", StringComparison.Ordinal))
+            return "检查有效片段数量后生成任务列表。";
+
+        if (CapacityStatusText.StartsWith("分析已取消", StringComparison.Ordinal))
+            return "重新点击分析全部或分析选中开始新的分析队列。";
+
+        if (CapacityStatusText.StartsWith("分析异常", StringComparison.Ordinal))
+            return "检查素材路径、模型状态和诊断日志后重新分析。";
+
+        if (VideoMaterials.Count > 0)
+            return "点击分析全部，或先选中单个素材再分析选中。";
+
+        return "先导入视频素材，再启动分析。";
     }
 
     private static double GetDisplayProgress(MixTask task) => task.Status switch

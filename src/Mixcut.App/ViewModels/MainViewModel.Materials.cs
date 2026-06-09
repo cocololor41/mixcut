@@ -94,6 +94,7 @@ public partial class MainViewModel
         newValue.CollectionChanged += OnMaterialCollectionChanged;
         HasVideoMaterials = newValue.Count > 0;
         RefreshFilteredMaterials();
+        NotifyAnalysisQueueUserStatusChanged();
     }
 
     partial void OnAudioMaterialsChanged(ObservableCollection<AudioAsset>? oldValue, ObservableCollection<AudioAsset> newValue)
@@ -111,6 +112,7 @@ public partial class MainViewModel
         HasVideoMaterials = VideoMaterials.Count > 0;
         HasAudioMaterials = AudioMaterials.Count > 0;
         RefreshFilteredMaterials();
+        NotifyAnalysisQueueUserStatusChanged();
     }
 
     partial void OnMaterialImportFeedbackItemsChanged(

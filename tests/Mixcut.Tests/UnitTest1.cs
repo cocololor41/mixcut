@@ -4516,6 +4516,11 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding ClearMaterialImportFeedbackCommand}\"", pane);
         Assert.Contains("Text=\"{Binding BeatQualityText}\"", pane);
         Assert.Contains("Command=\"{Binding DetectBeatQualityCommand}\"", pane);
+        Assert.Contains("Text=\"{Binding AnalysisQueueUserStatusText}\"", pane);
+        Assert.Contains("Text=\"{Binding AnalysisQueueUserNextStepText}\"", pane);
+        Assert.Contains("Command=\"{Binding PauseAnalysisCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ResumeAnalysisCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding CancelAnalysisCommand}\"", pane);
     }
 
     [Fact]

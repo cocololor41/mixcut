@@ -151,6 +151,35 @@ hello
     }
 
     [Fact]
+    public void AnalysisQueueUserStatus_ShowsPausedRunningAndRecoveryGuidance()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.Equal("待导入素材", vm.AnalysisQueueUserStatusText);
+        Assert.Contains("先导入视频素材", vm.AnalysisQueueUserNextStepText);
+
+        vm.VideoMaterials.Add(new MediaInfo { Path = "source.mp4", FileName = "source.mp4" });
+        Assert.Contains("已导入 1 个视频", vm.AnalysisQueueUserStatusText);
+        Assert.Contains("分析全部", vm.AnalysisQueueUserNextStepText);
+
+        vm.IsAnalysisRunning = true;
+        vm.AnalysisQueuedCount = 3;
+        vm.AnalysisRunningCount = 1;
+        Assert.Equal("分析中 · 待处理 3 · 正在处理 1", vm.AnalysisQueueUserStatusText);
+        Assert.Contains("可暂停队列", vm.AnalysisQueueUserNextStepText);
+
+        vm.IsAnalysisPaused = true;
+        Assert.Equal("分析已暂停 · 待处理 3 · 正在处理 1", vm.AnalysisQueueUserStatusText);
+        Assert.Contains("恢复分析", vm.AnalysisQueueUserNextStepText);
+
+        vm.IsAnalysisRunning = false;
+        vm.IsAnalysisPaused = false;
+        vm.CapacityStatusText = "分析已取消。";
+        Assert.Equal("分析已取消", vm.AnalysisQueueUserStatusText);
+        Assert.Contains("新的分析队列", vm.AnalysisQueueUserNextStepText);
+    }
+
+    [Fact]
     public void GenerationExplanation_FromOutput_ShowsAudioAndValidationNextSteps()
     {
         var output = new OutputVideoInfo
