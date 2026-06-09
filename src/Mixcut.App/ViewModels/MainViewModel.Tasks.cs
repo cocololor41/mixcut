@@ -4606,7 +4606,7 @@ public partial class MainViewModel
         }
     }
 
-    /// <summary>暂停队列 - 发送取消令牌，不终止当前正在跑的 FFmpeg 进程</summary>
+    /// <summary>停止当前生成队列 - 发送取消令牌，不提供可恢复暂停语义。</summary>
     [RelayCommand]
     private void PauseQueue()
     {

@@ -410,8 +410,8 @@
                                             Padding="10,0"
                                             Margin="0,0,8,0"
                                             Command="{Binding PauseQueueCommand}"
-                                            ToolTip="暂停当前队列">
-                                        <TextBlock Text="全部暂停" FontSize="11" />
+                                            ToolTip="停止当前生成队列；不会作为可恢复暂停状态保留">
+                                        <TextBlock Text="停止队列" FontSize="11" />
                                     </Button>
                                     <Button Style="{StaticResource Component.IconButton}"
                                             Width="30"
