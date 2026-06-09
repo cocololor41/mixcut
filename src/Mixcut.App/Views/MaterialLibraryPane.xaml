@@ -530,7 +530,29 @@
                                 <TextBlock Grid.Row="1" Text="推荐风格" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CapacityStatusText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="2" Text="音乐节奏" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BeatQualityText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
+                                <Grid Grid.Row="2" Grid.Column="1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="44" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding BeatQualityText}"
+                                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                                               FontSize="12"
+                                               TextAlignment="Right"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               ToolTip="{Binding BeatQualityText}" />
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="22"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
+                                            Command="{Binding DetectBeatQualityCommand}"
+                                            ToolTip="检测当前 BGM 的拍点质量">
+                                        <TextBlock Text="检测" FontSize="10" />
+                                    </Button>
+                                </Grid>
                                 <TextBlock Grid.Row="3" Text="语义标签" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
                                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CapacityStatusText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="4" Text="视频节奏" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
