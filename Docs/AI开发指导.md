@@ -43,23 +43,24 @@ AI Agent 必须遵守以下规则：
 AI Agent 在本仓库创建提交前，必须遵守以下规则：
 
 1. 提交日志默认使用中文，除非用户明确要求英文。
-2. 提交正文必须标注执行本次修改的 AI 大模型名称，例如：
+2. 面向仓库协作的新增文档、提交说明、验收说明默认使用中文；第三方库名、模型 ID、命令、路径、枚举值和 API 名称可以保留英文原文。
+3. 提交正文必须标注执行本次修改的 AI 大模型名称，例如：
 
 ```text
 AI 模型：GPT-5 Codex
 ```
 
-3. 每次提交必须按功能模块或文档模块拆分，禁止把无关改动混进同一笔提交。
-4. 提交前必须执行并核对：
+4. 每次提交必须按功能模块或文档模块拆分，禁止把无关改动混进同一笔提交。
+5. 提交前必须执行并核对：
 
 ```text
 git status --short
 git diff --cached --name-only
 git status --ignored --short
-git check-ignore -v Mixcut.7z ab_outputs.7z temp_build ab_outputs "素材库-海洋"
+git check-ignore -v -- Mixcut.7z ab_outputs.7z temp_build/ ab_outputs/ temp_ab_work/ deploy/ output/ Models/ AudioLibrary/ "素材库-海洋/" "音频素材库/"
 ```
 
-5. 禁止提交以下本地大体积、临时、输出、隐私或机器相关产物：
+6. 禁止提交以下本地大体积、临时、输出、隐私或机器相关产物：
    - `Mixcut.7z`
    - `ab_outputs.7z`
    - `ab_outputs/`
@@ -75,17 +76,17 @@ git check-ignore -v Mixcut.7z ab_outputs.7z temp_build ab_outputs "素材库-海
    - `/Models/`
    - `/AudioLibrary/`
 
-6. 对于用户提供的任务书、素材包、压缩包、A/B 输出目录，除非用户明确要求提交，否则一律只作为参考输入，不自动 stage。
-7. 提交前必须确认 `.gitignore` 覆盖新增的本地输出目录或缓存目录；如果发现缺口，先补 `.gitignore` 并用 `git check-ignore -v` 验证。
-8. 如果本次改动包含代码，提交说明必须写明验证命令和结果；Mixcut 推荐使用隔离输出目录，避免 `deploy/` 文件被运行中的程序锁定：
+7. 对于用户提供的任务书、素材包、压缩包、A/B 输出目录，除非用户明确要求提交，否则一律只作为参考输入，不自动 stage。
+8. 提交前必须确认 `.gitignore` 覆盖新增的本地输出目录或缓存目录；如果发现缺口，先补 `.gitignore` 并用 `git check-ignore -v` 验证。
+9. 如果本次改动包含代码，提交说明必须写明验证命令和结果；Mixcut 推荐使用隔离输出目录，避免 `deploy/` 文件被运行中的程序锁定：
 
 ```text
 dotnet test tests\Mixcut.Tests\Mixcut.Tests.csproj -c Debug -p:UseSharedCompilation=false
 dotnet build Mixcut.sln -c Debug -p:OutDir=C:\tmp\mixcut-build\ -p:UseSharedCompilation=false
 ```
 
-9. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
-10. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
+10. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
+11. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
 
 ---
 
