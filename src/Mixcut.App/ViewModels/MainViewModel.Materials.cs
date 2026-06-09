@@ -36,6 +36,18 @@ public partial class MainViewModel
 
     public bool HasFilteredAudioMaterials => FilteredAudioMaterials.Count > 0;
 
+    public bool IsMaterialCardView => MaterialViewModeIndex == 0;
+
+    public bool IsMaterialListView => MaterialViewModeIndex == 1;
+
+    public bool ShowFilteredVideoMaterialCards => HasFilteredVideoMaterials && IsMaterialCardView;
+
+    public bool ShowFilteredVideoMaterialList => HasFilteredVideoMaterials && IsMaterialListView;
+
+    public bool ShowFilteredAudioMaterialCards => HasFilteredAudioMaterials && IsMaterialCardView;
+
+    public bool ShowFilteredAudioMaterialList => HasFilteredAudioMaterials && IsMaterialListView;
+
     public bool ShowDesignVideoMaterialSamples => ShowVideoMaterialSection && !HasVideoMaterials;
 
     public bool ShowDesignAudioMaterialSamples => ShowAudioMaterialSection && !HasAudioMaterials;
@@ -202,13 +214,29 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowAudioMaterialSection));
         OnPropertyChanged(nameof(HasFilteredVideoMaterials));
         OnPropertyChanged(nameof(HasFilteredAudioMaterials));
+        RefreshMaterialViewModeState();
+        RefreshMaterialPresentationState();
+        OnPropertyChanged(nameof(MaterialFilterSummaryText));
+    }
+
+    private void RefreshMaterialViewModeState()
+    {
+        OnPropertyChanged(nameof(IsMaterialCardView));
+        OnPropertyChanged(nameof(IsMaterialListView));
+        OnPropertyChanged(nameof(ShowFilteredVideoMaterialCards));
+        OnPropertyChanged(nameof(ShowFilteredVideoMaterialList));
+        OnPropertyChanged(nameof(ShowFilteredAudioMaterialCards));
+        OnPropertyChanged(nameof(ShowFilteredAudioMaterialList));
+    }
+
+    private void RefreshMaterialPresentationState()
+    {
         OnPropertyChanged(nameof(ShowDesignVideoMaterialSamples));
         OnPropertyChanged(nameof(ShowDesignAudioMaterialSamples));
         OnPropertyChanged(nameof(ShowVideoMaterialNoResults));
         OnPropertyChanged(nameof(ShowAudioMaterialNoResults));
         OnPropertyChanged(nameof(VideoMaterialEmptyText));
         OnPropertyChanged(nameof(AudioMaterialEmptyText));
-        OnPropertyChanged(nameof(MaterialFilterSummaryText));
     }
 
     private string BuildMaterialFilterSummaryText()

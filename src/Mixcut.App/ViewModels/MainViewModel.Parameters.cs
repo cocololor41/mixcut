@@ -287,6 +287,18 @@ public partial class MainViewModel
         RefreshFilteredMaterials();
     }
 
+    partial void OnMaterialViewModeIndexChanged(int value)
+    {
+        if (value < 0 || value >= MaterialViewModeNames.Count)
+        {
+            MaterialViewModeIndex = Math.Clamp(value, 0, MaterialViewModeNames.Count - 1);
+            return;
+        }
+
+        SaveIntSetting(nameof(MaterialViewModeIndex), value);
+        RefreshMaterialViewModeState();
+    }
+
     private void RefreshCompressionPresentation()
     {
         EstimatedOutputSize = BuildEstimatedOutputSizeText();

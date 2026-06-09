@@ -66,7 +66,7 @@
 | 编号 | 功能项 | 类型 | 前端当前状态 | 后端/现有能力证据 | 差异结论 | 建议处理 |
 |---|---|---|---|---|---|---|
 | G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`，并显示导入反馈面板；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集，并将缺失文件、不支持格式、重复导入、文件信息读取失败和探针失败转成用户可读反馈 | 导入主链路和失败原因反馈已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可继续扩展批量修复动作 |
-| G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、匹配数量摘要和空结果提示；视频/音频列表绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新 | 搜索和类型过滤已接通；网格/列表视图偏好仍未产品化 | 搜索/过滤已完成并有测试覆盖；后续如需要再单独做视图切换和持久化偏好 |
+| G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、匹配数量摘要、空结果提示和卡片/紧凑列表视图切换；视频/音频结果均绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`MaterialViewModeIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新；视图模式通过 `UserSettingsRepository` 持久化 | 搜索、类型过滤、视图切换和视图偏好已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续如需要再扩展排序、分组和更多批量操作 |
 | G-03 | 图片素材库 | 用户功能 | 新工作台未暴露图片素材主入口；当前素材筛选只保留视频/音频 | 当前核心模型和导入流程以视频、音频为主 | 前端概念已从主流程隐藏，后端仍缺图片素材模型 | P2：继续隐藏；除非先定义图片素材模型、使用场景和导入流程 |
 | G-04 | 素材收藏 | 用户功能 | 新工作台未暴露收藏入口；素材筛选不再展示“收藏待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端概念已隐藏，后端仍缺收藏实现 | P2：继续隐藏；后续补持久化字段、筛选和批量操作后再展示 |
 | G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台 `MaterialCardTemplate` 也已接详情、编辑、清除和 `SemanticTagsPreview` | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 已接通；新旧前端均可查看、编辑和清除素材语义标签 | 已完成并有 XAML 绑定测试；后续可优化批量编辑体验 |

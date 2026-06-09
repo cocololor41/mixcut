@@ -4385,6 +4385,40 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MainViewModel_MaterialViewMode_TogglesCardAndListPresentation()
+    {
+        using var vm = new MainViewModel();
+        vm.MaterialViewModeIndex = 0;
+        vm.VideoMaterials.Add(new MediaInfo
+        {
+            FileName = "demo.mp4",
+            Path = @"C:\media\demo.mp4"
+        });
+        vm.AudioMaterials.Add(new AudioAsset
+        {
+            Title = "beat",
+            LocalPath = @"C:\audio\beat.mp3"
+        });
+
+        Assert.Equal(2, vm.MaterialViewModeNames.Count);
+        Assert.True(vm.IsMaterialCardView);
+        Assert.False(vm.IsMaterialListView);
+        Assert.True(vm.ShowFilteredVideoMaterialCards);
+        Assert.False(vm.ShowFilteredVideoMaterialList);
+        Assert.True(vm.ShowFilteredAudioMaterialCards);
+        Assert.False(vm.ShowFilteredAudioMaterialList);
+
+        vm.MaterialViewModeIndex = 1;
+
+        Assert.False(vm.IsMaterialCardView);
+        Assert.True(vm.IsMaterialListView);
+        Assert.False(vm.ShowFilteredVideoMaterialCards);
+        Assert.True(vm.ShowFilteredVideoMaterialList);
+        Assert.False(vm.ShowFilteredAudioMaterialCards);
+        Assert.True(vm.ShowFilteredAudioMaterialList);
+    }
+
+    [Fact]
     public async Task MainViewModel_MaterialImportFeedback_ReportsSkippedVideoCandidates()
     {
         var root = CreateTempDirectory();
@@ -4433,10 +4467,18 @@ public class P0P1CleanupTests
 
         Assert.Contains("ItemsSource=\"{Binding MaterialKindFilterNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialKindFilterIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding MaterialViewModeNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding MaterialViewModeIndex}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialFilterSummaryText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding FilteredVideoMaterials}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding FilteredAudioMaterials}\"", pane);
+        Assert.Contains("Visibility=\"{Binding ShowFilteredVideoMaterialCards", pane);
+        Assert.Contains("Visibility=\"{Binding ShowFilteredVideoMaterialList", pane);
+        Assert.Contains("Visibility=\"{Binding ShowFilteredAudioMaterialCards", pane);
+        Assert.Contains("Visibility=\"{Binding ShowFilteredAudioMaterialList", pane);
+        Assert.Contains("ItemTemplate=\"{StaticResource MaterialVideoListItemTemplate}\"", pane);
+        Assert.Contains("ItemTemplate=\"{StaticResource MaterialAudioListItemTemplate}\"", pane);
         Assert.Contains("Visibility=\"{Binding ShowVideoMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding ShowAudioMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding HasMaterialImportFeedback", pane);

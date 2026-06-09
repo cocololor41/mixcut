@@ -325,11 +325,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _materialKindFilterIndex;
 
+    [ObservableProperty]
+    private int _materialViewModeIndex;
+
     public IReadOnlyList<string> MaterialKindFilterNames { get; } = new[]
     {
         "全部素材",
         "只看视频",
         "只看音频"
+    };
+
+    public IReadOnlyList<string> MaterialViewModeNames { get; } = new[]
+    {
+        "卡片",
+        "紧凑列表"
     };
 
     [ObservableProperty]
@@ -706,6 +715,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         SelectedGpuEncoderIndex = LoadIntSetting(nameof(SelectedGpuEncoderIndex), SelectedGpuEncoderIndex, 0, Math.Max(0, AvailableGpuEncoders.Count - 1));
         TargetLocalAiModeIndex = LoadIntSetting(nameof(TargetLocalAiModeIndex), TargetLocalAiModeIndex, 0, TargetLocalAiModeNames.Count - 1);
         DebugLogModeIndex = LoadIntSetting(nameof(DebugLogModeIndex), DebugLogModeIndex, 0, DebugLogModes.Count - 1);
+        MaterialViewModeIndex = LoadIntSetting(nameof(MaterialViewModeIndex), MaterialViewModeIndex, 0, MaterialViewModeNames.Count - 1);
         _loadingPersistedSettings = false;
         RefreshCompressionPresentation();
     }
