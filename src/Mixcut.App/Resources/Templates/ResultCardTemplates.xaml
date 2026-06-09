@@ -73,7 +73,7 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="62" />
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="88" />
+                    <ColumnDefinition Width="122" />
                 </Grid.ColumnDefinitions>
                 <Border CornerRadius="6"
                         Background="#21596A"
@@ -166,6 +166,16 @@
                                 CommandParameter="{Binding}"
                                 ToolTip="打开完整输出验证审计 JSON">
                             <TextBlock Text="审计" FontSize="10" />
+                        </Button>
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Margin="4,0,0,0"
+                                Command="{Binding DataContext.ShowOutputQualityDetailCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="查看此输出的独立质量详情和下一步建议">
+                            <TextBlock Text="质检" FontSize="10" />
                         </Button>
                         <Button Style="{StaticResource StaticButton}"
                                 Height="22"

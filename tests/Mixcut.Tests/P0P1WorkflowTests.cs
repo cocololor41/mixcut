@@ -163,6 +163,37 @@ hello
     }
 
     [Fact]
+    public void OutputQualityDetail_FromOutput_ShowsIndependentQualityAndRetryGuidance()
+    {
+        var output = new OutputVideoInfo
+        {
+            FileName = "target.mp4",
+            OutputPath = @"C:\tmp\target.mp4",
+            Status = "失败",
+            QualityStatus = QualityCheckStatus.Failed,
+            QualitySummary = "Failed: 音频文件缺失",
+            TargetContentProfile = "CityFastCut",
+            TargetModeValidationStatus = "Warning",
+            TargetModeAudioSummaries = new List<string> { "warning: missing bgm file" },
+            TargetModeValidationReasons = new List<string> { "audio overlay missing" },
+            OutputValidationAuditPath = @"C:\tmp\audit.json"
+        };
+
+        var vm = OutputQualityDetailViewModel.FromOutput(output);
+        var quality = vm.Items.Single(item => item.Section == "Quality");
+        var fix = vm.Items.Single(item => item.Section == "Fix");
+        var audio = vm.Items.Single(item => item.Section == "Audio");
+
+        Assert.Contains("质量详情：target.mp4", vm.Title);
+        Assert.Contains("质检失败", vm.Summary);
+        Assert.Equal("修复失败原因后重新渲染", vm.NextStep);
+        Assert.Contains("发布阻塞: 是", quality.Detail);
+        Assert.Contains("Failed: 音频文件缺失", quality.Detail);
+        Assert.Contains("本详情页只做诊断，不直接改动队列", fix.Detail);
+        Assert.Contains("许可证", audio.Detail);
+    }
+
+    [Fact]
     public void PlatformPublishingPreset_ContainsSafeAreaOverlays()
     {
         var douyin = PlatformPublishingPreset.BuiltIn.Single(p => p.Key == "douyin");

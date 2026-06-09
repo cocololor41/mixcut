@@ -95,7 +95,7 @@
 | D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台日志区已显示当前任务 `SelectedFfmpegLog` 卡片，并保留“日志目录”打开完整文件 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog`、`SelectedFfmpegLog` 已存在 | Debug 能力已从旧面板迁入新工作台；完整文件仍走日志目录 | 已完成并有 XAML/ViewModel 测试；后续可补复制日志尾部按钮 |
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 新工作台日志/诊断区已新增“A/B 报告”入口，可打开最近一次输出方案评估报告 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在；`WriteOutputPlanEvaluationReport` 写入后刷新 `LastOutputPlanEvaluationReportPath` | Debug 报告可从主工作台高级诊断区到达；仍不是普通用户解释页 | 已完成基础入口并有 ViewModel/XAML 测试；完整高级评估页仍作为 P2 |
 | M-01 | 生成解释页 | 混合功能 | 任务卡和结果卡已接 `ShowTaskGenerationExplanationCommand`、`ShowOutputGenerationExplanationCommand`，打开 `GenerationExplanationWindow` 展示用户层摘要和分节解释 | audit 包含 profile、slot、候选、fallback、音频、质量字段；`GenerationExplanationViewModel` 将任务/输出转成用户可读条目 | 用户化解释页已接通；完整 JSON 仍作为高级入口 | 已完成并有 ViewModel/模板测试；后续可细化逐 slot 可视化 |
-| M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`；结果卡新增输出验证用户摘要和详情 tooltip；“详情”按钮进入生成解释页展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在；`OutputVideoInfo.OutputValidationNextStepText` 给出用户下一步动作 | 用户层摘要、结果详情入口和 Debug 分层已接通；独立质量详情页仍可增强 | 已完成基础用户提示并有测试覆盖；后续补独立质量详情窗口和重试入口 |
+| M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`；结果卡新增输出验证用户摘要和详情 tooltip；“质检”按钮打开独立质量详情窗口，“详情”按钮进入生成解释页展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在；`OutputVideoInfo.OutputValidationNextStepText` 给出用户下一步动作，`OutputQualityDetailViewModel` 聚合质量、目标模式、音频、语义、slot 和审计路径 | 用户层摘要、独立质量详情、生成解释入口和 Debug 分层已接通；完整 JSON 仍保留高级入口 | 已完成独立质量详情窗口并有 ViewModel/XAML 测试；一键重试入口仍需在任务队列可安全重排队后再做 |
 | M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台 AI 设置区已显示 `LocalAiUserStatusText` 和 `LocalAiUserNextStepText`；设置页继续展示 `LocalAiPolicySummaryText`、`LocalAiPolicyFallbackText` 和 provider fallback 明细 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在；ViewModel 将 plan 转成用户层可用/降级/下一步建议 | 用户层说明已接通，Debug 明细仍保留在设置页和 audit | 已完成并有 ViewModel/XAML 绑定测试；后续可把 provider fallback 做成高级展开 |
 | M-04 | 音频许可证和归因 | 混合功能 | 新工作台音频素材区可打开 `AudioLibraryManagerWindow`，管理页展示 license/source/attributionRequired、文件状态并支持筛选；音频卡片也展示许可证和来源摘要 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 许可证和归因已进入用户层；Debug 仍保留 audit 字段 | 已完成基础产品化；后续补批量归因导出 |
 | N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏未暴露首页、账户、云存储或自动保存入口 | 未发现账户系统、云存储状态、自动保存项目模型 | 后端无对应产品模型，前端入口已从主流程隐藏 | P2：继续隐藏，避免误导用户 |
@@ -104,7 +104,7 @@
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台仍需继续产品化：独立质量详情窗口，以及 A/B evaluation 的完整高级页。
+- 后端已经较强但新工作台仍需继续产品化：A/B evaluation 的完整高级页，以及质量失败后可安全重排队的一键重试入口。
 - 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
@@ -301,8 +301,9 @@ Debug 层保留：
 
 - 结果卡已展示 `OutputValidationUserSummaryText`。
 - 结果卡 tooltip 已展示 `OutputValidationUserDetailText`，包含目标模式、质量检查、验证问题、音频/语义/slot 摘要和下一步建议。
+- “质检”按钮进入独立质量详情窗口，集中展示通过状态、失败原因、是否阻塞、下一步动作、目标模式验证、音频/语义/slot 线索和审计路径。
 - “详情”按钮进入用户层生成解释页，“审计”按钮保留完整 JSON 高级入口。
-- 后续增强集中在独立质量详情窗口和一键重试入口。
+- 后续增强集中在一键重试入口；需要先保证能从输出结果稳定回到对应任务并安全重排队。
 
 ## 5. P2 开发项或隐藏项
 

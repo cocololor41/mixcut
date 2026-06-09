@@ -1055,6 +1055,20 @@ public partial class MainViewModel
         ShowGenerationExplanationWindow(GenerationExplanationViewModel.FromOutput(result));
     }
 
+    [RelayCommand]
+    private void ShowOutputQualityDetail(OutputVideoInfo? result)
+    {
+        if (result == null)
+            return;
+
+        var window = new Views.OutputQualityDetailWindow
+        {
+            Owner = Application.Current?.MainWindow,
+            DataContext = OutputQualityDetailViewModel.FromOutput(result)
+        };
+        window.ShowDialog();
+    }
+
     private void ShowGenerationExplanationWindow(GenerationExplanationViewModel viewModel)
     {
         var window = new Views.GenerationExplanationWindow
