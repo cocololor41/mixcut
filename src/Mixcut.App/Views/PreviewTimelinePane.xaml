@@ -345,17 +345,41 @@
                                             <TextBlock Style="{StaticResource TodoCornerMark}" />
                                         </Grid>
                                     </Button>
-                                    <Button Width="30" Height="30" Style="{StaticResource Component.IconButton}" Padding="0" Margin="7,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：删除片段）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE74D;" Style="{StaticResource SmallIconText}" FontSize="12" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
+                                            Command="{Binding DeleteSegmentCommand}"
+                                            ToolTip="删除当前选中的时间线片段">
+                                        <TextBlock Text="&#xE74D;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                     </Button>
-                                    <Button Width="30" Height="30" Style="{StaticResource Component.IconButton}" Padding="0" Margin="7,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：锁定轨道）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE72E;" Style="{StaticResource SmallIconText}" FontSize="12" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
+                                            Command="{Binding ToggleSelectedSegmentLockCommand}"
+                                            ToolTip="锁定或解锁当前选中的时间线片段">
+                                        <TextBlock Text="&#xE72E;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                    </Button>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
+                                            Command="{Binding ApplySegmentEditsCommand}"
+                                            ToolTip="应用当前片段微调">
+                                        <TextBlock Text="&#xE73E;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                    </Button>
+                                    <Button Width="30"
+                                            Height="30"
+                                            Style="{StaticResource Component.IconButton}"
+                                            Padding="0"
+                                            Margin="7,0,0,0"
+                                            Command="{Binding RegenerateCurrentTaskPreviewCommand}"
+                                            ToolTip="按当前片段微调重新生成预览">
+                                        <TextBlock Text="&#xE72C;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                     </Button>
                                     <Button Width="30" Height="30" Style="{StaticResource Component.IconButton}" Padding="0" Margin="7,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：时间线吸附）">
                                         <Grid>

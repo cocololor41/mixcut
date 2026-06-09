@@ -267,6 +267,26 @@ public partial class MainViewModel
     private void MoveSegmentDown() => MoveSelectedSegment(1);
 
     [RelayCommand]
+    private void SelectTimelineSegment(TimelineSegmentItem? segment)
+    {
+        if (segment == null)
+            return;
+
+        SelectedEditableSegment = EditableSegments.FirstOrDefault(item => item.OriginalIndex == segment.OriginalIndex)
+            ?? EditableSegments.ElementAtOrDefault(segment.OriginalIndex);
+    }
+
+    [RelayCommand]
+    private void ToggleSelectedSegmentLock()
+    {
+        if (SelectedEditableSegment == null)
+            return;
+
+        SelectedEditableSegment.Locked = !SelectedEditableSegment.Locked;
+        ApplySegmentEdits();
+    }
+
+    [RelayCommand]
     private void DeleteSegment()
     {
         if (SelectedEditableSegment == null || SelectedTask?.MixPlan == null)

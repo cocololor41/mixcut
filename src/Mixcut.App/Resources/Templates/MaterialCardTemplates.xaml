@@ -59,21 +59,52 @@
                         BorderThickness="0,1,0,0"
                         Padding="8,7,8,8">
                     <StackPanel>
-                    <TextBlock Text="{Binding FileName}"
-                               Foreground="{StaticResource WorkbenchText}"
-                               FontSize="11.5"
-                               FontWeight="SemiBold"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding PrimaryCategory}"
-                               Foreground="{StaticResource WorkbenchTextSecondary}"
-                               FontSize="9.5"
-                               Margin="0,4,0,0"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding SemanticTagsPreview}"
-                               Foreground="{StaticResource WorkbenchTextMuted}"
-                               FontSize="9.5"
-                               Margin="0,3,0,0"
-                               TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding FileName}"
+                                   Foreground="{StaticResource WorkbenchText}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding PrimaryCategory}"
+                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   FontSize="9.5"
+                                   Margin="0,4,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding SemanticTagsPreview}"
+                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                   FontSize="9.5"
+                                   Margin="0,3,0,0"
+                                   TextTrimming="CharacterEllipsis" />
+                        <UniformGrid Columns="3" Margin="0,7,0,0">
+                            <Button Content="详情"
+                                    Height="20"
+                                    MinWidth="0"
+                                    Padding="0"
+                                    Margin="0,0,3,0"
+                                    FontSize="9.5"
+                                    Style="{StaticResource Component.SecondaryButton}"
+                                    Command="{Binding DataContext.ShowMaterialAnalysisDetailsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="查看当前素材分析详情" />
+                            <Button Content="编辑"
+                                    Height="20"
+                                    MinWidth="0"
+                                    Padding="0"
+                                    Margin="0,0,3,0"
+                                    FontSize="9.5"
+                                    Style="{StaticResource Component.SecondaryButton}"
+                                    Command="{Binding DataContext.EditMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="编辑当前素材语义标签" />
+                            <Button Content="清除"
+                                    Height="20"
+                                    MinWidth="0"
+                                    Padding="0"
+                                    FontSize="9.5"
+                                    Style="{StaticResource Component.SecondaryButton}"
+                                    Command="{Binding DataContext.ClearMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="清除当前素材的手动语义标签" />
+                        </UniformGrid>
                     </StackPanel>
                 </Border>
             </Grid>

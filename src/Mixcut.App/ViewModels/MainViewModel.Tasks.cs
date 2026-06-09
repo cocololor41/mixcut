@@ -178,6 +178,7 @@ public partial class MainViewModel
             TimelineSegments.Add(new TimelineSegmentItem
             {
                 Index = i + 1,
+                OriginalIndex = i,
                 Title = Path.GetFileName(segment.MediaPath),
                 DurationText = FormatPlaybackTime(segment.Duration),
                 RangeText = $"{FormatPlaybackTime(outputCursor)} - {FormatPlaybackTime(outputCursor + segment.Duration)}",
@@ -4597,6 +4598,7 @@ public partial class MainViewModel
 public sealed class TimelineSegmentItem
 {
     public int Index { get; set; }
+    public int OriginalIndex { get; set; }
     public string Title { get; set; } = string.Empty;
     public string DurationText { get; set; } = string.Empty;
     public string RangeText { get; set; } = string.Empty;

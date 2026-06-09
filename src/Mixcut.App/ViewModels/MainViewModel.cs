@@ -413,10 +413,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void OpenSettings() =>
-        MessageBox.Show(
-            $"{_licenseTraceService.BuildStatusText()}\n日志目录: {GetLogDirectory()}\n调试日志: {DebugLogModes[Math.Clamp(DebugLogModeIndex, 0, DebugLogModes.Count - 1)]}",
-            "设置");
+    private void OpenSettings()
+    {
+        var window = new Views.SettingsWindow
+        {
+            Owner = Application.Current?.MainWindow,
+            DataContext = this
+        };
+        window.ShowDialog();
+    }
 
     [RelayCommand]
     private void OpenHelp()
