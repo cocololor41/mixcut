@@ -3421,6 +3421,24 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesTargetProfileAndStrategyPresetControls()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("ItemsSource=\"{Binding ContentTemplateNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding ContentTemplateIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TargetContentProfileNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding TargetContentProfileIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TargetLocalAiModeNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding TargetLocalAiModeIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding StylePresetNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding StylePresetIndex}\"", pane);
+        Assert.Contains("Command=\"{Binding SaveStrategyPresetCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ManageStrategyPresetsCommand}\"", pane);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesCoverPublishingWorkflow()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
