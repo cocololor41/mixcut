@@ -1,0 +1,33 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DataTemplate x:Key="EncoderComboItemTemplate">
+        <TextBlock Text="{Binding DisplayName}" />
+    </DataTemplate>
+
+    <DataTemplate x:Key="AiModelStatusMiniTemplate">
+        <Grid Margin="0,0,0,3"
+              Opacity="0.72"
+              ToolTip="{Binding DetailText}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="58" />
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="{Binding Name}"
+                       Foreground="{StaticResource Brush.TextSecondary}"
+                       FontSize="9.5"
+                       TextTrimming="CharacterEllipsis" />
+            <Border Grid.Column="1"
+                    Background="#101B25"
+                    BorderBrush="#24384A"
+                    BorderThickness="1"
+                    CornerRadius="4"
+                    Padding="4,1">
+                <TextBlock Text="{Binding StatusText}"
+                           Foreground="{StaticResource Brush.TextMuted}"
+                           FontSize="8.5"
+                           TextAlignment="Center"
+                           TextTrimming="CharacterEllipsis" />
+            </Border>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

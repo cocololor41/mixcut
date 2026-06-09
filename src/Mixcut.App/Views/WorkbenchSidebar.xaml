@@ -1,0 +1,165 @@
+﻿<UserControl x:Class="Mixcut.App.Views.WorkbenchSidebar"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Background="Transparent">
+                <Border Grid.Column="0"
+                        Background="#080F16"
+                        BorderBrush="{StaticResource WorkbenchBorderSoft}"
+                        BorderThickness="0,0,1,0">
+                    <Grid Margin="0,12,0,12" ClipToBounds="True">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="118" />
+                        </Grid.RowDefinitions>
+
+                        <StackPanel>
+                            <Border Width="56" Height="50" CornerRadius="8" Margin="8,1,8,5" Opacity="0.55" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：首页模块）">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE80F;" Style="{StaticResource SmallIconText}" FontSize="21" />
+                                    <TextBlock Text="首页◇" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Width="56" Height="50" CornerRadius="8" Margin="8,1,8,5" BorderBrush="{StaticResource WorkbenchBlue}" BorderThickness="1,0,0,0">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                        <GradientStop Color="#273C92" Offset="0" />
+                                        <GradientStop Color="#183B66" Offset="0.55" />
+                                        <GradientStop Color="#162231" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                                <Border.Effect>
+                                    <DropShadowEffect Color="#545CFF"
+                                                      BlurRadius="18"
+                                                      ShadowDepth="0"
+                                                      Opacity="0.55" />
+                                </Border.Effect>
+                                <Grid>
+                                    <Border Width="3"
+                                            Background="#7A5CFF"
+                                            HorizontalAlignment="Left"
+                                            CornerRadius="2"
+                                            Margin="0,8,0,8" />
+                                    <Rectangle Fill="#3A8CFF" Opacity="0.12" RadiusX="8" RadiusY="8" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="&#xE8B7;" Style="{StaticResource SmallIconText}" Foreground="#73B4FF" FontSize="21" />
+                                        <TextBlock Text="素材" Foreground="{StaticResource WorkbenchText}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Button Width="56"
+                                    Height="50"
+                                    Style="{StaticResource Component.SideNavButton}"
+                                    Padding="0"
+                                    Click="FocusAudioSection_Click"
+                                    ToolTip="定位到音频素材">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8D6;" Style="{StaticResource SmallIconText}" FontSize="21" Foreground="{StaticResource WorkbenchTextSecondary}" />
+                                    <TextBlock Text="音乐" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Width="56"
+                                    Height="50"
+                                    Style="{StaticResource Component.SideNavButton}"
+                                    Padding="0"
+                                    Click="FocusSubtitleSection_Click"
+                                    ToolTip="定位到字幕轨道">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8E8;" Style="{StaticResource SmallIconText}" FontSize="21" Foreground="{StaticResource WorkbenchTextSecondary}" />
+                                    <TextBlock Text="字幕" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+
+                            <Border Width="56" Height="50" CornerRadius="8" Margin="8,1,8,5" Opacity="0.55" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：转场模块）">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE8AB;" Style="{StaticResource SmallIconText}" FontSize="21" />
+                                    <TextBlock Text="转场◇" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Border Width="56" Height="50" CornerRadius="8" Margin="8,1,8,5" Opacity="0.55" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：特效模块）">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE95E;" Style="{StaticResource SmallIconText}" FontSize="21" />
+                                    <TextBlock Text="特效◇" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
+
+                            <Button Width="56"
+                                    Height="50"
+                                    Style="{StaticResource Component.SideNavButton}"
+                                    Padding="0"
+                                    Click="FocusTemplateSection_Click"
+                                    ToolTip="定位到智能混剪设置">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xECA5;" Style="{StaticResource SmallIconText}" FontSize="21" Foreground="{StaticResource WorkbenchTextSecondary}" />
+                                    <TextBlock Text="模板" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Width="56"
+                                    Height="50"
+                                    Style="{StaticResource Component.SideNavButton}"
+                                    Padding="0"
+                                    Click="FocusOutputSection_Click"
+                                    ToolTip="定位到生成结果">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE898;" Style="{StaticResource SmallIconText}" FontSize="21" Foreground="{StaticResource WorkbenchTextSecondary}" />
+                                    <TextBlock Text="导出" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+
+                            <Button Width="56"
+                                    Height="50"
+                                    Style="{StaticResource Component.SideNavButton}"
+                                    Padding="0"
+                                    Command="{Binding OpenSettingsCommand}"
+                                    ToolTip="打开设置">
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock Text="&#xE713;" Style="{StaticResource SmallIconText}" FontSize="21" Foreground="{StaticResource WorkbenchTextSecondary}" />
+                                    <TextBlock Text="设置" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+
+                        <StackPanel Grid.Row="1"
+                                    VerticalAlignment="Bottom"
+                                    HorizontalAlignment="Center"
+                                    ClipToBounds="True"
+                                    ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：账户与存储状态）">
+                            <Border Width="32"
+                                    Height="32"
+                                    CornerRadius="16"
+                                    Background="#26384A"
+                                    BorderBrush="#456177"
+                                    BorderThickness="1"
+                                    Opacity="0.55"
+                                    ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：账户头像与状态）">
+                                <Grid ClipToBounds="True">
+                                    <Ellipse Width="36"
+                                             Height="36"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center">
+                                        <Ellipse.Fill>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                                <GradientStop Color="#F0A177" Offset="0" />
+                                                <GradientStop Color="#C45E73" Offset="0.58" />
+                                                <GradientStop Color="#314B7B" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Ellipse.Fill>
+                                    </Ellipse>
+                                    <Ellipse Width="12" Height="12" Fill="#FFD3B5" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,6,0,0" />
+                                    <Path Fill="#2E1E2C" Data="M8,12 C12,3 24,3 26,14 C22,11 15,11 8,12 Z" />
+                                    <Path Fill="#1E2435" Data="M4,32 C9,22 24,22 29,32 Z" />
+                                </Grid>
+                            </Border>
+                            <TextBlock Text="账户" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="10" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                            <Border Style="{StaticResource TodoBadge}" Margin="0,3,0,4" Padding="5,1" Opacity="0.8">
+                                <TextBlock Text="待接入" Foreground="{StaticResource WorkbenchAmber}" FontSize="9" FontWeight="SemiBold" />
+                            </Border>
+                            <TextBlock Text="存储◇" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="8" HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+</UserControl>

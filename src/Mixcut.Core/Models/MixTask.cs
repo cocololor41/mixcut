@@ -275,7 +275,13 @@ public class MixTask : INotifyPropertyChanged
     }
 
     [JsonIgnore]
-    public string QualityStatusText => QualityCheck?.Status.ToString() ?? "Pending";
+    public string QualityStatusText => QualityCheck?.Status switch
+    {
+        QualityCheckStatus.Passed => "质检通过",
+        QualityCheckStatus.Warning => "质检警告",
+        QualityCheckStatus.Failed => "质检失败",
+        _ => "等待质检"
+    };
 
     [JsonIgnore]
     public string QualityBrushHex => QualityCheck?.Status switch

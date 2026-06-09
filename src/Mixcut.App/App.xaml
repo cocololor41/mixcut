@@ -5,6 +5,25 @@
              xmlns:local="clr-namespace:Mixcut.App"
              StartupUri="MainWindow.xaml">
     <Application.Resources>
+        <ResourceDictionary>
+        <ResourceDictionary.MergedDictionaries>
+            <ResourceDictionary Source="Resources/Theme/Brushes.xaml" />
+            <ResourceDictionary Source="Resources/Theme/Typography.xaml" />
+            <ResourceDictionary Source="Resources/Theme/Effects.xaml" />
+            <ResourceDictionary Source="Resources/Theme/WorkbenchShell.xaml" />
+            <ResourceDictionary Source="Resources/Components/Cards.xaml" />
+            <ResourceDictionary Source="Resources/Components/Buttons.xaml" />
+            <ResourceDictionary Source="Resources/Components/Timeline.xaml" />
+            <ResourceDictionary Source="Resources/Components/StatusBar.xaml" />
+            <ResourceDictionary Source="Resources/Theme/DesignWorkbench.xaml" />
+            <ResourceDictionary Source="Resources/Templates/AiPanelTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/MaterialCardTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/AudioCardTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/TimelineTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/TaskCardTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/ResultCardTemplates.xaml" />
+            <ResourceDictionary Source="Resources/Templates/LogTemplates.xaml" />
+        </ResourceDictionary.MergedDictionaries>
 
         <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
         <local:FileSizeConverter x:Key="FileSizeConverter" />
@@ -17,12 +36,12 @@
         <SolidColorBrush x:Key="CardBrush" Color="#1F2937" />
         <SolidColorBrush x:Key="CardHoverBrush" Color="#273449" />
         <SolidColorBrush x:Key="CardSurfaceBrush" Color="#243041" />
-        <SolidColorBrush x:Key="BorderBrush" Color="#334155" />
+        <SolidColorBrush x:Key="BorderBrush" Color="#4F6D88" />
         <SolidColorBrush x:Key="SelectionBrush" Color="#2563EB" />
         <SolidColorBrush x:Key="SelectionInactiveBrush" Color="#1D4ED8" />
-        <SolidColorBrush x:Key="SliderTrackBrush" Color="#314155" />
-        <SolidColorBrush x:Key="SliderFillBrush" Color="#60A5FA" />
-        <SolidColorBrush x:Key="SliderThumbBrush" Color="#E2E8F0" />
+        <SolidColorBrush x:Key="SliderTrackBrush" Color="#3F536A" />
+        <SolidColorBrush x:Key="SliderFillBrush" Color="#7CC8FF" />
+        <SolidColorBrush x:Key="SliderThumbBrush" Color="#F5FBFF" />
 
         <SolidColorBrush x:Key="TextPrimaryBrush" Color="#F8FAFC" />
         <SolidColorBrush x:Key="TextSecondaryBrush" Color="#CBD5E1" />
@@ -528,11 +547,11 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Thumb">
                         <Border Background="{StaticResource SliderThumbBrush}"
-                                BorderBrush="{StaticResource BorderBrush}"
+                                BorderBrush="#C6F3FFFF"
                                 BorderThickness="1"
                                 CornerRadius="7">
                             <Border.Effect>
-                                <DropShadowEffect BlurRadius="8" ShadowDepth="1" Color="#66000000" />
+                                <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#668EDCFF" />
                             </Border.Effect>
                         </Border>
                     </ControlTemplate>
@@ -727,5 +746,6 @@
             </Setter>
         </Style>
 
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

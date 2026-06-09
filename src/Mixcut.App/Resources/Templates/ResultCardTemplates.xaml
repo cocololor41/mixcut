@@ -1,0 +1,166 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DataTemplate x:Key="ResultCardSampleTemplate">
+        <Border Style="{StaticResource DesignGlassCard}"
+                Padding="9"
+                Margin="0,0,0,7"
+                ClipToBounds="True">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="62" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="66" />
+                </Grid.ColumnDefinitions>
+                <Border CornerRadius="6"
+                        Background="#183346"
+                        BorderBrush="{Binding AccentBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Image Source="pack://application:,,,/Mixcut.App;component/Resources/Images/design-thumb-coast-3.png"
+                               Stretch="UniformToFill"
+                               Opacity="0.72"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Rectangle Fill="#78071018" />
+                        <Path Data="M 9 8 L 25 8 L 25 24 L 19 24 L 17 28 L 15 24 L 9 24 Z"
+                              Stroke="{Binding AccentBrush}"
+                              StrokeThickness="2"
+                              Fill="Transparent"
+                              Stretch="Uniform"
+                              Width="20"
+                              Height="22"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="10,0">
+                    <TextBlock Text="{Binding Title}"
+                               Foreground="{StaticResource Brush.Text}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Meta}"
+                               Foreground="{StaticResource Brush.TextSecondary}"
+                               FontSize="10.5"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding ValidationText}"
+                               Foreground="{StaticResource Brush.TextSecondary}"
+                               FontSize="10.5"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <Border Grid.Column="2"
+                        Style="{StaticResource DesignTinyBadge}"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{Binding StatusText}"
+                               Foreground="{Binding AccentBrush}"
+                               FontSize="10.5"
+                               FontWeight="SemiBold" />
+                </Border>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="ResultCardTemplate">
+        <Border Style="{StaticResource WorkbenchCardBorder}"
+                Padding="9"
+                Margin="0,0,0,7"
+                ClipToBounds="True"
+                ToolTip="{Binding TargetModeValidationTooltip}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="62" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="88" />
+                </Grid.ColumnDefinitions>
+                <Border CornerRadius="6"
+                        Background="#21596A"
+                        BorderBrush="{Binding StatusBrushHex}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid>
+                        <Image Source="pack://application:,,,/Mixcut.App;component/Resources/Images/design-thumb-coast-4.png"
+                               Stretch="UniformToFill"
+                               Opacity="0.74"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Rectangle Fill="#79071018" />
+                        <Path Data="M 9 8 L 25 8 L 25 24 L 19 24 L 17 28 L 15 24 L 9 24 Z"
+                              Stroke="{StaticResource WorkbenchTextSecondary}"
+                              StrokeThickness="2"
+                              Fill="Transparent"
+                              Stretch="Uniform"
+                              Width="20"
+                              Height="22"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+                <StackPanel Grid.Column="1" Margin="10,0">
+                    <TextBlock Text="{Binding FileName}"
+                               Foreground="{StaticResource WorkbenchText}"
+                               FontSize="12.5"
+                               FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Duration, Converter={StaticResource DurationConverter}}"
+                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   FontSize="11" />
+                        <TextBlock Text="{Binding FileSize, Converter={StaticResource FileSizeConverter}, StringFormat={}  {0}}"
+                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   FontSize="11" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding TargetModeValidationSummary}"
+                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                               FontSize="10.5"
+                               Margin="0,3,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+                <StackPanel Grid.Column="2"
+                            VerticalAlignment="Center"
+                            HorizontalAlignment="Right">
+                    <Border Background="#33101823"
+                            BorderBrush="{Binding StatusBrushHex}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Padding="7,2"
+                            HorizontalAlignment="Right">
+                        <TextBlock Text="{Binding StatusText}"
+                                   Foreground="{Binding StatusBrushHex}"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold" />
+                    </Border>
+                    <TextBlock Text="{Binding QualityStatusText}"
+                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                               FontSize="10.2"
+                               HorizontalAlignment="Right"
+                               Margin="0,5,0,0" />
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,6,0,0">
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Command="{Binding DataContext.OpenOutputResultCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="打开此输出文件">
+                            <TextBlock Text="打开" FontSize="10" />
+                        </Button>
+                        <Button Style="{StaticResource StaticButton}"
+                                Height="22"
+                                MinWidth="0"
+                                Padding="7,0"
+                                Margin="4,0,0,0"
+                                Command="{Binding DataContext.OpenOutputValidationAuditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                CommandParameter="{Binding}"
+                                ToolTip="打开此输出验证审计">
+                            <TextBlock Text="审计" FontSize="10" />
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+</ResourceDictionary>

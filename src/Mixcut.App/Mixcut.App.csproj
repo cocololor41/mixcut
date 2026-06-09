@@ -32,6 +32,7 @@
 
   <ItemGroup>
     <Resource Include="mixcut.ico" />
+    <Resource Include="Resources\Images\*.png" />
     <Content Include="Resources\model-manifest.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

@@ -41,6 +41,11 @@ public partial class MainViewModel
         RefreshCapacityEstimate();
     }
 
+    partial void OnOutputFormatIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(SelectedOutputFormatText));
+    }
+
     partial void OnMinSegmentDurationSecondsChanged(double value)
     {
         RefreshCapacityEstimate();
@@ -212,6 +217,7 @@ public partial class MainViewModel
     {
         EstimatedOutputSize = BuildEstimatedOutputSizeText();
         OnPropertyChanged(nameof(CompressionSummaryText));
+        OnPropertyChanged(nameof(OutputResolutionText));
         OnPropertyChanged(nameof(ShowH265Warning));
     }
 

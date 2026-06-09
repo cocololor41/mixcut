@@ -1,6 +1,5 @@
-using System.IO;
+using System.ComponentModel;
 using System.Windows;
-using System.Windows.Input;
 using System.Windows.Media.Imaging;
 using Mixcut.App.ViewModels;
 
@@ -13,19 +12,36 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
-        SetWindowIcon();
+
         _viewModel = new MainViewModel();
         DataContext = _viewModel;
+        AttachPreviewPlayer();
+
+        SetWindowIcon();
 
         StateChanged += (_, _) => UpdateWindowControlGlyph();
-        UpdateWindowControlGlyph();
-
         Closing += OnMainWindowClosing;
+        UpdateWindowControlGlyph();
     }
 
-    private void OnMainWindowClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    public void FocusAudioSection()
     {
-        _viewModel.Dispose();
+        MaterialPane.FocusAudioSection();
+    }
+
+    public void FocusSubtitleSection()
+    {
+        PreviewPane.FocusSubtitleSection();
+    }
+
+    public void FocusTemplateSection()
+    {
+        AiResultsPane.FocusSettingsSection();
+    }
+
+    public void FocusOutputSection()
+    {
+        AiResultsPane.FocusOutputResultsSection();
     }
 
     private void SetWindowIcon()
@@ -36,47 +52,25 @@ public partial class MainWindow : Window
                 new Uri("pack://application:,,,/mixcut.ico")).Stream;
             Icon = BitmapFrame.Create(stream);
         }
-        catch { /* 图标加载失败不阻塞启动 */ }
-    }
-
-    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
-    {
-        if (e.ChangedButton != MouseButton.Left)
-            return;
-
-        if (e.ClickCount == 2)
+        catch
         {
-            ToggleWindowState();
-            return;
+            // 图标加载失败不阻塞启动。
         }
-
-        DragMove();
-    }
-
-    private void MinimizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        WindowState = WindowState.Minimized;
-    }
-
-    private void ToggleMaximizeWindow_Click(object sender, RoutedEventArgs e)
-    {
-        ToggleWindowState();
-    }
-
-    private void CloseWindow_Click(object sender, RoutedEventArgs e)
-    {
-        Close();
-    }
-
-    private void ToggleWindowState()
-    {
-        WindowState = WindowState == WindowState.Maximized
-            ? WindowState.Normal
-            : WindowState.Maximized;
     }
 
     private void UpdateWindowControlGlyph()
     {
-        TitleBarMaximizeGlyph.Text = WindowState == WindowState.Maximized ? "" : "";
+        TopBar.UpdateWindowControlGlyph(WindowState);
+    }
+
+    private void AttachPreviewPlayer()
+    {
+        PreviewPane.AttachPreviewPlayer(_viewModel);
+    }
+
+    private void OnMainWindowClosing(object? sender, CancelEventArgs e)
+    {
+        PreviewPane.DetachPreviewPlayer();
+        _viewModel.Dispose();
     }
 }

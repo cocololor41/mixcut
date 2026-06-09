@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Style x:Key="Component.PanelCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Brush.PanelGlass}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.PanelBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Effect" Value="{StaticResource Effect.PanelGlow}" />
+    </Style>
+
+    <Style x:Key="Component.GlassCard" TargetType="Border">
+        <Setter Property="Background" Value="{StaticResource Brush.CardGlass}" />
+        <Setter Property="BorderBrush" Value="{StaticResource Brush.PanelBorder}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Effect" Value="{StaticResource Effect.CardLift}" />
+    </Style>
+
+    <Style x:Key="Component.MetricPill" TargetType="Border">
+        <Setter Property="Background" Value="#9A101923" />
+        <Setter Property="BorderBrush" Value="#6887A6C4" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="7" />
+        <Setter Property="Padding" Value="9,4" />
+    </Style>
+</ResourceDictionary>

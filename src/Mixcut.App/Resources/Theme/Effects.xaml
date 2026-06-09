@@ -1,0 +1,26 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DropShadowEffect x:Key="Effect.PanelGlow"
+                      Color="#1C3E60"
+                      BlurRadius="20"
+                      ShadowDepth="0"
+                      Opacity="0.32" />
+
+    <DropShadowEffect x:Key="Effect.CardLift"
+                      Color="#102A40"
+                      BlurRadius="12"
+                      ShadowDepth="0"
+                      Opacity="0.26" />
+
+    <DropShadowEffect x:Key="Effect.AiGlow"
+                      Color="#2E86FF"
+                      BlurRadius="24"
+                      ShadowDepth="0"
+                      Opacity="0.62" />
+
+    <DropShadowEffect x:Key="Effect.StatusGlow"
+                      Color="#2E86FF"
+                      BlurRadius="20"
+                      ShadowDepth="0"
+                      Opacity="0.34" />
+</ResourceDictionary>

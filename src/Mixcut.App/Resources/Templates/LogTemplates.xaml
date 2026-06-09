@@ -1,0 +1,46 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <DataTemplate x:Key="DiagnosticLogCardTemplate">
+        <Border Background="#142434"
+                BorderBrush="#28435D"
+                BorderThickness="1"
+                CornerRadius="5"
+                Padding="8,5"
+                Margin="0,0,0,6">
+            <TextBlock Text="{Binding}"
+                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                       FontSize="10"
+                       TextWrapping="Wrap" />
+        </Border>
+    </DataTemplate>
+
+    <DataTemplate x:Key="TaskLogLineTemplate">
+        <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Ellipse Width="6" Height="6" Fill="{StaticResource WorkbenchBlue}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding}"
+                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                       FontSize="11"
+                       TextTrimming="CharacterEllipsis" />
+        </Grid>
+    </DataTemplate>
+
+    <DataTemplate x:Key="TaskErrorLineTemplate">
+        <Grid Margin="0,0,0,6">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Ellipse Width="6" Height="6" Fill="{StaticResource WorkbenchRed}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding}"
+                       Foreground="{StaticResource WorkbenchRed}"
+                       FontSize="11"
+                       TextTrimming="CharacterEllipsis" />
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

@@ -35,6 +35,13 @@ namespace Mixcut.App.ViewModels;
 
 public partial class MainViewModel : ObservableObject, IDisposable
 {
+    public WorkbenchTopBarViewModel TopBar { get; }
+    public WorkbenchSidebarViewModel Sidebar { get; }
+    public MaterialLibraryPaneViewModel MaterialLibrary { get; }
+    public PreviewTimelinePaneViewModel PreviewTimeline { get; }
+    public AiTaskResultsPaneViewModel AiTaskResults { get; }
+    public WorkbenchStatusStripViewModel StatusStrip { get; }
+
     // ==================== FFmpeg 服务 ====================
 
     private readonly FfmpegEnvironment _ffEnv;
@@ -216,9 +223,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public string CompressionSummaryText => BuildCompressionSummaryText();
 
+    public string OutputResolutionText => CompressionOutputResolutionIndex switch
+    {
+        1 => "1080x1920",
+        2 => "720x1280",
+        3 => "1920x1080",
+        4 => "1280x720",
+        5 => "1080x1080",
+        _ => "保持原始"
+    };
+
+    public string SelectedOutputFormatText =>
+        OutputFormatIndex >= 0 && OutputFormatIndex < OutputFormatNames.Count
+            ? OutputFormatNames[OutputFormatIndex]
+            : "MP4";
+
     public string CurrentTaskTitle => BuildCurrentTaskTitle();
 
     public string CurrentTaskDetail => BuildCurrentTaskDetail();
+
+    public bool HasActiveWorkbenchActivity => IsAnalysisRunning && !IsAnalysisPaused || RunningTaskCount > 0;
 
     public string TaskTimelineHint => BuildTaskTimelineHint();
 
@@ -353,6 +377,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasTaskLogs => TaskLogs.Count > 0;
     public bool HasTaskErrors => TaskErrors.Count > 0;
     public bool HasTargetModeDiagnostics => TargetModeDiagnostics.Count > 0;
+    public bool HasWorkflowMessages => HasTaskLogs || HasTaskErrors || HasTargetModeDiagnostics;
     public bool HasOutputPlanAudit => !string.IsNullOrWhiteSpace(LastOutputPlanAuditPath) &&
         File.Exists(LastOutputPlanAuditPath);
     public bool HasSubtitleCues => SubtitleCues.Count > 0;
@@ -2127,6 +2152,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public MainViewModel()
     {
         Log("MainViewModel 初始化开始");
+        TopBar = new WorkbenchTopBarViewModel(this);
+        Sidebar = new WorkbenchSidebarViewModel(this);
+        MaterialLibrary = new MaterialLibraryPaneViewModel(this);
+        PreviewTimeline = new PreviewTimelinePaneViewModel(this);
+        AiTaskResults = new AiTaskResultsPaneViewModel(this);
+        StatusStrip = new WorkbenchStatusStripViewModel(this);
+
         _logManager = new LogManager(GetLogDirectory());
 
         _ffEnv = new FfmpegEnvironment();

@@ -375,6 +375,21 @@ public partial class MainViewModel
     private static bool IsActiveTaskStatus(Core.Enums.TaskStatus status) =>
         status is Core.Enums.TaskStatus.RenderingVideo or Core.Enums.TaskStatus.GeneratingPreview or Core.Enums.TaskStatus.Retrying;
 
+    partial void OnIsAnalysisRunningChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+    }
+
+    partial void OnIsAnalysisPausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+    }
+
+    partial void OnRunningTaskCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
+    }
+
     private static double GetDisplayProgress(MixTask task) => task.Status switch
     {
         Core.Enums.TaskStatus.Succeeded => 100,
@@ -424,6 +439,7 @@ public partial class MainViewModel
             TaskErrors.Add($"{fileName}: {message}");
         }
         OnPropertyChanged(nameof(HasTaskErrors));
+        OnPropertyChanged(nameof(HasWorkflowMessages));
 
         RefreshSelectedFfmpegLog();
     }
@@ -551,6 +567,7 @@ public partial class MainViewModel
         OutputResults.Add(new OutputVideoInfo
         {
             FileName = fi.Name,
+            OutputPath = fi.FullName,
             FileSize = fi.Exists ? fi.Length : 0,
             Status = status,
             QualityStatus = qualityCheck?.Status ?? QualityCheckStatus.Pending,
@@ -569,6 +586,8 @@ public partial class MainViewModel
             AuditRecord = auditRecord
         });
         OnPropertyChanged(nameof(HasOutputResults));
+        OpenOutputResultCommand.NotifyCanExecuteChanged();
+        OpenOutputValidationAuditCommand.NotifyCanExecuteChanged();
         RefreshTargetModeDiagnostics();
     }
 
@@ -578,6 +597,7 @@ public partial class MainViewModel
         if (OutputResults.Count == 0)
         {
             OnPropertyChanged(nameof(HasTargetModeDiagnostics));
+            OnPropertyChanged(nameof(HasWorkflowMessages));
             return;
         }
 
@@ -646,6 +666,7 @@ public partial class MainViewModel
         }
 
         OnPropertyChanged(nameof(HasTargetModeDiagnostics));
+        OnPropertyChanged(nameof(HasWorkflowMessages));
     }
 
     private static TargetModeValidationSummary ReadTargetModeValidationSummary(string? auditPath)
@@ -946,6 +967,51 @@ public partial class MainViewModel
     }
 
     private bool CanOpenLatestOutputPlanAudit() => HasOutputPlanAudit;
+
+    [RelayCommand]
+    private void OpenOutputDirectory()
+    {
+        var path = ResolveOutputDirectory();
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo("explorer.exe", path)
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"打开输出目录失败: {ex.Message}");
+            MessageBox.Show($"无法打开输出目录：{ex.Message}", "输出结果", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanOpenOutputResult))]
+    private void OpenOutputResult(OutputVideoInfo? result)
+    {
+        if (result?.OutputPath is not { Length: > 0 } path || !File.Exists(path))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"打开输出文件失败: {ex.Message}");
+            MessageBox.Show($"无法打开输出文件：{ex.Message}", "输出结果", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private static bool CanOpenOutputResult(OutputVideoInfo? result)
+    {
+        return !string.IsNullOrWhiteSpace(result?.OutputPath) &&
+            File.Exists(result.OutputPath);
+    }
 
     // ==================== 任务队列命令 ====================
 
@@ -2190,7 +2256,7 @@ public partial class MainViewModel
                 WriteDiagnostic(
                     DiagnosticLogLevel.Warning,
                     "generation.slotplanner.fallback",
-                    "目标模式 slot planner 已回退到评分规划器",
+                    "目标模式槽位规划器已回退到评分规划器",
                     "generation",
                     generationContext,
                     new Dictionary<string, object?>
@@ -2330,8 +2396,8 @@ public partial class MainViewModel
             enabled ? DiagnosticLogLevel.Information : DiagnosticLogLevel.Warning,
             enabled ? "generation.slotplanner.completed" : "generation.slotplanner.fallback.summary",
             enabled
-                ? "目标模式 slot planner 已完成选片"
-                : "目标模式 slot planner 已降级到规则规划器",
+                ? "目标模式槽位规划器已完成选片"
+                : "目标模式槽位规划器已降级到规则规划器",
             "generation",
             context,
             new Dictionary<string, object?>
@@ -2358,7 +2424,7 @@ public partial class MainViewModel
                 score.FallbackReasons.Count == 0
                     ? "generation.slotplanner.slot.selected"
                     : "generation.slotplanner.slot.selection_warning",
-                "目标模式 slot 已选择片段",
+                "目标模式槽位已选择片段",
                 "generation",
                 context,
                 new Dictionary<string, object?>
