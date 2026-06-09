@@ -1014,6 +1014,35 @@ public partial class MainViewModel
             File.Exists(result.OutputPath);
     }
 
+    [RelayCommand]
+    private void ShowTaskGenerationExplanation(MixTask? task)
+    {
+        task ??= SelectedTask ?? Tasks.FirstOrDefault();
+        if (task == null)
+            return;
+
+        ShowGenerationExplanationWindow(GenerationExplanationViewModel.FromTask(task));
+    }
+
+    [RelayCommand]
+    private void ShowOutputGenerationExplanation(OutputVideoInfo? result)
+    {
+        if (result == null)
+            return;
+
+        ShowGenerationExplanationWindow(GenerationExplanationViewModel.FromOutput(result));
+    }
+
+    private void ShowGenerationExplanationWindow(GenerationExplanationViewModel viewModel)
+    {
+        var window = new Views.GenerationExplanationWindow
+        {
+            Owner = Application.Current?.MainWindow,
+            DataContext = viewModel
+        };
+        window.ShowDialog();
+    }
+
     // ==================== 任务队列命令 ====================
 
     /// <summary>

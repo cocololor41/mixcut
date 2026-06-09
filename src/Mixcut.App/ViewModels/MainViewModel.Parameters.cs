@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
@@ -444,6 +445,63 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private void OpenAudioLibraryManager()
+    {
+        var window = new Views.AudioLibraryManagerWindow
+        {
+            Owner = Application.Current?.MainWindow,
+            DataContext = this
+        };
+        window.ShowDialog();
+    }
+
+    [RelayCommand]
+    private void OpenSelectedAudioLibraryAsset()
+    {
+        var path = SelectedAudioLibraryAsset?.FilePath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            AudioLibraryManagerStatusText = "当前音频文件不存在，无法打开。";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryManagerStatusText = $"打开音频文件失败：{ex.Message}";
+            Log($"Open audio library asset failed: {ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
+    [RelayCommand]
+    private void UseSelectedAudioLibraryAssetAsBgm()
+    {
+        var selected = SelectedAudioLibraryAsset;
+        if (selected == null)
+        {
+            AudioLibraryManagerStatusText = "请先选择一个 BGM 音频资产。";
+            return;
+        }
+
+        if (selected.Type != AudioAssetType.Bgm)
+        {
+            AudioLibraryManagerStatusText = "只有 BGM 类型的资产可以设为目标模式手动 BGM。";
+            return;
+        }
+
+        ApplyTargetBgmAssetId(selected.Id);
+        TargetAutoBgmEnabled = true;
+        EnableBgmMix = true;
+        AudioLibraryManagerStatusText = $"已将 {selected.FileName} 设为目标模式手动 BGM。";
+    }
+
+    [RelayCommand]
     private void ClearAudioLibraryCache()
     {
         try
@@ -458,6 +516,7 @@ public partial class MainViewModel
             AudioLibrarySfxCount = 0;
             AudioLibraryVoiceCount = 0;
             RefreshTargetBgmAssetOptions(Array.Empty<AudioAssetMetadata>());
+            RefreshAudioLibraryItems(Array.Empty<AudioAssetMetadata>(), null);
             AudioLibraryStatusText = "Cache cleared; audio files kept. Scan to rebuild index.";
             WriteDiagnostic(
                 DiagnosticLogLevel.Information,
@@ -591,6 +650,23 @@ public partial class MainViewModel
         if (!string.IsNullOrWhiteSpace(warning))
             statusParts.Add(warning);
         AudioLibraryStatusText = string.Join("; ", statusParts);
+        RefreshAudioLibraryItems(assets, warning);
+    }
+
+    private void RefreshAudioLibraryItems(IReadOnlyList<AudioAssetMetadata> assets, string? warning)
+    {
+        AudioLibraryItems = new ObservableCollection<AudioLibraryAssetItem>(
+            assets
+                .OrderBy(asset => asset.Type)
+                .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
+                .Select(AudioLibraryAssetItem.FromMetadata));
+        SelectedAudioLibraryAsset = AudioLibraryItems.FirstOrDefault();
+        AudioLibraryManagerStatusText = assets.Count == 0
+            ? string.IsNullOrWhiteSpace(warning)
+                ? "音频素材库为空。可点击扫描，或把音频放入 BGM/SFX/Voice 子目录。"
+                : $"音频素材库为空：{warning}"
+            : $"已载入 {assets.Count} 个音频资产；BGM {AudioLibraryBgmCount} / SFX {AudioLibrarySfxCount} / Voice {AudioLibraryVoiceCount}";
+        OnPropertyChanged(nameof(HasAudioLibraryItems));
     }
 
     private void RefreshTargetBgmAssetOptions(IReadOnlyList<AudioAssetMetadata> assets)

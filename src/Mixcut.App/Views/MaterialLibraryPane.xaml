@@ -136,8 +136,21 @@
                                                 <RowDefinition Height="*" />
                                             </Grid.RowDefinitions>
                                             <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
                                                 <TextBlock Text="音频素材" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding AudioMaterials.Count, StringFormat={}共 {0} 首}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding AudioMaterials.Count, StringFormat={}共 {0} 首}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <Button Grid.Column="2"
+                                                        Content="管理"
+                                                        Height="22"
+                                                        MinWidth="0"
+                                                        Padding="8,0"
+                                                        Style="{StaticResource StaticButton}"
+                                                        Command="{Binding OpenAudioLibraryManagerCommand}"
+                                                        ToolTip="查看音频素材库许可证、来源、归因和文件状态" />
                                             </Grid>
                                             <ScrollViewer Grid.Row="1"
                                                           VerticalScrollBarVisibility="Auto"

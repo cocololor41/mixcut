@@ -358,6 +358,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string _lastOutputPlanAuditPath = string.Empty;
 
     [ObservableProperty]
+    private ObservableCollection<AudioLibraryAssetItem> _audioLibraryItems = new();
+
+    [ObservableProperty]
+    private AudioLibraryAssetItem? _selectedAudioLibraryAsset;
+
+    [ObservableProperty]
+    private string _audioLibraryManagerStatusText = "打开音频素材库管理页可查看许可证、来源和归因状态。";
+
+    [ObservableProperty]
     private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";
 
     // ==================== 任务区 Tab 切换 ====================
@@ -378,6 +387,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasTaskErrors => TaskErrors.Count > 0;
     public bool HasTargetModeDiagnostics => TargetModeDiagnostics.Count > 0;
     public bool HasWorkflowMessages => HasTaskLogs || HasTaskErrors || HasTargetModeDiagnostics;
+    public bool HasAudioLibraryItems => AudioLibraryItems.Count > 0;
     public bool HasOutputPlanAudit => !string.IsNullOrWhiteSpace(LastOutputPlanAuditPath) &&
         File.Exists(LastOutputPlanAuditPath);
     public bool HasSubtitleCues => SubtitleCues.Count > 0;

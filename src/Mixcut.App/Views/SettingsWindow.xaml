@@ -58,6 +58,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox Text="{Binding AudioLibraryRoot, UpdateSourceTrigger=PropertyChanged}"
                                      MinHeight="30"
@@ -77,6 +78,11 @@
                                     Style="{StaticResource Component.SecondaryButton}"
                                     Margin="8,0,0,0"
                                     Command="{Binding ScanAudioLibraryCommand}" />
+                            <Button Grid.Column="4"
+                                    Content="管理"
+                                    Style="{StaticResource Component.SecondaryButton}"
+                                    Margin="8,0,0,0"
+                                    Command="{Binding OpenAudioLibraryManagerCommand}" />
                         </Grid>
 
                         <TextBlock Text="本地模型目录" Foreground="{StaticResource Brush.TextMuted}" />
