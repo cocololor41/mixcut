@@ -3405,6 +3405,42 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesLongVideoCandidateWorkflow()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("ItemsSource=\"{Binding LongVideoTargetDurationNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding LongVideoTargetDurationIndex}\"", pane);
+        Assert.Contains("Command=\"{Binding GenerateLongVideoCandidatesCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding AddLongVideoCandidatesToTasksCommand}\"", pane);
+        Assert.Contains("Text=\"{Binding LongVideoCandidateStatus}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding ShortVideoCandidates}\"", pane);
+        Assert.Contains("SelectedItem=\"{Binding SelectedShortVideoCandidate}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasShortVideoCandidates", pane);
+    }
+
+    [Fact]
+    public void AiTaskResultsPane_ExposesCoverPublishingWorkflow()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("ItemsSource=\"{Binding PublishingPlatformNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding PublishingPlatformIndex}\"", pane);
+        Assert.Contains("Text=\"{Binding CoverTitleText, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Command=\"{Binding ExtractCoverFrameCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding GenerateCoverCandidatesCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ExportCoverImageCommand}\"", pane);
+        Assert.Contains("Source=\"{Binding CoverImagePath}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasCoverImage", pane);
+        Assert.Contains("Text=\"{Binding CoverPreviewStatusText}\"", pane);
+        Assert.Contains("Text=\"{Binding SelectedCoverCandidateInfo}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding CoverCandidates}\"", pane);
+        Assert.Contains("SelectedItem=\"{Binding SelectedCoverCandidate}\"", pane);
+    }
+
+    [Fact]
     public void MainViewModel_BuildTargetModeGenerationResult_ConnectsSlotPlannerAudioAndLibraryScan()
     {
         var root = CreateTempDirectory();

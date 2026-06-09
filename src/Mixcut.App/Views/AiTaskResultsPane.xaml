@@ -400,6 +400,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="32" />
+                                <RowDefinition Height="104" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid>
@@ -423,7 +424,85 @@
                                     </Button>
                                 </StackPanel>
                             </Grid>
-                                                        <Grid Grid.Row="1" Margin="0,4,0,0">
+                            <Border Grid.Row="1"
+                                    Background="#790A1118"
+                                    BorderBrush="#1F3140"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="8"
+                                    Margin="0,6,0,8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="26" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="72" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="长视频候选"
+                                                   Foreground="{StaticResource WorkbenchText}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="1"
+                                                  Height="22"
+                                                  FontSize="10"
+                                                  ItemsSource="{Binding LongVideoTargetDurationNames}"
+                                                  SelectedIndex="{Binding LongVideoTargetDurationIndex}"
+                                                  ToolTip="选择候选短视频目标时长" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="8,0,0,0"
+                                                Command="{Binding GenerateLongVideoCandidatesCommand}"
+                                                ToolTip="基于已分析长视频生成候选短视频窗口">
+                                            <TextBlock Text="生成候选" FontSize="10" />
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource Component.PrimaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding AddLongVideoCandidatesToTasksCommand}"
+                                                ToolTip="把当前候选短视频加入任务队列">
+                                            <TextBlock Text="加入任务" FontSize="10" />
+                                        </Button>
+                                        <TextBlock Grid.Column="4"
+                                                   Text="{Binding LongVideoCandidateStatus}"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0"
+                                                   ToolTip="{Binding LongVideoCandidateStatus}" />
+                                    </Grid>
+                                    <Grid Grid.Row="1" Margin="0,6,0,0">
+                                        <TextBlock Text="导入并分析长视频后，可在这里生成候选短视频并加入队列。"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding HasShortVideoCandidates, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                                        <ListBox ItemsSource="{Binding ShortVideoCandidates}"
+                                                 SelectedItem="{Binding SelectedShortVideoCandidate}"
+                                                 DisplayMemberPath="DisplayText"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                 FontSize="10"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 Visibility="{Binding HasShortVideoCandidates, Converter={StaticResource BoolToVisibility}}" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                                                        <Grid Grid.Row="2" Margin="0,4,0,0">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                                     <ItemsControl ItemsSource="{Binding DesignTaskSamples}"
@@ -453,6 +532,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="32" />
+                                <RowDefinition Height="126" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid>
@@ -474,7 +554,129 @@
                                     </Button>
                                 </StackPanel>
                             </Grid>
-                                                        <Grid Grid.Row="1" Margin="0,4,0,0">
+                            <Grid Grid.Row="1" Margin="0,6,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid RowSpan="2"
+                                      Width="84"
+                                      Height="112"
+                                      HorizontalAlignment="Left"
+                                      ClipToBounds="True"
+                                      ToolTip="{Binding CoverImagePath}">
+                                    <Border Background="#111827"
+                                            BorderBrush="#334155"
+                                            BorderThickness="1"
+                                            CornerRadius="5" />
+                                    <Image Source="{Binding CoverImagePath}"
+                                           Stretch="UniformToFill"
+                                           Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="封面"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="10"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                                </Grid>
+                                <Grid Grid.Column="1">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="26" />
+                                        <RowDefinition Height="26" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="88" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="封面发布"
+                                                   Foreground="{StaticResource WorkbenchText}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <ComboBox Grid.Column="1"
+                                                  Height="22"
+                                                  FontSize="10"
+                                                  ItemsSource="{Binding PublishingPlatformNames}"
+                                                  SelectedIndex="{Binding PublishingPlatformIndex}"
+                                                  ToolTip="选择发布平台安全区预设" />
+                                        <TextBlock Grid.Column="2"
+                                                   Text="{Binding CoverPreviewStatusText}"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center"
+                                                   Margin="8,0,0,0"
+                                                   ToolTip="{Binding CoverImagePath}" />
+                                    </Grid>
+                                    <Grid Grid.Row="1" Margin="0,4,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBox Height="22"
+                                                 FontSize="10"
+                                                 VerticalContentAlignment="Center"
+                                                 Text="{Binding CoverTitleText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="封面标题文字" />
+                                        <Button Grid.Column="1"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding ExtractCoverFrameCommand}"
+                                                ToolTip="从当前预览位置抽取封面帧">
+                                            <TextBlock Text="抽帧" FontSize="10" />
+                                        </Button>
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding GenerateCoverCandidatesCommand}"
+                                                ToolTip="按画面质量推荐封面候选">
+                                            <TextBlock Text="推荐" FontSize="10" />
+                                        </Button>
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource Component.PrimaryButton}"
+                                                Height="24"
+                                                Padding="8,0"
+                                                Margin="6,0,0,0"
+                                                Command="{Binding ExportCoverImageCommand}"
+                                                ToolTip="按平台尺寸和标题设置导出封面">
+                                            <TextBlock Text="导出" FontSize="10" />
+                                        </Button>
+                                    </Grid>
+                                    <Grid Grid.Row="2" Margin="0,8,0,0">
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="*" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="{Binding SelectedCoverCandidateInfo}"
+                                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   MaxHeight="28"
+                                                   ToolTip="{Binding CoverRiskText}" />
+                                        <ListBox Grid.Row="1"
+                                                 ItemsSource="{Binding CoverCandidates}"
+                                                 SelectedItem="{Binding SelectedCoverCandidate}"
+                                                 DisplayMemberPath="DisplayText"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                 FontSize="10"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 Visibility="{Binding HasCoverCandidates, Converter={StaticResource BoolToVisibility}}" />
+                                    </Grid>
+                                </Grid>
+                            </Grid>
+                                                        <Grid Grid.Row="2" Margin="0,4,0,0">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                                     <ItemsControl ItemsSource="{Binding DesignResultSamples}"
