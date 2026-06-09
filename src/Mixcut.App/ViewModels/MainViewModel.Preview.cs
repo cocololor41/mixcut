@@ -463,6 +463,22 @@ public partial class MainViewModel
         PreviewTitle = $"片段预览 - {segment.Title}";
     }
 
+    [RelayCommand]
+    private void PreviewShortVideoCandidate(ShortVideoCandidate? candidate)
+    {
+        if (candidate == null ||
+            string.IsNullOrWhiteSpace(candidate.SourcePath) ||
+            !File.Exists(candidate.SourcePath))
+        {
+            return;
+        }
+
+        MarkUiActivity($"PreviewShortVideoCandidate:{Path.GetFileName(candidate.SourcePath)}:{candidate.StartSeconds:F1}");
+        ShowVideoSurface = true;
+        PlayMedia(candidate.SourcePath, Math.Max(0, candidate.StartSeconds));
+        PreviewTitle = $"候选预览 - {candidate.SourceFileName} {candidate.TimeRangeText}";
+    }
+
     /// <summary>
     /// 统一播放入口。LibVLC 要求先 Stop() 再 Play(newMedia)，
     /// 否则内部状态冲突导致后续操作死锁或 AccessViolation。

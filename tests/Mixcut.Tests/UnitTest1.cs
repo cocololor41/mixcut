@@ -3966,6 +3966,8 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedIndex=\"{Binding LongVideoTargetDurationIndex}\"", pane);
         Assert.Contains("Command=\"{Binding GenerateLongVideoCandidatesCommand}\"", pane);
         Assert.Contains("Command=\"{Binding AddLongVideoCandidatesToTasksCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding DataContext.PreviewShortVideoCandidateCommand", pane);
+        Assert.Contains("CommandParameter=\"{Binding}\"", pane);
         Assert.Contains("Text=\"{Binding LongVideoCandidateStatus}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding ShortVideoCandidates}\"", pane);
         Assert.Contains("SelectedItem=\"{Binding SelectedShortVideoCandidate}\"", pane);

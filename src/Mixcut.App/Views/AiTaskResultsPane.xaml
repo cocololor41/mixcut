@@ -746,6 +746,7 @@
                                                             <ColumnDefinition Width="76" />
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="42" />
+                                                            <ColumnDefinition Width="46" />
                                                         </Grid.ColumnDefinitions>
                                                         <Border Width="66"
                                                                 Height="42"
@@ -802,6 +803,16 @@
                                                                        HorizontalAlignment="Center"
                                                                        VerticalAlignment="Center" />
                                                         </Border>
+                                                        <Button Grid.Column="3"
+                                                                Style="{StaticResource Component.SecondaryButton}"
+                                                                Height="24"
+                                                                MinWidth="0"
+                                                                Padding="6,0"
+                                                                Command="{Binding DataContext.PreviewShortVideoCandidateCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                CommandParameter="{Binding}"
+                                                                ToolTip="从源视频候选起点预览">
+                                                            <TextBlock Text="预览" FontSize="10" />
+                                                        </Button>
                                                     </Grid>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
