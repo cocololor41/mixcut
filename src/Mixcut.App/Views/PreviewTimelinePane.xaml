@@ -677,6 +677,8 @@
                                         <ColumnDefinition Width="70" />
                                         <ColumnDefinition Width="72" />
                                         <ColumnDefinition Width="60" />
+                                        <ColumnDefinition Width="48" />
+                                        <ColumnDefinition Width="48" />
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
                                         <ColumnDefinition Width="58" />
@@ -715,11 +717,31 @@
                                             MinWidth="0"
                                             Padding="6,0"
                                             Margin="6,0,0,0"
+                                            Command="{Binding MoveSegmentUpCommand}"
+                                            ToolTip="将选中片段在当前任务时间线中上移一位">
+                                        <TextBlock Text="上移" FontSize="10" />
+                                    </Button>
+                                    <Button Grid.Column="5"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
+                                            Command="{Binding MoveSegmentDownCommand}"
+                                            ToolTip="将选中片段在当前任务时间线中下移一位">
+                                        <TextBlock Text="下移" FontSize="10" />
+                                    </Button>
+                                    <Button Grid.Column="6"
+                                            Style="{StaticResource Component.SecondaryButton}"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="6,0"
+                                            Margin="6,0,0,0"
                                             Command="{Binding UndoTimelineEditCommand}"
                                             ToolTip="{Binding TimelineEditHistoryStatusText}">
                                         <TextBlock Text="撤销" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="5"
+                                    <Button Grid.Column="7"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -729,7 +751,7 @@
                                             ToolTip="{Binding TimelineEditHistoryStatusText}">
                                         <TextBlock Text="重做" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="6"
+                                    <Button Grid.Column="8"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -739,7 +761,7 @@
                                             ToolTip="应用当前片段起止时间和锁定状态">
                                         <TextBlock Text="应用" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="7"
+                                    <Button Grid.Column="9"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -749,7 +771,7 @@
                                             ToolTip="{Binding TimelineSnapStatusText}">
                                         <TextBlock Text="吸附" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="8"
+                                    <Button Grid.Column="10"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -759,7 +781,7 @@
                                             ToolTip="删除当前选中的时间线片段">
                                         <TextBlock Text="删除" FontSize="10" />
                                     </Button>
-                                    <Button Grid.Column="9"
+                                    <Button Grid.Column="11"
                                             Style="{StaticResource Component.SecondaryButton}"
                                             Height="24"
                                             MinWidth="0"
@@ -770,7 +792,7 @@
                                         <TextBlock Text="重生预览" FontSize="10" />
                                     </Button>
                                     <TextBlock Grid.Row="1"
-                                               Grid.ColumnSpan="10"
+                                               Grid.ColumnSpan="12"
                                                Text="{Binding TimelineSnapStatusText}"
                                                Foreground="{StaticResource WorkbenchTextMuted}"
                                                FontSize="10"

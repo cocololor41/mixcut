@@ -3728,6 +3728,8 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceEndSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("IsChecked=\"{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Command=\"{Binding ToggleSelectedSegmentLockCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding MoveSegmentUpCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding MoveSegmentDownCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ApplySegmentEditsCommand}\"", pane);
         Assert.Contains("Command=\"{Binding UndoTimelineEditCommand}\"", pane);
         Assert.Contains("Command=\"{Binding RedoTimelineEditCommand}\"", pane);
