@@ -44,6 +44,10 @@ public partial class MainViewModel
 
     public bool ShowAudioMaterialNoResults => ShowAudioMaterialSection && HasAudioMaterials && !HasFilteredAudioMaterials;
 
+    public bool HasMaterialImportFeedback => MaterialImportFeedbackItems.Count > 0;
+
+    public string MaterialImportFeedbackSummaryText => BuildMaterialImportFeedbackSummaryText();
+
     public string VideoMaterialEmptyText => string.IsNullOrWhiteSpace(MaterialSearchText)
         ? "还没有导入视频素材"
         : "没有匹配的视频素材";
@@ -58,13 +62,16 @@ public partial class MainViewModel
     {
         VideoMaterials.CollectionChanged += OnMaterialCollectionChanged;
         AudioMaterials.CollectionChanged += OnMaterialCollectionChanged;
+        MaterialImportFeedbackItems.CollectionChanged += OnMaterialImportFeedbackCollectionChanged;
         RefreshFilteredMaterials();
+        RefreshMaterialImportFeedbackState();
     }
 
     private void DetachMaterialCollectionObservers()
     {
         VideoMaterials.CollectionChanged -= OnMaterialCollectionChanged;
         AudioMaterials.CollectionChanged -= OnMaterialCollectionChanged;
+        MaterialImportFeedbackItems.CollectionChanged -= OnMaterialImportFeedbackCollectionChanged;
     }
 
     partial void OnVideoMaterialsChanged(ObservableCollection<MediaInfo>? oldValue, ObservableCollection<MediaInfo> newValue)
@@ -92,6 +99,90 @@ public partial class MainViewModel
         HasVideoMaterials = VideoMaterials.Count > 0;
         HasAudioMaterials = AudioMaterials.Count > 0;
         RefreshFilteredMaterials();
+    }
+
+    partial void OnMaterialImportFeedbackItemsChanged(
+        ObservableCollection<MaterialImportFeedbackItem>? oldValue,
+        ObservableCollection<MaterialImportFeedbackItem> newValue)
+    {
+        if (oldValue != null)
+            oldValue.CollectionChanged -= OnMaterialImportFeedbackCollectionChanged;
+
+        newValue.CollectionChanged += OnMaterialImportFeedbackCollectionChanged;
+        RefreshMaterialImportFeedbackState();
+    }
+
+    private void OnMaterialImportFeedbackCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        RefreshMaterialImportFeedbackState();
+    }
+
+    private void RefreshMaterialImportFeedbackState()
+    {
+        OnPropertyChanged(nameof(HasMaterialImportFeedback));
+        OnPropertyChanged(nameof(MaterialImportFeedbackSummaryText));
+    }
+
+    private string BuildMaterialImportFeedbackSummaryText()
+    {
+        var count = MaterialImportFeedbackItems.Count;
+        if (count == 0)
+            return "暂无导入问题";
+
+        var latest = MaterialImportFeedbackItems[0];
+        return count == 1
+            ? $"{latest.KindText} · {latest.Reason}"
+            : $"{count} 条导入反馈，最近：{latest.KindText} · {latest.Reason}";
+    }
+
+    [RelayCommand]
+    private void ClearMaterialImportFeedback()
+    {
+        MaterialImportFeedbackItems.Clear();
+    }
+
+    private void AddMaterialImportFeedback(
+        string kindText,
+        string pathOrName,
+        string reason,
+        string nextStep,
+        string statusBrushHex = "#F3B94B")
+    {
+        var item = new MaterialImportFeedbackItem(
+            kindText,
+            ResolveMaterialFeedbackFileName(pathOrName),
+            reason,
+            nextStep,
+            statusBrushHex);
+
+        void AddItem()
+        {
+            MaterialImportFeedbackItems.Insert(0, item);
+            while (MaterialImportFeedbackItems.Count > 12)
+                MaterialImportFeedbackItems.RemoveAt(MaterialImportFeedbackItems.Count - 1);
+        }
+
+        var dispatcher = ResolveUiDispatcher();
+        if (dispatcher.CheckAccess())
+            AddItem();
+        else
+            _ = dispatcher.BeginInvoke((Action)AddItem);
+    }
+
+    private static string ResolveMaterialFeedbackFileName(string pathOrName)
+    {
+        if (string.IsNullOrWhiteSpace(pathOrName))
+            return "未知文件";
+
+        try
+        {
+            var fileName = Path.GetFileName(pathOrName);
+            return string.IsNullOrWhiteSpace(fileName) ? pathOrName : fileName;
+        }
+        catch
+        {
+            return pathOrName;
+        }
     }
 
     private void RefreshFilteredMaterials()
@@ -236,7 +327,6 @@ public partial class MainViewModel
         _lastVideoDir = dlg.FolderName;
         SavePath("LastVideoDir", dlg.FolderName);
         var files = Directory.EnumerateFiles(dlg.FolderName, "*.*", SearchOption.TopDirectoryOnly)
-            .Where(f => VideoExtensions.Contains(Path.GetExtension(f)))
             .Distinct();
         _ = ImportVideoFilesAsync(files);
     }
@@ -274,19 +364,13 @@ public partial class MainViewModel
         _lastAudioDir = dlg.FolderName;
         SavePath("LastAudioDir", dlg.FolderName);
         var files = Directory.EnumerateFiles(dlg.FolderName, "*.*", SearchOption.TopDirectoryOnly)
-            .Where(f => AudioExtensions.Contains(Path.GetExtension(f)))
             .Distinct();
         _ = ImportAudioFilesAsync(files);
     }
 
     public void ImportAudioFromDrop(string[] files)
     {
-        var valid = files.Where(f =>
-        {
-            try { return File.Exists(f) && AudioExtensions.Contains(Path.GetExtension(f)); }
-            catch { return false; }
-        }).Distinct();
-        _ = ImportAudioFilesAsync(valid);
+        _ = ImportAudioFilesAsync(files.Distinct());
     }
 
     [RelayCommand]
@@ -315,8 +399,18 @@ public partial class MainViewModel
         var newItems = new List<AudioAsset>();
         foreach (var path in paths)
         {
-            if (AudioMaterials.Any(m => string.Equals(m.LocalPath, path, StringComparison.OrdinalIgnoreCase)))
+            if (!TryValidateMaterialImportCandidate("音频", path, AudioExtensions, out var fileSize))
                 continue;
+
+            if (AudioMaterials.Any(m => string.Equals(m.LocalPath, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                AddMaterialImportFeedback(
+                    "音频",
+                    path,
+                    "已在素材库中，跳过重复导入",
+                    "如需重新导入，请先从音频素材列表中移除旧条目。");
+                continue;
+            }
 
             newItems.Add(new AudioAsset
             {
@@ -324,7 +418,7 @@ public partial class MainViewModel
                 Title = Path.GetFileNameWithoutExtension(path),
                 LocalPath = path,
                 Format = Path.GetExtension(path).TrimStart('.'),
-                FileSizeBytes = new FileInfo(path).Length,
+                FileSizeBytes = fileSize,
                 ImportedAt = DateTime.UtcNow
             });
         }
@@ -356,7 +450,14 @@ public partial class MainViewModel
         {
             var result = await _probeClient.ProbeAsync(item.LocalPath).ConfigureAwait(false);
             if (result == null)
+            {
+                AddMaterialImportFeedback(
+                    "音频",
+                    item.LocalPath,
+                    "无法读取音频媒体信息",
+                    "文件已保留在素材库中；如无法试听或渲染，请换用可被 FFprobe 识别的音频文件。");
                 return;
+            }
 
             PostToUi(() =>
             {
@@ -375,8 +476,15 @@ public partial class MainViewModel
                     RefreshTimelinePresentation();
             });
         }
-        catch
+        catch (Exception ex)
         {
+            AddMaterialImportFeedback(
+                "音频",
+                item.LocalPath,
+                "音频探针失败",
+                "文件已保留在素材库中；请确认文件未损坏、未被占用，或换用常见编码格式。",
+                "#F06060");
+            Log($"音频探针失败 {item.LocalPath}: {ex.GetType().Name} - {ex.Message}");
             // Keep the imported shell item when probing fails.
         }
     }
@@ -427,12 +535,7 @@ public partial class MainViewModel
 
     public void ImportFromDrop(string[] files)
     {
-        var valid = files.Where(f =>
-        {
-            try { return File.Exists(f) && VideoExtensions.Contains(Path.GetExtension(f)); }
-            catch { return false; }
-        }).Distinct();
-        _ = ImportVideoFilesAsync(valid);
+        _ = ImportVideoFilesAsync(files.Distinct());
     }
 
     private async Task ImportVideoFilesAsync(IEnumerable<string> paths)
@@ -440,15 +543,25 @@ public partial class MainViewModel
         var newItems = new List<MediaInfo>();
         foreach (var path in paths)
         {
-            if (VideoMaterials.Any(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase)))
+            if (!TryValidateMaterialImportCandidate("视频", path, VideoExtensions, out var fileSize))
                 continue;
+
+            if (VideoMaterials.Any(m => string.Equals(m.Path, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                AddMaterialImportFeedback(
+                    "视频",
+                    path,
+                    "已在素材库中，跳过重复导入",
+                    "如需重新导入，请先从视频素材列表中移除旧条目。");
+                continue;
+            }
 
             newItems.Add(new MediaInfo
             {
                 Id = Path.GetFileNameWithoutExtension(path),
                 Path = path,
                 FileName = Path.GetFileName(path),
-                FileSize = new FileInfo(path).Length
+                FileSize = fileSize
             });
         }
 
@@ -477,7 +590,14 @@ public partial class MainViewModel
         {
             var result = await _probeClient.ProbeAsync(item.Path).ConfigureAwait(false);
             if (result == null)
+            {
+                AddMaterialImportFeedback(
+                    "视频",
+                    item.Path,
+                    "无法读取视频媒体信息",
+                    "文件已保留在素材库中；如无法预览或渲染，请换用可被 FFprobe 识别的视频文件。");
                 return;
+            }
 
             PostToUi(() =>
             {
@@ -511,7 +631,62 @@ public partial class MainViewModel
         }
         catch (Exception ex)
         {
+            AddMaterialImportFeedback(
+                "视频",
+                item.Path,
+                "视频探针失败",
+                "文件已保留在素材库中；请确认文件未损坏、未被占用，或换用常见编码格式。",
+                "#F06060");
             Log($"探针失败 {item.FileName}: {ex.GetType().Name} - {ex.Message}");
+        }
+    }
+
+    private bool TryValidateMaterialImportCandidate(
+        string kindText,
+        string path,
+        ISet<string> supportedExtensions,
+        out long fileSize)
+    {
+        fileSize = 0;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            AddMaterialImportFeedback(kindText, path, "路径为空，无法导入", "请重新选择有效文件。", "#F06060");
+            return false;
+        }
+
+        string extension;
+        try
+        {
+            extension = Path.GetExtension(path);
+        }
+        catch (Exception ex)
+        {
+            AddMaterialImportFeedback(kindText, path, "文件路径格式无法识别", $"请检查路径后重试：{ex.Message}", "#F06060");
+            return false;
+        }
+
+        if (!supportedExtensions.Contains(extension))
+        {
+            var supported = string.Join(", ", supportedExtensions.OrderBy(item => item, StringComparer.OrdinalIgnoreCase));
+            AddMaterialImportFeedback(kindText, path, $"不支持 {extension} 格式", $"请选择支持的格式：{supported}");
+            return false;
+        }
+
+        try
+        {
+            if (!File.Exists(path))
+            {
+                AddMaterialImportFeedback(kindText, path, "文件不存在或已被移动", "请重新选择文件，或检查外接磁盘/网络目录是否可用。", "#F06060");
+                return false;
+            }
+
+            fileSize = new FileInfo(path).Length;
+            return true;
+        }
+        catch (Exception ex)
+        {
+            AddMaterialImportFeedback(kindText, path, "无法读取文件信息", $"请确认文件权限和占用状态后重试：{ex.Message}", "#F06060");
+            return false;
         }
     }
 

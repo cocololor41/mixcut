@@ -14,6 +14,7 @@
                                 <RowDefinition Height="34" />
                                 <RowDefinition Height="42" />
                                 <RowDefinition Height="78" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="54" />
                             </Grid.RowDefinitions>
@@ -101,7 +102,85 @@
                                 </Button>
                             </Grid>
 
-                                <Grid Grid.Row="3" Margin="0,8,0,6">
+                            <Border Grid.Row="3"
+                                    Style="{StaticResource WorkbenchCardBorder}"
+                                    Padding="10"
+                                    Margin="0,0,0,8"
+                                    Visibility="{Binding HasMaterialImportFeedback, Converter={StaticResource BoolToVisibility}}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="24" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="&#xE946;"
+                                                       FontFamily="Segoe MDL2 Assets"
+                                                       Foreground="{StaticResource WorkbenchAmber}"
+                                                       FontSize="12"
+                                                       Margin="0,0,6,0" />
+                                            <TextBlock Text="导入反馈"
+                                                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                       FontSize="12"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding MaterialImportFeedbackSummaryText}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="11"
+                                                       Margin="8,0,0,0"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1"
+                                                Content="清除"
+                                                Height="22"
+                                                MinWidth="0"
+                                                Padding="8,0"
+                                                Style="{StaticResource StaticButton}"
+                                                Command="{Binding ClearMaterialImportFeedbackCommand}"
+                                                ToolTip="清除当前导入反馈" />
+                                    </Grid>
+                                    <ItemsControl Grid.Row="1"
+                                                  ItemsSource="{Binding MaterialImportFeedbackItems}"
+                                                  Margin="0,6,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{Binding StatusBrushHex}"
+                                                        BorderThickness="2,0,0,0"
+                                                        Padding="8,4"
+                                                        Margin="0,0,0,4"
+                                                        Background="#111A24">
+                                                    <Grid>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
+                                                        <TextBlock Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                                   FontSize="11"
+                                                                   TextTrimming="CharacterEllipsis">
+                                                            <Run Text="{Binding KindText}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding FileName}" />
+                                                            <Run Text=" · " />
+                                                            <Run Text="{Binding Reason}" />
+                                                        </TextBlock>
+                                                        <TextBlock Grid.Row="1"
+                                                                   Text="{Binding NextStep}"
+                                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                                   FontSize="10"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,2,0,0" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </Grid>
+                            </Border>
+
+                                <Grid Grid.Row="4" Margin="0,8,0,6">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="*" />
                                         <RowDefinition Height="10" />
@@ -197,7 +276,7 @@
                                         </Grid>
                                     </Border>
                                 </Grid>
-                            <Button Grid.Row="4"
+                            <Button Grid.Row="5"
                                     Style="{StaticResource Component.PrimaryButton}"
                                     Click="ImportMaterialsButton_Click"
                                     ToolTip="导入视频或音频素材">

@@ -309,6 +309,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private ObservableCollection<AudioAsset> _filteredAudioMaterials = new();
 
     [ObservableProperty]
+    private ObservableCollection<MaterialImportFeedbackItem> _materialImportFeedbackItems = new();
+
+    [ObservableProperty]
     private string _materialSearchText = string.Empty;
 
     [ObservableProperty]

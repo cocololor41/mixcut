@@ -3926,6 +3926,47 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public async Task MainViewModel_MaterialImportFeedback_ReportsSkippedVideoCandidates()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var vm = new MainViewModel();
+            var videoPath = Path.Combine(root, "demo.mp4");
+            var unsupportedPath = Path.Combine(root, "notes.txt");
+            var missingPath = Path.Combine(root, "missing.mp4");
+            File.WriteAllText(videoPath, "fake video");
+            File.WriteAllText(unsupportedPath, "not media");
+
+            await InvokePrivate<Task>(
+                vm,
+                "ImportVideoFilesAsync",
+                new object?[] { new[] { unsupportedPath, missingPath } });
+            vm.VideoMaterials.Add(new MediaInfo { Path = videoPath, FileName = "demo.mp4" });
+            await InvokePrivate<Task>(
+                vm,
+                "ImportVideoFilesAsync",
+                new object?[] { new[] { videoPath } });
+
+            Assert.True(vm.HasMaterialImportFeedback);
+            Assert.Contains("导入反馈", vm.MaterialImportFeedbackSummaryText);
+            Assert.Contains(vm.MaterialImportFeedbackItems, item => item.KindText == "视频" && item.Reason.Contains("不支持"));
+            Assert.Contains(vm.MaterialImportFeedbackItems, item => item.KindText == "视频" && item.Reason.Contains("文件不存在"));
+            Assert.Contains(vm.MaterialImportFeedbackItems, item => item.KindText == "视频" && item.Reason.Contains("跳过重复导入"));
+            Assert.All(vm.MaterialImportFeedbackItems, item => Assert.False(string.IsNullOrWhiteSpace(item.NextStep)));
+
+            vm.ClearMaterialImportFeedbackCommand.Execute(null);
+
+            Assert.False(vm.HasMaterialImportFeedback);
+            Assert.Empty(vm.MaterialImportFeedbackItems);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void MaterialLibraryPane_UsesConnectedMaterialFilterBindings()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
@@ -3939,6 +3980,10 @@ public class P0P1CleanupTests
         Assert.Contains("ItemsSource=\"{Binding FilteredAudioMaterials}\"", pane);
         Assert.Contains("Visibility=\"{Binding ShowVideoMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding ShowAudioMaterialSection", pane);
+        Assert.Contains("Visibility=\"{Binding HasMaterialImportFeedback", pane);
+        Assert.Contains("Text=\"{Binding MaterialImportFeedbackSummaryText}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding MaterialImportFeedbackItems}\"", pane);
+        Assert.Contains("Command=\"{Binding ClearMaterialImportFeedbackCommand}\"", pane);
     }
 
     [Fact]
