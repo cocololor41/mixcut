@@ -24,6 +24,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="音频素材库"
@@ -54,6 +55,13 @@
                     Command="{Binding ExportAudioLibraryAttributionCommand}"
                     ToolTip="导出当前音频素材的许可证、来源和署名清单" />
             <Button Grid.Column="4"
+                    Content="清理缺失"
+                    Style="{StaticResource Component.SecondaryButton}"
+                    Margin="8,0,0,0"
+                    VerticalAlignment="Top"
+                    Command="{Binding ClearMissingAudioLibraryAssetsCommand}"
+                    ToolTip="移除音频库索引中已经找不到文件的记录" />
+            <Button Grid.Column="5"
                     Content="清缓存"
                     Style="{StaticResource Component.SecondaryButton}"
                     Margin="8,0,0,0"

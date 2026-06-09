@@ -8,6 +8,7 @@ namespace Mixcut.Core.Services.Audio;
 public interface IAudioLibraryService
 {
     Task<IReadOnlyList<AudioAssetMetadata>> ScanAsync(CancellationToken cancellationToken = default);
+    Task<int> RemoveMissingAssetsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AudioAssetMetadata>> GetAssetsAsync(AudioAssetType type, CancellationToken cancellationToken = default);
     Task<AudioAssetMetadata?> GetByIdAsync(string id, CancellationToken cancellationToken = default);
 }
@@ -70,6 +71,26 @@ public sealed class AudioLibraryService : IAudioLibraryService
             await WriteIndexAsync(_cache, cancellationToken).ConfigureAwait(false);
         _logger?.LogInformation("Audio library scan completed: {Count}", _cache.Count);
         return _cache;
+    }
+
+    public async Task<int> RemoveMissingAssetsAsync(CancellationToken cancellationToken = default)
+    {
+        if (_cache.Count == 0)
+            await ScanAsync(cancellationToken).ConfigureAwait(false);
+
+        var existing = _cache
+            .Where(AssetFileExists)
+            .OrderBy(asset => asset.Type)
+            .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var removed = _cache.Count - existing.Count;
+        if (removed <= 0)
+            return 0;
+
+        _cache = existing;
+        await WriteCacheAsync(_cache, cancellationToken).ConfigureAwait(false);
+        await WriteIndexAsync(_cache, cancellationToken).ConfigureAwait(false);
+        return removed;
     }
 
     public async Task<IReadOnlyList<AudioAssetMetadata>> GetAssetsAsync(
@@ -140,8 +161,10 @@ public sealed class AudioLibraryService : IAudioLibraryService
                 var relative = NormalizeRelativePath(Path.GetRelativePath(_rootDirectory, file));
                 if (byPath.TryGetValue(relative, out var metadata))
                 {
+                    byPath.Remove(relative);
                     metadata.FilePath = relative;
                     metadata.ResolvedFilePath = file;
+                    metadata.IsMissingFile = false;
                     if (metadata.DurationSeconds <= 0)
                         metadata.DurationSeconds = await ProbeDurationOrZeroAsync(file, cancellationToken).ConfigureAwait(false);
                     metadata.UpdatedAt = DateTimeOffset.UtcNow;
@@ -159,7 +182,28 @@ public sealed class AudioLibraryService : IAudioLibraryService
             }
         }
 
+        var missing = byPath.Values
+            .Select(CreateMissingMetadata)
+            .ToList();
+        if (missing.Count > 0)
+        {
+            AddScanWarning($"AudioLibraryMissingFiles:{missing.Count}");
+            result.AddRange(missing);
+        }
+
         return result;
+    }
+
+    private AudioAssetMetadata CreateMissingMetadata(AudioAssetMetadata source)
+    {
+        var relative = NormalizeRelativePath(source.FilePath);
+        var expectedPath = Path.IsPathRooted(relative)
+            ? relative
+            : Path.GetFullPath(Path.Combine(_rootDirectory, relative));
+        source.FilePath = relative;
+        source.ResolvedFilePath = expectedPath;
+        source.IsMissingFile = true;
+        return source;
     }
 
     private async Task<double> ProbeDurationOrZeroAsync(string fullPath, CancellationToken cancellationToken)
@@ -290,6 +334,15 @@ public sealed class AudioLibraryService : IAudioLibraryService
     {
         if (!_lastScanWarnings.Contains(warning, StringComparer.OrdinalIgnoreCase))
             _lastScanWarnings.Add(warning);
+    }
+
+    private static bool AssetFileExists(AudioAssetMetadata asset)
+    {
+        if (asset.IsMissingFile)
+            return false;
+
+        var path = asset.RenderableFilePath;
+        return !string.IsNullOrWhiteSpace(path) && File.Exists(path);
     }
 
     private sealed record AudioLibraryIndexLoadResult(

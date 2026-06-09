@@ -714,6 +714,64 @@ public partial class MainViewModel
         }
     }
 
+    private bool CanClearMissingAudioLibraryAssets()
+        => HasMissingAudioLibraryItems && !IsAudioLibraryScanning;
+
+    [RelayCommand(CanExecute = nameof(CanClearMissingAudioLibraryAssets))]
+    private async Task ClearMissingAudioLibraryAssetsAsync()
+    {
+        if (!CanClearMissingAudioLibraryAssets())
+            return;
+
+        IsAudioLibraryScanning = true;
+        AudioLibraryManagerStatusText = "正在清理音频库缺失文件记录...";
+        try
+        {
+            var service = CreateAudioLibraryService();
+            var removed = await Task.Run(async () => await service.RemoveMissingAssetsAsync());
+            var assets = await Task.Run(async () => await service.ScanAsync());
+            var warning = BuildAudioLibraryWarning(assets, service.LastScanWarnings, warnWhenEmpty: false);
+            RefreshAudioLibraryStatus(assets, service.RootDirectory, warning);
+            WriteAudioLibraryStatusSnapshot(assets, service.RootDirectory, "missing-cleanup", warning, service.LastScanWarnings);
+            AudioLibraryManagerStatusText = removed == 0
+                ? "未发现需要清理的缺失音频记录。"
+                : $"已清理 {removed} 条缺失音频记录，并刷新音频素材库。";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.library.missing_assets.cleaned",
+                "Missing audio library metadata entries were removed from index and cache.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(service.RootDirectory),
+                    ["removed_count"] = removed,
+                    ["remaining_count"] = assets.Count
+                });
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryManagerStatusText = $"清理缺失音频记录失败：{ex.Message}";
+            Log($"Audio library missing cleanup failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.missing_assets.cleanup_failed",
+                "Missing audio library metadata cleanup failed.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot),
+                    ["fallback"] = "keep-existing-audio-library-index"
+                },
+                ex);
+        }
+        finally
+        {
+            IsAudioLibraryScanning = false;
+        }
+    }
+
     [RelayCommand]
     private async Task ScanAudioLibraryAsync()
     {
@@ -774,6 +832,9 @@ public partial class MainViewModel
         }
     }
 
+    partial void OnIsAudioLibraryScanningChanged(bool value)
+        => ClearMissingAudioLibraryAssetsCommand.NotifyCanExecuteChanged();
+
     private AudioLibraryService CreateAudioLibraryService()
     {
         return new AudioLibraryService(
@@ -831,8 +892,11 @@ public partial class MainViewModel
             ? string.IsNullOrWhiteSpace(warning)
                 ? "音频素材库为空。可点击扫描，或把音频放入 BGM/SFX/Voice 子目录。"
                 : $"音频素材库为空：{warning}"
-            : $"已载入 {assets.Count} 个音频资产；BGM {AudioLibraryBgmCount} / SFX {AudioLibrarySfxCount} / Voice {AudioLibraryVoiceCount}";
+            : MissingAudioLibraryItemCount > 0
+                ? $"已载入 {assets.Count} 个音频资产，其中 {MissingAudioLibraryItemCount} 个文件缺失，可点击“清理缺失”。"
+                : $"已载入 {assets.Count} 个音频资产；BGM {AudioLibraryBgmCount} / SFX {AudioLibrarySfxCount} / Voice {AudioLibraryVoiceCount}";
         OnPropertyChanged(nameof(HasAudioLibraryItems));
+        RefreshAudioLibraryMissingState();
     }
 
     private void ApplyAudioLibraryFilters(bool updateStatus = true)
@@ -879,9 +943,17 @@ public partial class MainViewModel
             ? "音频素材库为空。点击扫描，或把文件放入 BGM/SFX/Voice 子目录。"
             : "没有符合当前筛选条件的音频资产。请调整类型、许可证、署名、状态或搜索词。";
         OnPropertyChanged(nameof(HasAudioLibraryItems));
+        RefreshAudioLibraryMissingState();
 
         if (updateStatus && _allAudioLibraryItems.Count > 0)
             AudioLibraryManagerStatusText = $"当前筛选显示 {items.Count}/{_allAudioLibraryItems.Count} 个音频资产。";
+    }
+
+    private void RefreshAudioLibraryMissingState()
+    {
+        OnPropertyChanged(nameof(MissingAudioLibraryItemCount));
+        OnPropertyChanged(nameof(HasMissingAudioLibraryItems));
+        ClearMissingAudioLibraryAssetsCommand.NotifyCanExecuteChanged();
     }
 
     private void RefreshTargetBgmAssetOptions(IReadOnlyList<AudioAssetMetadata> assets)
@@ -891,6 +963,7 @@ public partial class MainViewModel
         TargetBgmAssetOptions.Add(TargetBgmAssetOption.Auto);
         foreach (var asset in assets
                      .Where(asset => asset.Type == AudioAssetType.Bgm)
+                     .Where(asset => !string.IsNullOrWhiteSpace(asset.RenderableFilePath) && File.Exists(asset.RenderableFilePath))
                      .OrderBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase))
         {
             TargetBgmAssetOptions.Add(TargetBgmAssetOption.FromAsset(asset));

@@ -2606,6 +2606,59 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public async Task ClearMissingAudioLibraryAssetsCommand_RemovesMissingIndexedAssets()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "BGM", "Nature"));
+            await File.WriteAllTextAsync(Path.Combine(root, "BGM", "Nature", "calm.mp3"), "fake bgm");
+            await File.WriteAllTextAsync(Path.Combine(root, "audio-library.json"), """
+            [
+              {
+                "id": "bgm_calm",
+                "filePath": "BGM/Nature/calm.mp3",
+                "type": "Bgm",
+                "license": "UserProvided"
+              },
+              {
+                "id": "bgm_missing",
+                "filePath": "BGM/Nature/missing.mp3",
+                "type": "Bgm",
+                "license": "CommercialAllowed"
+              }
+            ]
+            """);
+
+            using var vm = new MainViewModel { AudioLibraryRoot = root };
+
+            await vm.ScanAudioLibraryCommand.ExecuteAsync(null);
+
+            Assert.Equal(2, vm.AudioLibraryBgmCount);
+            Assert.Equal(1, vm.MissingAudioLibraryItemCount);
+            Assert.True(vm.HasMissingAudioLibraryItems);
+            Assert.True(vm.ClearMissingAudioLibraryAssetsCommand.CanExecute(null));
+            Assert.Contains("文件缺失", vm.AudioLibraryItems.Select(item => item.FileStateText));
+            Assert.DoesNotContain(vm.TargetBgmAssetOptions, option => option.AssetId == "bgm_missing");
+
+            await vm.ClearMissingAudioLibraryAssetsCommand.ExecuteAsync(null);
+
+            Assert.Equal(0, vm.MissingAudioLibraryItemCount);
+            Assert.False(vm.HasMissingAudioLibraryItems);
+            Assert.False(vm.ClearMissingAudioLibraryAssetsCommand.CanExecute(null));
+            Assert.Single(vm.AudioLibraryItems);
+            Assert.Contains("已清理 1 条缺失音频记录", vm.AudioLibraryManagerStatusText);
+            var indexJson = await File.ReadAllTextAsync(Path.Combine(root, "audio-library.json"));
+            Assert.Contains("bgm_calm", indexJson);
+            Assert.DoesNotContain("bgm_missing", indexJson);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExportAudioLibraryAttributionCommand_WritesMarkdownAndCsvManifest()
     {
         var root = CreateTempDirectory();
@@ -4295,6 +4348,9 @@ public class P0P1CleanupTests
         Assert.Contains("Content=\"定位清单\"", window);
         Assert.Contains("Command=\"{Binding OpenLatestAudioLibraryAttributionExportCommand}\"", window);
         Assert.Contains("ToolTip=\"在资源管理器中定位最近导出的归因清单\"", window);
+        Assert.Contains("Content=\"清理缺失\"", window);
+        Assert.Contains("Command=\"{Binding ClearMissingAudioLibraryAssetsCommand}\"", window);
+        Assert.Contains("ToolTip=\"移除音频库索引中已经找不到文件的记录\"", window);
     }
 
     [Fact]
@@ -9621,6 +9677,55 @@ public class DiagnosticsCollectorTests
     }
 
     [Fact]
+    public async Task AudioLibraryService_KeepsAndCleansMissingIndexedMetadata()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var libraryRoot = Path.Combine(root, "AudioLibrary");
+            var existingPath = Path.Combine(libraryRoot, "BGM", "Nature", "calm.mp3");
+            Directory.CreateDirectory(Path.GetDirectoryName(existingPath)!);
+            await File.WriteAllTextAsync(existingPath, "fake audio");
+            await File.WriteAllTextAsync(
+                Path.Combine(libraryRoot, "audio-library.json"),
+                """
+                [
+                  {
+                    "id": "bgm_existing",
+                    "filePath": "BGM/Nature/calm.mp3",
+                    "type": "Bgm"
+                  },
+                  {
+                    "id": "bgm_missing",
+                    "filePath": "BGM/Nature/missing.mp3",
+                    "type": "Bgm"
+                  }
+                ]
+                """);
+            var service = new AudioLibraryService(libraryRoot);
+
+            var assets = await service.ScanAsync();
+
+            Assert.Equal(2, assets.Count);
+            var missing = Assert.Single(assets, asset => asset.Id == "bgm_missing");
+            Assert.True(missing.IsMissingFile);
+            Assert.False(File.Exists(missing.ResolvedFilePath));
+            Assert.Contains("AudioLibraryMissingFiles:1", service.LastScanWarnings);
+
+            var removed = await service.RemoveMissingAssetsAsync();
+
+            Assert.Equal(1, removed);
+            var indexJson = await File.ReadAllTextAsync(Path.Combine(libraryRoot, "audio-library.json"));
+            Assert.Contains("bgm_existing", indexJson);
+            Assert.DoesNotContain("bgm_missing", indexJson);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task AudioLibraryService_GeneratesIndexForNewAudioFiles()
     {
         var root = CreateTempDirectory();
@@ -9872,6 +9977,39 @@ public class DiagnosticsCollectorTests
         Assert.Equal("RelaxedEnergyBgmFallback", relaxedEnergyReason);
         Assert.Equal("unrelated", any?.Id);
         Assert.Equal("AnyBgmFallback", anyReason);
+    }
+
+    [Fact]
+    public void AudioMixPlanner_IgnoresResolvedAudioAssetsWhoseFilesAreMissing()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var existingPath = Path.Combine(root, "existing.mp3");
+            File.WriteAllText(existingPath, "fake bgm");
+            var missingPath = Path.Combine(root, "missing.mp3");
+            var existing = MakeAudio("existing", AudioAssetType.Bgm, new[] { "nature", "calm" }, AudioEnergy.Low, 82);
+            existing.ResolvedFilePath = existingPath;
+            var missing = MakeAudio("missing", AudioAssetType.Bgm, new[] { "commercial", "upbeat" }, AudioEnergy.Medium, 118);
+            missing.ResolvedFilePath = missingPath;
+            missing.IsMissingFile = true;
+
+            var plan = new AudioMixPlanner().BuildPlan(
+                ContentProfile.ECommerceSelling,
+                30,
+                Array.Empty<SelectedSegment>(),
+                Array.Empty<TimelineSlot>(),
+                new[] { missing, existing },
+                new AudioMixOptions { EnableBgm = true, PreferredBgmAssetId = "missing" });
+
+            Assert.Equal("existing", plan.BgmAssetId);
+            Assert.Equal(existingPath, plan.BgmFilePath);
+            Assert.DoesNotContain("missing", plan.BgmFilePath, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

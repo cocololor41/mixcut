@@ -450,6 +450,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "文件缺失"
     };
 
+    public int MissingAudioLibraryItemCount => _allAudioLibraryItems.Count(item => !item.FileExists);
+    public bool HasMissingAudioLibraryItems => MissingAudioLibraryItemCount > 0;
+
     [ObservableProperty]
     private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";
 

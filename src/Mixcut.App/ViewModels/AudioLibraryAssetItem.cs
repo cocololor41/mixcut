@@ -53,7 +53,7 @@ public sealed class AudioLibraryAssetItem
             License = string.IsNullOrWhiteSpace(asset.License) ? "Unknown" : asset.License,
             Source = string.IsNullOrWhiteSpace(asset.Source) ? "Local" : asset.Source,
             AttributionRequired = asset.AttributionRequired,
-            FileExists = !string.IsNullOrWhiteSpace(path) && File.Exists(path)
+            FileExists = !asset.IsMissingFile && !string.IsNullOrWhiteSpace(path) && File.Exists(path)
         };
     }
 

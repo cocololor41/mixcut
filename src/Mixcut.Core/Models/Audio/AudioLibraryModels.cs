@@ -41,6 +41,9 @@ public sealed class AudioAssetMetadata
         ? FilePath
         : ResolvedFilePath;
 
+    [JsonIgnore]
+    public bool IsMissingFile { get; set; }
+
     [JsonPropertyName("type")]
     public AudioAssetType Type { get; set; }
 

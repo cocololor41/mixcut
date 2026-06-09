@@ -412,6 +412,7 @@ public sealed class AudioMixPlanner : IAudioMixPlanner
         IReadOnlyList<AudioAssetMetadata> audioAssets,
         AudioMixOptions options)
     {
+        var renderableAudioAssets = audioAssets.Where(IsRenderableAudioAsset).ToList();
         var hasSpeech = selectedSegments.Any(segment => segment.Segment.SemanticInfo?.HasSpeech == true);
         var expectedEnergy = ResolveExpectedEnergy(profile);
         var bgmRule = AudioProfileRules.ResolveBgm(profile);
@@ -435,7 +436,7 @@ public sealed class AudioMixPlanner : IAudioMixPlanner
 
         if (options.EnableBgm)
         {
-            var bgmAssets = audioAssets.Where(asset => asset.Type == AudioAssetType.Bgm).ToList();
+            var bgmAssets = renderableAudioAssets.Where(asset => asset.Type == AudioAssetType.Bgm).ToList();
             var preferred = !string.IsNullOrWhiteSpace(options.PreferredBgmAssetId)
                 ? bgmAssets.FirstOrDefault(asset => string.Equals(asset.Id, options.PreferredBgmAssetId, StringComparison.OrdinalIgnoreCase))
                 : null;
@@ -478,7 +479,7 @@ public sealed class AudioMixPlanner : IAudioMixPlanner
             profile,
             slots,
             selectedSegments,
-            audioAssets.Where(asset => asset.Type == AudioAssetType.Sfx).ToList(),
+            renderableAudioAssets.Where(asset => asset.Type == AudioAssetType.Sfx).ToList(),
             new SfxMatchOptions { EnableSfx = options.EnableSfx, Intensity = options.SfxIntensity }).ToList();
         if (options.EnableSfx &&
             options.SfxIntensity != SfxIntensity.Off &&
@@ -491,7 +492,7 @@ public sealed class AudioMixPlanner : IAudioMixPlanner
         plan.VoicePlacements = options.EnableVoiceAssets
             ? _voiceMatcher.PlanVoice(
                 profile,
-                audioAssets.Where(asset => asset.Type == AudioAssetType.Voice).ToList(),
+                renderableAudioAssets.Where(asset => asset.Type == AudioAssetType.Voice).ToList(),
                 new VoiceMatchContext
                 {
                     TargetDurationSeconds = targetDurationSeconds,
@@ -506,6 +507,11 @@ public sealed class AudioMixPlanner : IAudioMixPlanner
         }
 
         return plan;
+    }
+
+    private static bool IsRenderableAudioAsset(AudioAssetMetadata asset)
+    {
+        return !asset.IsMissingFile;
     }
 
     private static BgmSemanticContext BuildSemanticBgmContext(IReadOnlyList<SelectedSegment> selectedSegments)

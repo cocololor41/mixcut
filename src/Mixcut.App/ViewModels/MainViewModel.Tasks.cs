@@ -3223,7 +3223,8 @@ public partial class MainViewModel
             Source = source.Source,
             AttributionRequired = source.AttributionRequired,
             DefaultVolumeDb = source.DefaultVolumeDb,
-            UpdatedAt = source.UpdatedAt
+            UpdatedAt = source.UpdatedAt,
+            IsMissingFile = source.IsMissingFile
         };
     }
 
