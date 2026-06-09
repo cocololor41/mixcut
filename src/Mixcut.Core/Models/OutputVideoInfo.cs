@@ -193,6 +193,81 @@ public class OutputVideoInfo
         }
     }
 
+    [JsonIgnore]
+    public string OutputValidationUserSummaryText
+    {
+        get
+        {
+            if (QualityStatus == QualityCheckStatus.Pending &&
+                string.Equals(TargetModeValidationStatus, "NotAvailable", StringComparison.OrdinalIgnoreCase))
+                return "输出验证待生成";
+
+            return $"{TargetModeValidationStatusText} · {QualityStatusText} · {OutputValidationNextStepText}";
+        }
+    }
+
+    [JsonIgnore]
+    public string OutputValidationUserDetailText
+    {
+        get
+        {
+            var lines = new List<string>
+            {
+                $"目标模式: {TargetModeValidationSummary}",
+                $"质量检查: {QualityUserSummaryText}",
+                $"下一步: {OutputValidationNextStepText}"
+            };
+
+            if (!string.IsNullOrWhiteSpace(QualitySummary))
+                lines.Add($"质量摘要: {QualitySummary}");
+
+            lines.AddRange(TargetModeValidationReasons.Take(8).Select(reason => $"验证问题: {reason}"));
+            lines.AddRange(TargetModeAudioSummaries.Take(6).Select(summary => $"音频: {summary}"));
+            lines.AddRange(TargetModeSemanticSummaries.Take(6).Select(summary => $"语义: {summary}"));
+            lines.AddRange(TargetModeSlotSummaries.Take(6).Select(summary => $"Slot: {summary}"));
+
+            if (!string.IsNullOrWhiteSpace(OutputValidationAuditPath))
+                lines.Add("高级: 可打开完整输出验证审计。");
+
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+
+    [JsonIgnore]
+    public string OutputValidationNextStepText
+    {
+        get
+        {
+            if (QualityStatus == QualityCheckStatus.Failed)
+                return "修复失败原因后重新渲染";
+
+            if (TargetModeValidationReasons.Any(reason =>
+                    reason.Contains("audio", StringComparison.OrdinalIgnoreCase) ||
+                    reason.Contains("bgm", StringComparison.OrdinalIgnoreCase) ||
+                    reason.Contains("sfx", StringComparison.OrdinalIgnoreCase) ||
+                    reason.Contains("voice", StringComparison.OrdinalIgnoreCase)))
+                return "检查音频素材库和许可证";
+
+            if (TargetModeValidationReasons.Any(reason =>
+                    reason.Contains("slot", StringComparison.OrdinalIgnoreCase) ||
+                    reason.Contains("segment", StringComparison.OrdinalIgnoreCase)))
+                return "补充语义标签后重新生成";
+
+            if (!string.Equals(TargetModeValidationStatus, "Clean", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(TargetModeValidationStatus, "NotAvailable", StringComparison.OrdinalIgnoreCase))
+                return "打开详情查看修复建议";
+
+            if (QualityStatus == QualityCheckStatus.Warning)
+                return "检查警告项后再发布";
+
+            if (QualityStatus == QualityCheckStatus.Passed &&
+                string.Equals(TargetModeValidationStatus, "Clean", StringComparison.OrdinalIgnoreCase))
+                return "可继续预览、导出或发布";
+
+            return "导出后自动质检";
+        }
+    }
+
     [JsonPropertyName("output_validation_audit_path")]
     public string? OutputValidationAuditPath { get; set; }
 

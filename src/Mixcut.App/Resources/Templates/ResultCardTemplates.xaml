@@ -115,7 +115,14 @@
                                Foreground="{StaticResource WorkbenchTextSecondary}"
                                FontSize="10.5"
                                Margin="0,3,0,0"
-                               TextTrimming="CharacterEllipsis" />
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding TargetModeValidationTooltip}" />
+                    <TextBlock Text="{Binding OutputValidationUserSummaryText}"
+                               Foreground="{StaticResource WorkbenchTextMuted}"
+                               FontSize="10"
+                               Margin="0,3,0,0"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding OutputValidationUserDetailText}" />
                 </StackPanel>
                 <StackPanel Grid.Column="2"
                             VerticalAlignment="Center"
@@ -157,7 +164,7 @@
                                 Margin="4,0,0,0"
                                 Command="{Binding DataContext.OpenOutputValidationAuditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                 CommandParameter="{Binding}"
-                                ToolTip="打开此输出验证审计">
+                                ToolTip="打开完整输出验证审计 JSON">
                             <TextBlock Text="审计" FontSize="10" />
                         </Button>
                         <Button Style="{StaticResource StaticButton}"
@@ -167,8 +174,8 @@
                                 Margin="4,0,0,0"
                                 Command="{Binding DataContext.ShowOutputGenerationExplanationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                 CommandParameter="{Binding}"
-                                ToolTip="查看此输出的用户层生成解释">
-                            <TextBlock Text="解释" FontSize="10" />
+                                ToolTip="查看此输出的用户层生成解释、质检和修复建议">
+                            <TextBlock Text="详情" FontSize="10" />
                         </Button>
                     </StackPanel>
                 </StackPanel>

@@ -3596,6 +3596,11 @@ public class P0P1CleanupTests
         Assert.Contains("ToolTip=\"{Binding QualityTooltip}\"", taskCards);
         Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", resultCards);
         Assert.Contains("ToolTip=\"{Binding QualitySummary}\"", resultCards);
+        Assert.Contains("Text=\"{Binding OutputValidationUserSummaryText}\"", resultCards);
+        Assert.Contains("ToolTip=\"{Binding OutputValidationUserDetailText}\"", resultCards);
+        Assert.Contains("ToolTip=\"查看此输出的用户层生成解释、质检和修复建议\"", resultCards);
+        Assert.Contains("<TextBlock Text=\"详情\" FontSize=\"10\" />", resultCards);
+        Assert.Contains("ToolTip=\"打开完整输出验证审计 JSON\"", resultCards);
     }
 
     [Fact]

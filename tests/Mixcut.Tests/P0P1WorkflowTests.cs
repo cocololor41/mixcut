@@ -90,6 +90,28 @@ hello
     }
 
     [Fact]
+    public void OutputValidationUserDetail_ShowsReadableNextStepAndKeepsAuditAdvanced()
+    {
+        var output = new OutputVideoInfo
+        {
+            QualityStatus = QualityCheckStatus.Failed,
+            QualitySummary = "Failed: 音频文件缺失",
+            TargetContentProfile = "CityFastCut",
+            TargetModeValidationStatus = "Warning",
+            TargetModeValidationReasons = new List<string> { "audio overlay missing" },
+            TargetModeAudioSummaries = new List<string> { "warning: missing bgm file" },
+            OutputValidationAuditPath = @"C:\tmp\audit.json"
+        };
+
+        Assert.Contains("质检失败", output.OutputValidationUserSummaryText);
+        Assert.Contains("修复失败原因后重新渲染", output.OutputValidationUserSummaryText);
+        Assert.Contains("目标模式:", output.OutputValidationUserDetailText);
+        Assert.Contains("质量摘要: Failed: 音频文件缺失", output.OutputValidationUserDetailText);
+        Assert.Contains("验证问题: audio overlay missing", output.OutputValidationUserDetailText);
+        Assert.Contains("高级: 可打开完整输出验证审计", output.OutputValidationUserDetailText);
+    }
+
+    [Fact]
     public void GenerationExplanation_FromTask_ShowsBlockingQualitySuggestion()
     {
         var task = new MixTask

@@ -90,12 +90,12 @@
 | G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台 `AiTaskResultsPane` 已接目标时长、生成候选、加入任务、候选列表和状态文案 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks` 已存在 | 已迁移到新 AI 结果面板 | 已完成并有 XAML 绑定测试；后续可增加候选预览缩略图 |
 | G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台 `PreviewTimelinePane` 可抽取当前预览帧，`AiTaskResultsPane` 已接封面平台、标题、抽帧、推荐、导出、候选列表和预览状态 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand` 已存在 | 已接通；封面工具可从预览区和结果区进入 | 已完成并有 XAML 绑定测试；后续可补全屏封面检查 |
 | D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
-| D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台有摘要但缺独立可读详情 | `OutputValidationAuditService` 已存在 | Debug 文件可达，用户层不足 | P0：结果详情显示质量摘要；完整 JSON 留高级入口 |
+| D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台结果卡保留“审计”按钮打开完整 JSON，同时展示 `OutputValidationUserSummaryText` 和 `OutputValidationUserDetailText` 用户层摘要 | `OutputValidationAuditService` 已存在；`OutputVideoInfo` 已把质量状态、目标模式验证、音频/语义/slot 摘要转成用户可读详情 | Debug 文件可达，用户层摘要已接通 | 完整 JSON 保留高级入口；后续可做独立验证详情窗口 |
 | D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 均有入口 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在 | 基本连通 | 保留在诊断区，不进入普通用户主流程 |
 | D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台只在日志摘要区弱展示 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog` 已存在 | Debug 能力旧前端更完整 | 保留高级诊断入口；新工作台可提供“打开 FFmpeg 日志” |
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
 | M-01 | 生成解释页 | 混合功能 | 任务卡和结果卡已接 `ShowTaskGenerationExplanationCommand`、`ShowOutputGenerationExplanationCommand`，打开 `GenerationExplanationWindow` 展示用户层摘要和分节解释 | audit 包含 profile、slot、候选、fallback、音频、质量字段；`GenerationExplanationViewModel` 将任务/输出转成用户可读条目 | 用户化解释页已接通；完整 JSON 仍作为高级入口 | 已完成并有 ViewModel/模板测试；后续可细化逐 slot 可视化 |
-| M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`，tooltip 保留详细摘要；生成解释页会展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在 | 用户层摘要和解释页已接通；更完整的结果详情页仍可增强 | 已完成基础用户提示；后续补独立质量详情和重试入口 |
+| M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`；结果卡新增输出验证用户摘要和详情 tooltip；“详情”按钮进入生成解释页展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在；`OutputVideoInfo.OutputValidationNextStepText` 给出用户下一步动作 | 用户层摘要、结果详情入口和 Debug 分层已接通；独立质量详情页仍可增强 | 已完成基础用户提示并有测试覆盖；后续补独立质量详情窗口和重试入口 |
 | M-03 | 本地 AI fallback/降级说明 | 混合功能 | 新工作台 AI 设置区已显示 `LocalAiUserStatusText` 和 `LocalAiUserNextStepText`；设置页继续展示 `LocalAiPolicySummaryText`、`LocalAiPolicyFallbackText` 和 provider fallback 明细 | `LocalAiExecutionPolicy`、model status、audit fallback 字段已存在；ViewModel 将 plan 转成用户层可用/降级/下一步建议 | 用户层说明已接通，Debug 明细仍保留在设置页和 audit | 已完成并有 ViewModel/XAML 绑定测试；后续可把 provider fallback 做成高级展开 |
 | M-04 | 音频许可证和归因 | 混合功能 | 新工作台音频素材区可打开 `AudioLibraryManagerWindow`，管理页展示 license/source/attributionRequired、文件状态并支持筛选；音频卡片也展示许可证和来源摘要 | `AudioAssetMetadata`、audit 的 license/source/attribution 字段已存在 | 许可证和归因已进入用户层；Debug 仍保留 audit 字段 | 已完成基础产品化；后续补批量归因导出 |
 | N-01 | 首页、账户、存储状态、自动保存状态 | 用户功能 | 新工作台侧栏/状态栏未暴露首页、账户、云存储或自动保存入口 | 未发现账户系统、云存储状态、自动保存项目模型 | 后端无对应产品模型，前端入口已从主流程隐藏 | P2：继续隐藏，避免误导用户 |
@@ -104,7 +104,7 @@
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、质量详情、输出验证详情、FFmpeg 高级诊断、A/B evaluation。
+- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、独立质量详情窗口、FFmpeg 高级诊断、A/B evaluation。
 - 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
@@ -297,6 +297,13 @@ Debug 层保留：
 
 - 渲染失败或质量失败时，用户知道下一步怎么处理。
 - Debug 明细仍可从高级入口查看。
+
+当前状态：
+
+- 结果卡已展示 `OutputValidationUserSummaryText`。
+- 结果卡 tooltip 已展示 `OutputValidationUserDetailText`，包含目标模式、质量检查、验证问题、音频/语义/slot 摘要和下一步建议。
+- “详情”按钮进入用户层生成解释页，“审计”按钮保留完整 JSON 高级入口。
+- 后续增强集中在独立质量详情窗口和一键重试入口。
 
 ## 5. P2 开发项或隐藏项
 
