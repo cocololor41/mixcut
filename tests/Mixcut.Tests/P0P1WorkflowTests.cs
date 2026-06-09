@@ -6,6 +6,7 @@ using Mixcut.Core.Models.Subtitles;
 using Mixcut.Core.Services;
 using Mixcut.Core.Services.Subtitles;
 using Mixcut.FFmpeg;
+using Mixcut.App.ViewModels;
 
 namespace Mixcut.Tests;
 
@@ -62,6 +63,57 @@ hello
         Assert.True(result.IsBlocking);
         Assert.Contains("未检测到视频流", result.Summary);
         Assert.Contains("请检查画面适配", result.Summary);
+    }
+
+    [Fact]
+    public void GenerationExplanation_FromTask_ShowsBlockingQualitySuggestion()
+    {
+        var task = new MixTask
+        {
+            OutputPath = "target.mp4",
+            MixPlan = new MixPlan { ContentProfile = "CityFastCut" }
+        };
+        task.QualityCheck = new QualityCheckResult { Status = QualityCheckStatus.Failed };
+        task.QualityCheck.AddIssue(
+            QualityIssueSeverity.Error,
+            "未检测到视频流",
+            "请检查画面适配/滤镜参数后重新导出。",
+            blocking: true);
+
+        var vm = GenerationExplanationViewModel.FromTask(task);
+        var quality = vm.Items.Single(item => item.Section == "Quality");
+
+        Assert.Contains("是否阻塞: 是", quality.Detail);
+        Assert.Contains("未检测到视频流", quality.Detail);
+        Assert.Contains("请检查画面适配", quality.Detail);
+        Assert.Contains("重新生成预览或重新渲染", quality.Detail);
+    }
+
+    [Fact]
+    public void GenerationExplanation_FromOutput_ShowsAudioAndValidationNextSteps()
+    {
+        var output = new OutputVideoInfo
+        {
+            FileName = "target.mp4",
+            Status = "失败",
+            QualityStatus = QualityCheckStatus.Failed,
+            QualitySummary = "Failed: 音频文件缺失",
+            TargetContentProfile = "CityFastCut",
+            TargetModeValidationStatus = "Warning",
+            TargetModeSegmentCount = 2,
+            TargetModeSlotSegmentCount = 1,
+            TargetModeAudioSummaries = new List<string> { "warning: missing bgm file" },
+            TargetModeValidationReasons = new List<string> { "audio overlay missing" }
+        };
+
+        var vm = GenerationExplanationViewModel.FromOutput(output);
+        var audio = vm.Items.Single(item => item.Section == "Audio");
+        var fix = vm.Items.Single(item => item.Section == "Fix");
+
+        Assert.Contains("缺失文件", audio.Detail);
+        Assert.Contains("重新生成任务", audio.Detail);
+        Assert.Contains("音频素材库管理页", fix.Detail);
+        Assert.Contains("质量检查失败会阻塞发布", fix.Detail);
     }
 
     [Fact]
