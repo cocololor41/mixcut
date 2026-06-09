@@ -439,6 +439,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _selectedFfmpegLog = "请选择任务查看 FFmpeg 日志。";
 
+    public bool HasSelectedFfmpegLog => !IsEmptySelectedFfmpegLog(SelectedFfmpegLog);
+
+    private static bool IsEmptySelectedFfmpegLog(string? value)
+    {
+        return string.IsNullOrWhiteSpace(value) ||
+            string.Equals(value, "请选择任务查看 FFmpeg 日志。", StringComparison.Ordinal) ||
+            string.Equals(value, "暂无任务。", StringComparison.Ordinal);
+    }
+
+    partial void OnSelectedFfmpegLogChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSelectedFfmpegLog));
+        OnPropertyChanged(nameof(HasWorkflowMessages));
+    }
+
     // ==================== 任务区 Tab 切换 ====================
     [ObservableProperty]
     private string _activeTaskTab = "queue";
@@ -456,7 +471,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     public bool HasTaskLogs => TaskLogs.Count > 0;
     public bool HasTaskErrors => TaskErrors.Count > 0;
     public bool HasTargetModeDiagnostics => TargetModeDiagnostics.Count > 0;
-    public bool HasWorkflowMessages => HasTaskLogs || HasTaskErrors || HasTargetModeDiagnostics;
+    public bool HasWorkflowMessages => HasTaskLogs || HasTaskErrors || HasTargetModeDiagnostics || HasSelectedFfmpegLog;
     public bool HasAudioLibraryItems => AudioLibraryItems.Count > 0;
     public bool HasOutputPlanAudit => !string.IsNullOrWhiteSpace(LastOutputPlanAuditPath) &&
         File.Exists(LastOutputPlanAuditPath);

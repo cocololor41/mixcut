@@ -3604,6 +3604,37 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ExposesCurrentFfmpegLogInDiagnosticsArea()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Visibility=\"{Binding HasSelectedFfmpegLog", pane);
+        Assert.Contains("Text=\"当前任务 FFmpeg\"", pane);
+        Assert.Contains("Text=\"{Binding SelectedFfmpegLog}\"", pane);
+        Assert.Contains("FontFamily=\"Consolas\"", pane);
+        Assert.Contains("ToolTip=\"当前任务 FFmpeg 原始日志；完整文件可从日志目录打开\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLogDirectoryCommand}\"", pane);
+    }
+
+    [Fact]
+    public void MainViewModel_SelectedFfmpegLog_OnlyCountsRealDiagnostics()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.False(vm.HasSelectedFfmpegLog);
+
+        vm.SelectedFfmpegLog = "暂无任务。";
+        Assert.False(vm.HasSelectedFfmpegLog);
+
+        vm.SelectedFfmpegLog = "未找到 FFmpeg 日志: C:\\logs\\missing.log";
+        Assert.True(vm.HasSelectedFfmpegLog);
+
+        vm.SelectedFfmpegLog = "frame=10 fps=30";
+        Assert.True(vm.HasSelectedFfmpegLog);
+    }
+
+    [Fact]
     public void MainViewModel_MaterialFilters_SearchVideoAndAudioMetadata()
     {
         using var vm = new MainViewModel();

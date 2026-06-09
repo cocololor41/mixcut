@@ -92,7 +92,7 @@
 | D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
 | D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台结果卡保留“审计”按钮打开完整 JSON，同时展示 `OutputValidationUserSummaryText` 和 `OutputValidationUserDetailText` 用户层摘要 | `OutputValidationAuditService` 已存在；`OutputVideoInfo` 已把质量状态、目标模式验证、音频/语义/slot 摘要转成用户可读详情 | Debug 文件可达，用户层摘要已接通 | 完整 JSON 保留高级入口；后续可做独立验证详情窗口 |
 | D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 均有入口 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在 | 基本连通 | 保留在诊断区，不进入普通用户主流程 |
-| D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台只在日志摘要区弱展示 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog` 已存在 | Debug 能力旧前端更完整 | 保留高级诊断入口；新工作台可提供“打开 FFmpeg 日志” |
+| D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台日志区已显示当前任务 `SelectedFfmpegLog` 卡片，并保留“日志目录”打开完整文件 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog`、`SelectedFfmpegLog` 已存在 | Debug 能力已从旧面板迁入新工作台；完整文件仍走日志目录 | 已完成并有 XAML/ViewModel 测试；后续可补复制日志尾部按钮 |
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 未发现主 UI 入口 | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在 | 后端有，前端无 | P2：做高级/实验面板，不放主流程 |
 | M-01 | 生成解释页 | 混合功能 | 任务卡和结果卡已接 `ShowTaskGenerationExplanationCommand`、`ShowOutputGenerationExplanationCommand`，打开 `GenerationExplanationWindow` 展示用户层摘要和分节解释 | audit 包含 profile、slot、候选、fallback、音频、质量字段；`GenerationExplanationViewModel` 将任务/输出转成用户可读条目 | 用户化解释页已接通；完整 JSON 仍作为高级入口 | 已完成并有 ViewModel/模板测试；后续可细化逐 slot 可视化 |
 | M-02 | 质量检查用户提示 | 混合功能 | 任务卡和结果卡显示 `QualityUserSummaryText`；结果卡新增输出验证用户摘要和详情 tooltip；“详情”按钮进入生成解释页展示阻塞状态、失败原因和下一步建议 | `QualityCheckResult`、`OutputValidationAuditService`、Diagnostics summary 已存在；`OutputVideoInfo.OutputValidationNextStepText` 给出用户下一步动作 | 用户层摘要、结果详情入口和 Debug 分层已接通；独立质量详情页仍可增强 | 已完成基础用户提示并有测试覆盖；后续补独立质量详情窗口和重试入口 |
@@ -104,7 +104,7 @@
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、独立质量详情窗口、FFmpeg 高级诊断、A/B evaluation。
+- 后端已经较强但新工作台仍需继续产品化：时间线吸附、全屏预览、独立质量详情窗口、A/B evaluation。
 - 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
