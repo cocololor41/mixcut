@@ -3886,6 +3886,15 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedIndex=\"{Binding StylePresetIndex}\"", pane);
         Assert.Contains("Command=\"{Binding SaveStrategyPresetCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ManageStrategyPresetsCommand}\"", pane);
+        Assert.Contains("IsChecked=\"{Binding TargetAutoBgmEnabled}\"", pane);
+        Assert.Contains("IsChecked=\"{Binding TargetAutoSfxEnabled}\"", pane);
+        Assert.Contains("IsChecked=\"{Binding TargetAutoVoiceEnabled}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TargetSfxIntensityNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding TargetSfxIntensityIndex}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenAudioLibraryManagerCommand}\"", pane);
+        Assert.Contains("Text=\"{Binding BgmAudioPath}\"", pane);
+        Assert.Contains("Command=\"{Binding SelectBgmAudioCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ClearBgmAudioCommand}\"", pane);
     }
 
     [Fact]
