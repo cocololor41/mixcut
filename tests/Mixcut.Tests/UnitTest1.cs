@@ -3395,6 +3395,87 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding OpenLatestOutputPlanEvaluationReportCommand}\"", pane);
         Assert.Contains("Text=\"A/B 报告\"", pane);
         Assert.Contains("ToolTip=\"打开最新 A/B 输出方案评估报告，高级诊断入口\"", pane);
+        var source = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "MainViewModel.Tasks.cs")));
+        Assert.Contains("OutputPlanEvaluationReportWindow", source);
+        Assert.Contains("OutputPlanEvaluationReportViewModel.Load(LastOutputPlanEvaluationReportPath)", source);
+    }
+
+    [Fact]
+    public void OutputPlanEvaluationReportViewModel_LoadsReadableSummaryAndComparisons()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var report = new OutputPlanEvaluationReport
+            {
+                CreatedAtUtc = new DateTime(2026, 6, 10, 1, 2, 3, DateTimeKind.Utc),
+                Variants = new List<OutputPlanVariantEvaluation>
+                {
+                    new()
+                    {
+                        VariantName = "old",
+                        SegmentCount = 3,
+                        TotalDurationSeconds = 12,
+                        SameClusterAdjacentCount = 1,
+                        SameTagAdjacentCount = 1,
+                        AverageProfileScore = 0.52,
+                        FallbackCount = 2,
+                        UnknownTagRatio = 0.33,
+                        SpeechCutViolationCount = 1,
+                        AudioMatchedRate = 0,
+                        WarningCount = 1
+                    },
+                    new()
+                    {
+                        VariantName = "target-mode",
+                        SegmentCount = 3,
+                        TotalDurationSeconds = 12,
+                        ClusterDiversityCount = 3,
+                        TagDiversityCount = 5,
+                        AverageRoleFitScore = 0.86,
+                        AverageProfileScore = 0.84,
+                        AudioMatchedRate = 1,
+                        BgmMatched = true,
+                        SfxPlacementCount = 1,
+                        VoicePlacementCount = 1
+                    }
+                },
+                Comparisons = new List<OutputPlanVariantComparison>
+                {
+                    new()
+                    {
+                        BaselineVariant = "old",
+                        CandidateVariant = "target-mode",
+                        DeltaAverageProfileScore = 0.32,
+                        DeltaFallbackCount = -2,
+                        DeltaAudioMatchedRate = 1,
+                        DeltaAdjacentRepetitionCount = -2,
+                        DeltaSpeechCutViolationCount = -1,
+                        Recommendation = "candidate-preferred"
+                    }
+                }
+            };
+            var reportPath = Path.Combine(root, "ab-report.json");
+            File.WriteAllText(reportPath, System.Text.Json.JsonSerializer.Serialize(report));
+
+            var vm = OutputPlanEvaluationReportViewModel.Load(reportPath);
+
+            Assert.Contains("2026-06-10 01:02:03 UTC", vm.Subtitle);
+            Assert.Contains("最高 Profile 分：target-mode", vm.Summary);
+            Assert.Contains("推荐对比：target-mode 优于 old", vm.Summary);
+            Assert.True(vm.HasComparisons);
+            var target = Assert.Single(vm.Variants, item => item.VariantName == "target-mode");
+            Assert.Contains("BGM 匹配", target.AudioSummary);
+            var comparison = Assert.Single(vm.Comparisons);
+            Assert.Equal("候选更优", comparison.RecommendationText);
+            Assert.Contains("Profile +0.32", comparison.DeltaSummary);
+            Assert.Contains("音频 +100%", comparison.DeltaSummary);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

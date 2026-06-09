@@ -977,10 +977,12 @@ public partial class MainViewModel
 
         try
         {
-            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(LastOutputPlanEvaluationReportPath)}\"")
+            var window = new Views.OutputPlanEvaluationReportWindow
             {
-                UseShellExecute = true
-            });
+                Owner = Application.Current?.MainWindow,
+                DataContext = OutputPlanEvaluationReportViewModel.Load(LastOutputPlanEvaluationReportPath)
+            };
+            window.ShowDialog();
         }
         catch (Exception ex)
         {
