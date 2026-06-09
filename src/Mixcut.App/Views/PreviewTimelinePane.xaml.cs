@@ -108,6 +108,15 @@ public partial class PreviewTimelinePane : UserControl
         window.Activate();
     }
 
+    private void OpenPreviewMoreMenu_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button || button.ContextMenu == null)
+            return;
+
+        button.ContextMenu.PlacementTarget = button;
+        button.ContextMenu.IsOpen = true;
+    }
+
     private void PreviewProgressSlider_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (_viewModel == null || _viewModel.DurationSeconds <= 0)

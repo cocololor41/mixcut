@@ -1,5 +1,6 @@
 using System.IO;
 using System.Globalization;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
@@ -135,6 +136,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(PlayPauseButtonText));
         OnPropertyChanged(nameof(PreviewHintText));
         OnPropertyChanged(nameof(CanOpenFullscreenPreview));
+        NotifyCurrentPreviewFileChanged();
         RefreshTimelinePresentation();
     }
 
@@ -169,6 +171,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(TaskTimelineAudioSummary));
         OnPropertyChanged(nameof(CanAdjustPreviewTrackDensity));
         OnPropertyChanged(nameof(PreviewTrackZoomText));
+        NotifyCurrentPreviewFileChanged();
     }
 
     partial void OnPreviewTrackFrameDensityFactorChanged(double value)
@@ -398,6 +401,47 @@ public partial class MainViewModel
         IsMuted = !IsMuted;
     }
 
+    private void NotifyCurrentPreviewFileChanged()
+    {
+        OnPropertyChanged(nameof(HasCurrentPreviewFile));
+        OnPropertyChanged(nameof(CurrentPreviewFileName));
+        CopyCurrentPreviewPathCommand.NotifyCanExecuteChanged();
+        LocateCurrentPreviewFileCommand.NotifyCanExecuteChanged();
+    }
+
+    private bool CanUseCurrentPreviewFile()
+        => HasCurrentPreviewFile;
+
+    [RelayCommand(CanExecute = nameof(CanUseCurrentPreviewFile))]
+    private void CopyCurrentPreviewPath()
+    {
+        if (!HasCurrentPreviewFile || string.IsNullOrWhiteSpace(_currentMediaPath))
+            return;
+
+        Clipboard.SetText(Path.GetFullPath(_currentMediaPath));
+        Log($"已复制当前预览文件路径: {Path.GetFileName(_currentMediaPath)}");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUseCurrentPreviewFile))]
+    private void LocateCurrentPreviewFile()
+    {
+        if (!HasCurrentPreviewFile || string.IsNullOrWhiteSpace(_currentMediaPath))
+            return;
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(_currentMediaPath)}\"")
+            {
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            Log($"定位当前预览文件失败: {ex.GetType().Name}: {ex.Message}");
+            MessageBox.Show($"无法定位当前预览文件：{ex.Message}", "预览文件", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     [RelayCommand]
     private void PreviewTimelineSegment(TimelineSegmentItem? segment)
     {
@@ -442,6 +486,7 @@ public partial class MainViewModel
         MarkUiActivity($"PlayMediaOnUi:{Path.GetFileName(path)}");
         _currentMediaPath = path;
         HasPreviewMedia = true;
+        NotifyCurrentPreviewFileChanged();
         _hasReachedEnd = false;
         Interlocked.Exchange(ref _latestPlayerTimeMs, 0);
         Interlocked.Exchange(ref _latestPlayerLengthMs, 0);

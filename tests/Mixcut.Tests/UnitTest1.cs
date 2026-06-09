@@ -3859,6 +3859,12 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding PreviewTrackZoomText}\"", pane);
         Assert.Contains("Click=\"OpenFullscreenPreview_Click\"", pane);
         Assert.Contains("IsEnabled=\"{Binding CanOpenFullscreenPreview}\"", pane);
+        Assert.Contains("Click=\"OpenPreviewMoreMenu_Click\"", pane);
+        Assert.Contains("IsEnabled=\"{Binding HasCurrentPreviewFile}\"", pane);
+        Assert.Contains("CopyCurrentPreviewPathCommand", pane);
+        Assert.Contains("LocateCurrentPreviewFileCommand", pane);
+        Assert.Contains("OpenPreviewMoreMenu_Click", paneCode);
+        Assert.Contains("button.ContextMenu.IsOpen = true;", paneCode);
         Assert.Contains("ToolTip=\"打开全屏预览；按 Esc 或 F11 返回工作台\"", pane);
         Assert.Contains("new FullscreenPreviewWindow(_viewModel)", paneCode);
         Assert.Contains("PlayerView.MediaPlayer = null;", paneCode);
@@ -3885,6 +3891,39 @@ public class P0P1CleanupTests
 
         vm.ShowVideoSurface = true;
         Assert.True(vm.CanOpenFullscreenPreview);
+    }
+
+    [Fact]
+    public void MainViewModel_CurrentPreviewFileCommands_RequireExistingPreviewFile()
+    {
+        using var vm = new MainViewModel();
+
+        Assert.False(vm.HasCurrentPreviewFile);
+        Assert.False(vm.CopyCurrentPreviewPathCommand.CanExecute(null));
+        Assert.False(vm.LocateCurrentPreviewFileCommand.CanExecute(null));
+
+        vm.HasPreviewMedia = true;
+        SetPrivateField(vm, "_currentMediaPath", Path.Combine(Path.GetTempPath(), "missing-preview.mp4"));
+        Assert.False(vm.HasCurrentPreviewFile);
+        Assert.False(vm.CopyCurrentPreviewPathCommand.CanExecute(null));
+        Assert.False(vm.LocateCurrentPreviewFileCommand.CanExecute(null));
+
+        var previewPath = Path.Combine(Path.GetTempPath(), $"mixcut-preview-{Guid.NewGuid():N}.mp4");
+        try
+        {
+            File.WriteAllText(previewPath, "preview");
+            SetPrivateField(vm, "_currentMediaPath", previewPath);
+
+            Assert.True(vm.HasCurrentPreviewFile);
+            Assert.Equal(Path.GetFileName(previewPath), vm.CurrentPreviewFileName);
+            Assert.True(vm.CopyCurrentPreviewPathCommand.CanExecute(null));
+            Assert.True(vm.LocateCurrentPreviewFileCommand.CanExecute(null));
+        }
+        finally
+        {
+            if (File.Exists(previewPath))
+                File.Delete(previewPath);
+        }
     }
 
     [Fact]

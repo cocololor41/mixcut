@@ -247,6 +247,23 @@
                                                 ToolTip="打开全屏预览；按 Esc 或 F11 返回工作台">
                                             <TextBlock Text="&#xE740;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                         </Button>
+                                        <Button Width="34"
+                                                Style="{StaticResource Component.IconButton}"
+                                                Padding="0"
+                                                Margin="8,0,0,0"
+                                                Click="OpenPreviewMoreMenu_Click"
+                                                IsEnabled="{Binding HasCurrentPreviewFile}"
+                                                ToolTip="{Binding CurrentPreviewFileName, StringFormat={}更多预览操作：{0}}">
+                                            <TextBlock Text="&#xE712;" Style="{StaticResource SmallIconText}" FontSize="12" />
+                                            <Button.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="复制预览文件路径"
+                                                              Command="{Binding PlacementTarget.DataContext.CopyCurrentPreviewPathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                    <MenuItem Header="定位预览文件"
+                                                              Command="{Binding PlacementTarget.DataContext.LocateCurrentPreviewFileCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                                </ContextMenu>
+                                            </Button.ContextMenu>
+                                        </Button>
                                     </StackPanel>
                                     <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                         <Button Width="26"

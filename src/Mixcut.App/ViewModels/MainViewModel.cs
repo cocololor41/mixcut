@@ -283,6 +283,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanOpenFullscreenPreview => HasPreviewMedia && ShowVideoSurface;
 
+    public bool HasCurrentPreviewFile => HasPreviewMedia &&
+        !string.IsNullOrWhiteSpace(_currentMediaPath) &&
+        File.Exists(_currentMediaPath);
+
+    public string CurrentPreviewFileName => HasCurrentPreviewFile
+        ? Path.GetFileName(_currentMediaPath!)
+        : "未加载预览文件";
+
     public string PreviewTrackFrameDensityText => $"{PreviewTrackFrameDensityFactor:F1}x";
 
     public string PreviewTrackZoomText => $"Zoom {PreviewTrackZoomFactor:F1}x";
