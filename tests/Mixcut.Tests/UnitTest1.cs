@@ -3462,6 +3462,12 @@ public class P0P1CleanupTests
             "src", "Mixcut.App", "ViewModels", "MainViewModel.Tasks.cs")));
         Assert.Contains("OutputPlanEvaluationReportWindow", source);
         Assert.Contains("OutputPlanEvaluationReportViewModel.Load(LastOutputPlanEvaluationReportPath)", source);
+        var window = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "OutputPlanEvaluationReportWindow.xaml")));
+        Assert.Contains("Text=\"跨报告历史\"", window);
+        Assert.Contains("Text=\"{Binding HistorySummary}\"", window);
+        Assert.Contains("Text=\"历史趋势\"", window);
+        Assert.Contains("ItemsSource=\"{Binding History}\"", window);
     }
 
     [Fact]
@@ -3534,6 +3540,69 @@ public class P0P1CleanupTests
             Assert.Equal("候选更优", comparison.RecommendationText);
             Assert.Contains("Profile +0.32", comparison.DeltaSummary);
             Assert.Contains("音频 +100%", comparison.DeltaSummary);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OutputPlanEvaluationReportViewModel_LoadsHistoryTrendFromSameDirectory()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var oldReport = new OutputPlanEvaluationReport
+            {
+                CreatedAtUtc = new DateTime(2026, 6, 9, 1, 0, 0, DateTimeKind.Utc),
+                Variants = new List<OutputPlanVariantEvaluation>
+                {
+                    new()
+                    {
+                        VariantName = "baseline",
+                        AverageProfileScore = 0.62,
+                        AudioMatchedRate = 0.25,
+                        FallbackCount = 3,
+                        WarningCount = 2
+                    }
+                }
+            };
+            var newReport = new OutputPlanEvaluationReport
+            {
+                CreatedAtUtc = new DateTime(2026, 6, 10, 1, 0, 0, DateTimeKind.Utc),
+                Variants = new List<OutputPlanVariantEvaluation>
+                {
+                    new()
+                    {
+                        VariantName = "target-mode",
+                        AverageProfileScore = 0.82,
+                        AudioMatchedRate = 0.75,
+                        FallbackCount = 1,
+                        WarningCount = 0
+                    }
+                }
+            };
+            var oldPath = Path.Combine(root, "output-plan-evaluation-20260609_010000-old.json");
+            var newPath = Path.Combine(root, "output-plan-evaluation-20260610_010000-new.json");
+            File.WriteAllText(oldPath, System.Text.Json.JsonSerializer.Serialize(oldReport));
+            File.WriteAllText(newPath, System.Text.Json.JsonSerializer.Serialize(newReport));
+            File.WriteAllText(Path.Combine(root, "output-plan-evaluation-bad.json"), "{ bad json");
+
+            var vm = OutputPlanEvaluationReportViewModel.Load(newPath);
+
+            Assert.True(vm.HasHistory);
+            Assert.Equal(2, vm.History.Count);
+            Assert.Contains("已读取 2 份报告", vm.HistorySummary);
+            Assert.Contains("Profile +0.20", vm.HistorySummary);
+            Assert.Contains("音频 +50%", vm.HistorySummary);
+            Assert.Contains("回退 -2", vm.HistorySummary);
+            var current = Assert.Single(vm.History, item => item.IsCurrent);
+            Assert.Equal("当前", current.StatusText);
+            Assert.Equal("target-mode", current.BestVariantName);
+            var previous = Assert.Single(vm.History, item => !item.IsCurrent);
+            Assert.Equal("历史", previous.StatusText);
+            Assert.Equal("baseline", previous.BestVariantName);
         }
         finally
         {
