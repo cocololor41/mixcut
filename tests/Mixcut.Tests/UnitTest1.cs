@@ -4064,6 +4064,13 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedItem=\"{Binding SelectedCoverCandidate}\"", pane);
         Assert.Contains("<Window x:Class=\"Mixcut.App.Views.FullscreenCoverWindow\"", window);
         Assert.Contains("Source=\"{Binding CoverImagePath}\"", window);
+        Assert.Contains("Width=\"{Binding PlatformSafeAreaPreviewWidth}\"", window);
+        Assert.Contains("Height=\"{Binding PlatformSafeAreaPreviewHeight}\"", window);
+        Assert.Contains("ItemsSource=\"{Binding PlatformSafeAreaOverlays}\"", window);
+        Assert.Contains("Canvas.Left\" Value=\"{Binding CanvasLeft}\"", window);
+        Assert.Contains("Canvas.Top\" Value=\"{Binding CanvasTop}\"", window);
+        Assert.Contains("Width=\"{Binding CanvasWidth}\"", window);
+        Assert.Contains("Height=\"{Binding CanvasHeight}\"", window);
         Assert.Contains("Text=\"{Binding CoverPreviewStatusText}\"", window);
         Assert.Contains("WindowState=\"Maximized\"", window);
         Assert.Contains("Key.Escape || e.Key == Key.F11", windowCode);

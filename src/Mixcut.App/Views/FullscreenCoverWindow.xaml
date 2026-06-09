@@ -9,9 +9,46 @@
         Foreground="{StaticResource WorkbenchText}"
         KeyDown="Window_KeyDown">
     <Grid Background="Black">
-        <Image Source="{Binding CoverImagePath}"
-               Stretch="Uniform"
-               RenderOptions.BitmapScalingMode="HighQuality" />
+        <Viewbox Stretch="Uniform"
+                 Margin="24,92,24,64">
+            <Grid Width="{Binding PlatformSafeAreaPreviewWidth}"
+                  Height="{Binding PlatformSafeAreaPreviewHeight}"
+                  ClipToBounds="True">
+                <Border Background="#111827"
+                        BorderBrush="#334155"
+                        BorderThickness="1" />
+                <Image Source="{Binding CoverImagePath}"
+                       Stretch="UniformToFill"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <Canvas Width="{Binding PlatformSafeAreaPreviewWidth}"
+                        Height="{Binding PlatformSafeAreaPreviewHeight}"
+                        IsHitTestVisible="False">
+                    <ItemsControl ItemsSource="{Binding PlatformSafeAreaOverlays}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <Canvas />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemContainerStyle>
+                            <Style TargetType="ContentPresenter">
+                                <Setter Property="Canvas.Left" Value="{Binding CanvasLeft}" />
+                                <Setter Property="Canvas.Top" Value="{Binding CanvasTop}" />
+                            </Style>
+                        </ItemsControl.ItemContainerStyle>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="{Binding CanvasWidth}"
+                                        Height="{Binding CanvasHeight}"
+                                        Background="{Binding FillHex}"
+                                        BorderBrush="#FCA5A5"
+                                        BorderThickness="1"
+                                        ToolTip="{Binding Name}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Canvas>
+            </Grid>
+        </Viewbox>
 
         <Border HorizontalAlignment="Stretch"
                 VerticalAlignment="Top"
