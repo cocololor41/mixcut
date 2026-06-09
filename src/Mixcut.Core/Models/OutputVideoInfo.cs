@@ -99,6 +99,32 @@ public class OutputVideoInfo
     [JsonPropertyName("quality_summary")]
     public string QualitySummary { get; set; } = string.Empty;
 
+    [JsonIgnore]
+    public string QualityActionText => QualityStatus switch
+    {
+        QualityCheckStatus.Passed => "可继续预览、导出或发布",
+        QualityCheckStatus.Warning => BuildQualityAction("检查警告项后再发布"),
+        QualityCheckStatus.Failed => BuildQualityAction("修复失败原因后重新渲染"),
+        _ => "导出后自动质检"
+    };
+
+    [JsonIgnore]
+    public string QualityUserSummaryText => QualityStatus == QualityCheckStatus.Pending
+        ? QualityStatusText
+        : $"{QualityStatusText} · {(QualityStatus == QualityCheckStatus.Failed ? "阻塞" : "可继续")} · {QualityActionText}";
+
+    private string BuildQualityAction(string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(QualitySummary))
+            return fallback;
+
+        var summary = QualitySummary.Trim();
+        if (summary.Length <= 42)
+            return summary;
+
+        return summary[..42] + "...";
+    }
+
     [JsonPropertyName("target_content_profile")]
     public string TargetContentProfile { get; set; } = string.Empty;
 

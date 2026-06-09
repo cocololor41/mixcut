@@ -66,6 +66,30 @@ hello
     }
 
     [Fact]
+    public void QualityUserSummary_ShowsBlockingAndNextAction()
+    {
+        var task = new MixTask();
+        task.QualityCheck = new QualityCheckResult { Status = QualityCheckStatus.Failed };
+        task.QualityCheck.AddIssue(
+            QualityIssueSeverity.Error,
+            "未检测到视频流",
+            "请检查画面适配/滤镜参数后重新导出。",
+            blocking: true);
+
+        Assert.Contains("阻塞", task.QualityUserSummaryText);
+        Assert.Contains("请检查画面适配", task.QualityUserSummaryText);
+
+        var output = new OutputVideoInfo
+        {
+            QualityStatus = QualityCheckStatus.Failed,
+            QualitySummary = "Failed: 音频文件缺失"
+        };
+
+        Assert.Contains("阻塞", output.QualityUserSummaryText);
+        Assert.Contains("音频文件缺失", output.QualityUserSummaryText);
+    }
+
+    [Fact]
     public void GenerationExplanation_FromTask_ShowsBlockingQualitySuggestion()
     {
         var task = new MixTask

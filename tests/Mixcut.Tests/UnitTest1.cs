@@ -3441,6 +3441,20 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void WorkbenchCards_ShowUserFacingQualityActions()
+    {
+        var taskCards = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "TaskCardTemplates.xaml")));
+        var resultCards = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "ResultCardTemplates.xaml")));
+
+        Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", taskCards);
+        Assert.Contains("ToolTip=\"{Binding QualityTooltip}\"", taskCards);
+        Assert.Contains("Text=\"{Binding QualityUserSummaryText}\"", resultCards);
+        Assert.Contains("ToolTip=\"{Binding QualitySummary}\"", resultCards);
+    }
+
+    [Fact]
     public void MainViewModel_BuildTargetModeGenerationResult_ConnectsSlotPlannerAudioAndLibraryScan()
     {
         var root = CreateTempDirectory();

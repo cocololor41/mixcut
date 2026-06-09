@@ -114,6 +114,8 @@ public class MixTask : INotifyPropertyChanged
             OnPropertyChanged(nameof(QualityStatusText));
             OnPropertyChanged(nameof(QualityBrushHex));
             OnPropertyChanged(nameof(QualityTooltip));
+            OnPropertyChanged(nameof(QualityActionText));
+            OnPropertyChanged(nameof(QualityUserSummaryText));
             OnPropertyChanged(nameof(OutputValidationAuditSummaryText));
             OnPropertyChanged(nameof(OutputValidationAuditTooltip));
         }
@@ -294,6 +296,41 @@ public class MixTask : INotifyPropertyChanged
 
     [JsonIgnore]
     public string QualityTooltip => QualityCheck?.Summary ?? "导出完成后自动质检";
+
+    [JsonIgnore]
+    public string QualityActionText
+    {
+        get
+        {
+            if (QualityCheck == null)
+                return "导出后自动质检";
+
+            if (QualityCheck.IsBlocking)
+                return BuildQualityIssueAction("先处理阻塞问题，再重新渲染");
+
+            return QualityCheck.Status switch
+            {
+                QualityCheckStatus.Passed => "可继续预览、导出或批量渲染",
+                QualityCheckStatus.Warning => BuildQualityIssueAction("检查警告项后再发布"),
+                QualityCheckStatus.Failed => BuildQualityIssueAction("修复失败原因后重新渲染"),
+                _ => "等待质检结果"
+            };
+        }
+    }
+
+    [JsonIgnore]
+    public string QualityUserSummaryText => QualityCheck == null
+        ? QualityStatusText
+        : $"{QualityStatusText} · {(QualityCheck.IsBlocking ? "阻塞" : "可继续")} · {QualityActionText}";
+
+    private string BuildQualityIssueAction(string fallback)
+    {
+        var suggestion = QualityCheck?.Issues
+            .Select(issue => issue.Suggestion)
+            .FirstOrDefault(text => !string.IsNullOrWhiteSpace(text));
+
+        return string.IsNullOrWhiteSpace(suggestion) ? fallback : suggestion;
+    }
 
     [JsonIgnore]
     public string DedupRiskLabel => !HasDedupScore ? "未评分" : DedupRiskLevel switch
