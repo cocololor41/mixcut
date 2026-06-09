@@ -3383,6 +3383,28 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void SettingsWindow_ExposesLocalModelManagementControls()
+    {
+        var settings = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "SettingsWindow.xaml")));
+
+        Assert.Contains("ItemsSource=\"{Binding TargetLocalAiModeNames}\"", settings);
+        Assert.Contains("SelectedIndex=\"{Binding TargetLocalAiModeIndex}\"", settings);
+        Assert.Contains("Command=\"{Binding RefreshLocalModelStatusCommand}\"", settings);
+        Assert.Contains("Command=\"{Binding OpenLocalModelRootCommand}\"", settings);
+        Assert.Contains("Command=\"{Binding DownloadWhisperModelCommand}\"", settings);
+        Assert.Contains("Text=\"{Binding WhisperModelStatusText}\"", settings);
+        Assert.Contains("Text=\"{Binding LocalAiPolicySummaryText}\"", settings);
+        Assert.Contains("Text=\"{Binding LocalAiPolicyFallbackText}\"", settings);
+        Assert.Contains("ItemsSource=\"{Binding LocalAiPolicyProviderFallbacks}\"", settings);
+        Assert.Contains("ItemsSource=\"{Binding LocalModelStatuses}\"", settings);
+        Assert.Contains("Command=\"{Binding DataContext.DeleteLocalModelCommand", settings);
+        Assert.Contains("Text=\"{Binding DownloadHintText}\"", settings);
+        Assert.Contains("Text=\"{Binding RecommendedProfilesText}\"", settings);
+        Assert.Contains("Text=\"{Binding ResolvedPath}\"", settings);
+    }
+
+    [Fact]
     public void MainViewModel_BuildTargetModeGenerationResult_ConnectsSlotPlannerAudioAndLibraryScan()
     {
         var root = CreateTempDirectory();
