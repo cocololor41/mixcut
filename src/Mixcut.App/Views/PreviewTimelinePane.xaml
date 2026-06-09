@@ -19,29 +19,6 @@
                             </Grid.RowDefinitions>
                             <Grid>
                                 <TextBlock Text="预览" Style="{StaticResource PanelTitleText}" VerticalAlignment="Center" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Style="{StaticResource Component.SecondaryButton}" Height="34" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：预览缩放模式）">
-                                        <TextBlock Text="适应窗口  ◇ 待接入" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.IconButton}" Width="38" Padding="0" Margin="8,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：预览截图）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE722;" Style="{StaticResource SmallIconText}" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
-                                    </Button>
-                                    <Button Style="{StaticResource Component.IconButton}" Width="38" Padding="0" Margin="8,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：更多预览操作）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE712;" Style="{StaticResource SmallIconText}" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
-                                    </Button>
-                                    <Button Style="{StaticResource Component.IconButton}" Width="38" Padding="0" Margin="8,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：全屏预览）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE740;" Style="{StaticResource SmallIconText}" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
-                                    </Button>
-                                </StackPanel>
                             </Grid>
 
                             <Border Grid.Row="1"
@@ -315,16 +292,6 @@
                                         </ItemsControl.ItemsPanel>
                                     </ItemsControl>
                                 </ScrollViewer>
-                                <Button Grid.Column="1"
-                                        Style="{StaticResource Component.SecondaryButton}"
-                                        Padding="0"
-                                        IsEnabled="False"
-                                        ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：片段详情列表）">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <TextBlock Text="更多" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" />
-                                        <TextBlock Text="◇" Foreground="{StaticResource WorkbenchAmber}" FontSize="9" Margin="3,0,0,0" VerticalAlignment="Top" />
-                                    </StackPanel>
-                                </Button>
                             </Grid>
                         </Grid>
                     </Border>
@@ -339,12 +306,6 @@
                                 <TextBlock Text="时间线" Style="{StaticResource PanelTitleText}" Margin="14,0,0,0" VerticalAlignment="Center" />
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0">
                                     <TextBlock Text="{Binding TaskTimelineHeader}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="11" VerticalAlignment="Center" Margin="0,0,12,0" TextTrimming="CharacterEllipsis" />
-                                    <Button Width="30" Height="30" Style="{StaticResource Component.IconButton}" Padding="0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：撤销时间线操作）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE7A7;" Style="{StaticResource SmallIconText}" FontSize="12" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
-                                    </Button>
                                     <Button Width="30"
                                             Height="30"
                                             Style="{StaticResource Component.IconButton}"
@@ -380,12 +341,6 @@
                                             Command="{Binding RegenerateCurrentTaskPreviewCommand}"
                                             ToolTip="按当前片段微调重新生成预览">
                                         <TextBlock Text="&#xE72C;" Style="{StaticResource SmallIconText}" FontSize="12" />
-                                    </Button>
-                                    <Button Width="30" Height="30" Style="{StaticResource Component.IconButton}" Padding="0" Margin="7,0,0,0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：时间线吸附）">
-                                        <Grid>
-                                            <TextBlock Text="&#xE8A1;" Style="{StaticResource SmallIconText}" FontSize="12" />
-                                            <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                        </Grid>
                                     </Button>
                                     <ProgressBar Width="82"
                                                  Maximum="1"
@@ -632,33 +587,6 @@
                                             </ItemsControl>
                                         </Grid>
                                     </Border>
-                                </Grid>
-                                <Grid Grid.Row="4">
-                                    <TextBlock Text="特效轨道" Style="{StaticResource Component.TimelineTrackLabel}" />
-                                    <Grid Margin="82,4,0,4" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：特效轨道模型）">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="0.72*" />
-                                            <ColumnDefinition Width="0.12*" />
-                                            <ColumnDefinition Width="0.55*" />
-                                            <ColumnDefinition Width="0.12*" />
-                                            <ColumnDefinition Width="0.88*" />
-                                            <ColumnDefinition Width="0.12*" />
-                                            <ColumnDefinition Width="0.44*" />
-                                            <ColumnDefinition Width="1.25*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Background="#7C4F16" BorderBrush="#F3B94B" BorderThickness="1" CornerRadius="5" Opacity="0.82" Padding="9,0">
-                                            <TextBlock Text="LUT ◇" Foreground="#FFE2A3" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </Border>
-                                        <Border Grid.Column="2" Background="#6C4313" BorderBrush="#DFA43D" BorderThickness="1" CornerRadius="5" Opacity="0.76" Padding="9,0">
-                                            <TextBlock Text="Glow ◇" Foreground="#FFE2A3" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </Border>
-                                        <Border Grid.Column="4" Background="#805516" BorderBrush="#F3B94B" BorderThickness="1" CornerRadius="5" Opacity="0.8" Padding="9,0">
-                                            <TextBlock Text="Sharpen ◇" Foreground="#FFE2A3" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </Border>
-                                        <Border Grid.Column="6" Background="#5B3912" BorderBrush="#C98A29" BorderThickness="1" CornerRadius="5" Opacity="0.68" Padding="9,0">
-                                            <TextBlock Text="Fade ◇" Foreground="#FAD08A" FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </Border>
-                                    </Grid>
                                 </Grid>
                             </Grid>
                         </Grid>

@@ -36,9 +36,9 @@
                         <Ellipse Style="{StaticResource Component.StatusDot}" Fill="{StaticResource WorkbenchGreen}" />
                         <TextBlock Text="{Binding SelectedOutputFormatText, StringFormat={}格式：{0}}" Style="{StaticResource Component.StatusText}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：自动保存状态）">
+                    <StackPanel Grid.Column="5" Orientation="Horizontal" VerticalAlignment="Center" ToolTip="{Binding AudioLibraryStatusText}">
                         <Ellipse Width="6" Height="6" Fill="{StaticResource WorkbenchAmber}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                        <TextBlock Text="自动保存 ◇ 待接入" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding AudioLibraryStatusText, StringFormat={}音频库：{0}}" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="150" />
                     </StackPanel>
                     <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right" ToolTip="{Binding CompressionSummaryText}">
                         <Ellipse Width="6" Height="6" Fill="{StaticResource WorkbenchGreen}" Margin="0,0,8,0" VerticalAlignment="Center" />

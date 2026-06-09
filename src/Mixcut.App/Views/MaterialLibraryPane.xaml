@@ -26,8 +26,7 @@
                                         VerticalAlignment="Center"
                                         Style="{StaticResource Component.IconButton}"
                                         Padding="0"
-                                        IsEnabled="False"
-                                        ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：折叠素材库）">
+                                        Visibility="Collapsed">
                                     <Grid>
                                         <TextBlock Text="&#xE711;" Style="{StaticResource SmallIconText}" FontSize="11" />
                                         <TextBlock Style="{StaticResource TodoCornerMark}" />
@@ -40,8 +39,6 @@
                                     <TextBlock Text="全部" Foreground="{StaticResource WorkbenchText}" FontSize="12" FontWeight="SemiBold" />
                                 </Border>
                                 <TextBlock Text="视频" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" VerticalAlignment="Center" Margin="0,0,20,0" />
-                                <TextBlock Text="图片 ◇ 待接入" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" VerticalAlignment="Center" Margin="0,0,16,0" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：图片素材库）" />
-                                <TextBlock Text="收藏 ◇ 待接入" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" VerticalAlignment="Center" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：素材收藏）" />
                             </StackPanel>
 
                             <Grid Grid.Row="2">
@@ -51,8 +48,7 @@
                                     <ColumnDefinition Width="38" />
                                 </Grid.ColumnDefinitions>
                                 <Border Style="{StaticResource StaticSearchSurface}"
-                                        Opacity="0.55"
-                                        ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：素材搜索与过滤）">
+                                        Opacity="0.55">
                                     <Grid Margin="10,0,8,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="20" />
@@ -65,25 +61,19 @@
                                                    FontSize="13"
                                                    VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1"
-                                                   Text="搜索素材  ◇ 待接入"
+                                                   Text="素材列表按导入顺序显示"
                                                    Foreground="{StaticResource WorkbenchTextMuted}"
                                                    FontSize="12"
                                                    VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2"
-                                                   Text="◇"
-                                                   Foreground="{StaticResource WorkbenchAmber}"
-                                                   FontSize="10"
-                                                   HorizontalAlignment="Right"
-                                                   VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
-                                <Button Grid.Column="1" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：筛选）">
+                                <Button Grid.Column="1" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" Visibility="Collapsed">
                                     <Grid>
                                         <TextBlock Text="&#xE71C;" Style="{StaticResource SmallIconText}" />
                                         <TextBlock Style="{StaticResource TodoCornerMark}" />
                                     </Grid>
                                 </Button>
-                                <Button Grid.Column="2" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" IsEnabled="False" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：视图切换）">
+                                <Button Grid.Column="2" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" Visibility="Collapsed">
                                     <Grid>
                                         <TextBlock Text="&#xECA5;" Style="{StaticResource SmallIconText}" />
                                         <TextBlock Style="{StaticResource TodoCornerMark}" />
@@ -234,8 +224,7 @@
                                         VerticalAlignment="Top"
                                         Style="{StaticResource Component.IconButton}"
                                         Padding="0"
-                                        IsEnabled="False"
-                                        ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：折叠 AI 分析卡）">
+                                        Visibility="Collapsed">
                                     <Grid>
                                         <TextBlock Text="&#xE711;" Style="{StaticResource SmallIconText}" FontSize="11" />
                                         <TextBlock Style="{StaticResource TodoCornerMark}" />
@@ -264,8 +253,8 @@
                                 <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CapacityStatusText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="2" Text="音乐节奏" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
                                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BeatQualityText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Row="3" Text="情感倾向" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="◇ 待接入" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" TextAlignment="Right" ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：情感倾向模型）" />
+                                <TextBlock Grid.Row="3" Text="语义标签" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CapacityStatusText}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" TextTrimming="CharacterEllipsis" />
                                 <TextBlock Grid.Row="4" Text="视频节奏" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="12" />
                                 <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding AverageSegmentDuration, StringFormat={}平均 {0:F1}s}" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" TextAlignment="Right" />
                             </Grid>

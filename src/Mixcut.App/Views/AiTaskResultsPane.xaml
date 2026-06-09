@@ -378,7 +378,7 @@
                                                 VerticalAlignment="Center" />
                                     </Grid>
                                 </Border>
-                                <UniformGrid Columns="3" Rows="2" Margin="0,7,0,0">
+                                <UniformGrid Columns="2" Rows="2" Margin="0,7,0,0">
                                     <Button Style="{StaticResource Component.SecondaryButton}" Height="28" Margin="0,0,6,6" Padding="8,0" Command="{Binding CancelAnalysisCommand}" ToolTip="取消当前分析">
                                         <TextBlock Text="取消分析" />
                                     </Button>
@@ -390,22 +390,6 @@
                                     </Button>
                                     <Button Style="{StaticResource Component.PrimaryButton}" Height="28" Margin="0,0,6,0" Padding="8,0" Command="{Binding StartBatchRenderCommand}" ToolTip="开始批量渲染">
                                         <TextBlock Text="开始渲染" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Margin="0,0,6,0"
-                                            Padding="8,0"
-                                            IsEnabled="False"
-                                            ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：推荐方案服务）">
-                                        <TextBlock Text="推荐 ◇" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Margin="0"
-                                            Padding="8,0"
-                                            IsEnabled="False"
-                                            ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：一键智能生成编排器）">
-                                        <TextBlock Text="一键 ◇" />
                                     </Button>
                                 </UniformGrid>
                             </StackPanel>
@@ -487,13 +471,6 @@
                                                        Margin="0,0,6,0" />
                                             <TextBlock Text="输出目录" />
                                         </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="30"
-                                            Padding="10,0"
-                                            IsEnabled="False"
-                                            ToolTip="当前版本暂未接入后端能力（TODO-BACKEND：统一文件夹集）">
-                                        <TextBlock Text="文件夹集 ◇ 待接入" />
                                     </Button>
                                 </StackPanel>
                             </Grid>
