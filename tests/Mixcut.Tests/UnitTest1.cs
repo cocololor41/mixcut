@@ -2606,6 +2606,69 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public async Task ExportAudioLibraryAttributionCommand_WritesMarkdownAndCsvManifest()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "BGM", "Commercial"));
+            Directory.CreateDirectory(Path.Combine(root, "Voice", "CTA"));
+            await File.WriteAllTextAsync(Path.Combine(root, "BGM", "Commercial", "bright.mp3"), "fake bgm");
+            await File.WriteAllTextAsync(Path.Combine(root, "Voice", "CTA", "cta.m4a"), "fake voice");
+            await File.WriteAllTextAsync(Path.Combine(root, "audio-library.json"), """
+            [
+              {
+                "id": "bgm_bright",
+                "filePath": "BGM/Commercial/bright.mp3",
+                "type": "Bgm",
+                "tags": [ "commercial", "upbeat" ],
+                "license": "CommercialAllowed",
+                "source": "LicensedPack/BrandA",
+                "attributionRequired": true
+              },
+              {
+                "id": "voice_cta",
+                "filePath": "Voice/CTA/cta.m4a",
+                "type": "Voice",
+                "tags": [ "cta" ],
+                "license": "UserProvided",
+                "source": "LocalVoice",
+                "attributionRequired": false
+              }
+            ]
+            """);
+
+            using var vm = new MainViewModel { AudioLibraryRoot = root };
+            await vm.ScanAudioLibraryCommand.ExecuteAsync(null);
+
+            await vm.ExportAudioLibraryAttributionCommand.ExecuteAsync(null);
+
+            Assert.False(string.IsNullOrWhiteSpace(vm.LastAudioLibraryAttributionExportPath));
+            Assert.True(File.Exists(vm.LastAudioLibraryAttributionExportPath));
+            Assert.Contains("已导出归因清单", vm.AudioLibraryManagerStatusText);
+            var markdown = await File.ReadAllTextAsync(vm.LastAudioLibraryAttributionExportPath);
+            Assert.Contains("# Mixcut 音频素材归因清单", markdown);
+            Assert.Contains("bright.mp3", markdown);
+            Assert.Contains("CommercialAllowed", markdown);
+            Assert.Contains("LicensedPack/BrandA", markdown);
+            Assert.Contains("需要署名", markdown);
+            Assert.Contains("UserProvided", markdown);
+            Assert.Contains("无需署名", markdown);
+
+            var csvPath = Path.ChangeExtension(vm.LastAudioLibraryAttributionExportPath, ".csv");
+            Assert.True(File.Exists(csvPath));
+            var csv = await File.ReadAllTextAsync(csvPath);
+            Assert.Contains("type,file_name,license,source,attribution_required,tags,file_state,file_path", csv);
+            Assert.Contains("\"BGM\",\"bright.mp3\",\"CommercialAllowed\",\"LicensedPack/BrandA\",\"true\"", csv);
+            Assert.Contains("\"Voice\",\"cta.m4a\",\"UserProvided\",\"LocalVoice\",\"false\"", csv);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task RefreshDiagnosticSnapshotsForExport_WritesCurrentAudioAndSemanticSnapshots()
     {
         var root = CreateTempDirectory();
@@ -3984,6 +4047,18 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding MaterialImportFeedbackSummaryText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialImportFeedbackItems}\"", pane);
         Assert.Contains("Command=\"{Binding ClearMaterialImportFeedbackCommand}\"", pane);
+    }
+
+    [Fact]
+    public void AudioLibraryManagerWindow_ExposesAttributionExport()
+    {
+        var window = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AudioLibraryManagerWindow.xaml")));
+
+        Assert.Contains("Content=\"导出归因\"", window);
+        Assert.Contains("Command=\"{Binding ExportAudioLibraryAttributionCommand}\"", window);
+        Assert.Contains("ToolTip=\"导出当前音频素材的许可证、来源和署名清单\"", window);
+        Assert.Contains("Text=\"{Binding LastAudioLibraryAttributionExportPath, StringFormat=最近归因清单：{0}}\"", window);
     }
 
     [Fact]

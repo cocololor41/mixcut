@@ -398,6 +398,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string _audioLibraryManagerStatusText = "打开音频素材库管理页可查看许可证、来源和归因状态。";
 
     [ObservableProperty]
+    private string _lastAudioLibraryAttributionExportPath = string.Empty;
+
+    [ObservableProperty]
     private string _audioLibrarySearchText = string.Empty;
 
     [ObservableProperty]

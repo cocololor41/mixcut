@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
@@ -574,6 +575,69 @@ public partial class MainViewModel
     }
 
     [RelayCommand]
+    private async Task ExportAudioLibraryAttribution()
+    {
+        try
+        {
+            var items = AudioLibraryItems.Count > 0
+                ? AudioLibraryItems.ToList()
+                : _allAudioLibraryItems.ToList();
+            if (items.Count == 0)
+            {
+                var service = CreateAudioLibraryService();
+                var assets = await Task.Run(async () => await service.ScanAsync());
+                var warning = BuildAudioLibraryWarning(assets, service.LastScanWarnings, warnWhenEmpty: false);
+                RefreshAudioLibraryStatus(assets, service.RootDirectory, warning);
+                items = assets
+                    .OrderBy(asset => asset.Type)
+                    .ThenBy(asset => asset.Id, StringComparer.OrdinalIgnoreCase)
+                    .Select(AudioLibraryAssetItem.FromMetadata)
+                    .ToList();
+            }
+
+            if (items.Count == 0)
+            {
+                AudioLibraryManagerStatusText = "音频素材库为空，暂无可导出的归因清单。";
+                return;
+            }
+
+            var exportPath = ExportAudioLibraryAttributionFiles(items, ResolveAudioLibraryRoot());
+            LastAudioLibraryAttributionExportPath = exportPath;
+            AudioLibraryManagerStatusText = $"已导出归因清单：{exportPath}";
+            WriteDiagnostic(
+                DiagnosticLogLevel.Information,
+                "audio.library.attribution.exported",
+                "Audio library attribution manifest exported.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(ResolveAudioLibraryRoot()),
+                    ["export_path"] = PathPrivacySanitizer.SanitizePath(exportPath),
+                    ["item_count"] = items.Count,
+                    ["attribution_required_count"] = items.Count(item => item.AttributionRequired),
+                    ["unknown_license_count"] = items.Count(item => item.HasUnknownLicense)
+                });
+        }
+        catch (Exception ex)
+        {
+            AudioLibraryManagerStatusText = $"归因清单导出失败：{ex.Message}";
+            Log($"Audio library attribution export failed: {ex.GetType().Name}: {ex.Message}");
+            WriteDiagnostic(
+                DiagnosticLogLevel.Warning,
+                "audio.library.attribution.export_failed",
+                "Audio library attribution manifest export failed.",
+                "audio",
+                DiagnosticContext.Create(),
+                new Dictionary<string, object?>
+                {
+                    ["library_root"] = PathPrivacySanitizer.SanitizePath(AudioLibraryRoot)
+                },
+                ex);
+        }
+    }
+
+    [RelayCommand]
     private void ClearAudioLibraryCache()
     {
         try
@@ -849,6 +913,92 @@ public partial class MainViewModel
             $"Sources {FormatAudioMetadataCounts(sourceCounts)}"
         };
         return string.Join(" / ", parts);
+    }
+
+    private static string ExportAudioLibraryAttributionFiles(
+        IReadOnlyList<AudioLibraryAssetItem> items,
+        string audioLibraryRoot)
+    {
+        var exportDir = Path.Combine(audioLibraryRoot, "attribution-exports");
+        Directory.CreateDirectory(exportDir);
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        var markdownPath = Path.Combine(exportDir, $"audio-attribution-{stamp}.md");
+        var csvPath = Path.ChangeExtension(markdownPath, ".csv");
+        File.WriteAllText(markdownPath, BuildAudioLibraryAttributionMarkdown(items), Encoding.UTF8);
+        File.WriteAllText(csvPath, BuildAudioLibraryAttributionCsv(items), Encoding.UTF8);
+        return markdownPath;
+    }
+
+    private static string BuildAudioLibraryAttributionMarkdown(IReadOnlyList<AudioLibraryAssetItem> items)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("# Mixcut 音频素材归因清单");
+        builder.AppendLine();
+        builder.AppendLine($"导出时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}");
+        builder.AppendLine($"资产数量：{items.Count}");
+        builder.AppendLine($"需要署名：{items.Count(item => item.AttributionRequired)}");
+        builder.AppendLine($"未知许可证：{items.Count(item => item.HasUnknownLicense)}");
+        builder.AppendLine();
+        builder.AppendLine("| 类型 | 文件 | 许可证 | 来源 | 归因要求 | 标签 | 状态 |");
+        builder.AppendLine("|---|---|---|---|---|---|---|");
+        foreach (var item in items.OrderBy(item => item.Type).ThenBy(item => item.FileName, StringComparer.OrdinalIgnoreCase))
+        {
+            builder.Append("| ");
+            builder.Append(EscapeMarkdownCell(item.TypeText));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.FileName));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.License));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.Source));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.AttributionText));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.TagsText));
+            builder.Append(" | ");
+            builder.Append(EscapeMarkdownCell(item.FileStateText));
+            builder.AppendLine(" |");
+        }
+
+        builder.AppendLine();
+        builder.AppendLine("说明：请在发布或交付前复核素材授权，尤其是未知许可证和需要署名的音频。");
+        return builder.ToString();
+    }
+
+    private static string BuildAudioLibraryAttributionCsv(IReadOnlyList<AudioLibraryAssetItem> items)
+    {
+        var builder = new StringBuilder();
+        builder.AppendLine("type,file_name,license,source,attribution_required,tags,file_state,file_path");
+        foreach (var item in items.OrderBy(item => item.Type).ThenBy(item => item.FileName, StringComparer.OrdinalIgnoreCase))
+        {
+            builder.AppendLine(string.Join(
+                ",",
+                CsvCell(item.TypeText),
+                CsvCell(item.FileName),
+                CsvCell(item.License),
+                CsvCell(item.Source),
+                CsvCell(item.AttributionRequired ? "true" : "false"),
+                CsvCell(item.TagsText),
+                CsvCell(item.FileStateText),
+                CsvCell(item.FilePath)));
+        }
+
+        return builder.ToString();
+    }
+
+    private static string EscapeMarkdownCell(string value)
+    {
+        return (value ?? string.Empty)
+            .Replace("\\", "\\\\")
+            .Replace("|", "\\|")
+            .Replace("\r", " ")
+            .Replace("\n", " ");
+    }
+
+    private static string CsvCell(string value)
+    {
+        var text = value ?? string.Empty;
+        return "\"" + text.Replace("\"", "\"\"") + "\"";
     }
 
     private static Dictionary<string, int> BuildAudioMetadataCounts(IEnumerable<string?> values)
