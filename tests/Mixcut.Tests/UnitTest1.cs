@@ -4679,6 +4679,72 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MainViewModel_MaterialBulkFavorites_UpdateCurrentFilteredResultsOnly()
+    {
+        using var vm = new MainViewModel();
+        vm.MaterialFavoriteFilterIndex = 0;
+        vm.MaterialSortModeIndex = 0;
+
+        var matchedVideo = new MediaInfo
+        {
+            FileName = "city-night.mp4",
+            Path = @"C:\media\city-night.mp4",
+            SemanticTagsPreview = "night"
+        };
+        var skippedVideo = new MediaInfo
+        {
+            FileName = "kitchen-demo.mp4",
+            Path = @"C:\media\kitchen-demo.mp4",
+            SemanticTagsPreview = "food"
+        };
+        var matchedAudio = new AudioAsset
+        {
+            Title = "urban-night",
+            LocalPath = @"C:\audio\urban-night.mp3",
+            Tags = new List<string> { "night" }
+        };
+        var skippedAudio = new AudioAsset
+        {
+            Title = "bright-pop",
+            LocalPath = @"C:\audio\bright-pop.mp3",
+            Tags = new List<string> { "day" }
+        };
+
+        vm.VideoMaterials.Add(matchedVideo);
+        vm.VideoMaterials.Add(skippedVideo);
+        vm.AudioMaterials.Add(matchedAudio);
+        vm.AudioMaterials.Add(skippedAudio);
+        vm.MaterialSearchText = "night";
+
+        Assert.True(vm.FavoriteFilteredMaterialsCommand.CanExecute(null));
+
+        vm.FavoriteFilteredMaterialsCommand.Execute(null);
+
+        Assert.True(matchedVideo.IsFavorite);
+        Assert.True(matchedAudio.IsFavorite);
+        Assert.False(skippedVideo.IsFavorite);
+        Assert.False(skippedAudio.IsFavorite);
+
+        vm.MaterialFavoriteFilterIndex = 1;
+
+        Assert.Single(vm.FilteredVideoMaterials);
+        Assert.Equal(matchedVideo, vm.FilteredVideoMaterials[0]);
+        Assert.Single(vm.FilteredAudioMaterials);
+        Assert.Equal(matchedAudio, vm.FilteredAudioMaterials[0]);
+
+        vm.UnfavoriteFilteredMaterialsCommand.Execute(null);
+
+        Assert.False(matchedVideo.IsFavorite);
+        Assert.False(matchedAudio.IsFavorite);
+        Assert.False(skippedVideo.IsFavorite);
+        Assert.False(skippedAudio.IsFavorite);
+        Assert.Empty(vm.FilteredVideoMaterials);
+        Assert.Empty(vm.FilteredAudioMaterials);
+        Assert.False(vm.FavoriteFilteredMaterialsCommand.CanExecute(null));
+        Assert.False(vm.UnfavoriteFilteredMaterialsCommand.CanExecute(null));
+    }
+
+    [Fact]
     public void MainViewModel_MaterialViewMode_TogglesCardAndListPresentation()
     {
         using var vm = new MainViewModel();
@@ -4768,6 +4834,10 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedIndex=\"{Binding MaterialSortModeIndex}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialViewModeNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialViewModeIndex}\"", pane);
+        Assert.Contains("Command=\"{Binding FavoriteFilteredMaterialsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding UnfavoriteFilteredMaterialsCommand}\"", pane);
+        Assert.Contains("Content=\"收藏结果\"", pane);
+        Assert.Contains("Content=\"取消收藏\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialFilterSummaryText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding FilteredVideoMaterials}\"", pane);

@@ -223,6 +223,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(ShowAudioMaterialSection));
         OnPropertyChanged(nameof(HasFilteredVideoMaterials));
         OnPropertyChanged(nameof(HasFilteredAudioMaterials));
+        FavoriteFilteredMaterialsCommand.NotifyCanExecuteChanged();
+        UnfavoriteFilteredMaterialsCommand.NotifyCanExecuteChanged();
         RefreshMaterialViewModeState();
         RefreshMaterialPresentationState();
         OnPropertyChanged(nameof(MaterialFilterSummaryText));
@@ -344,6 +346,60 @@ public partial class MainViewModel
         Log(audio.IsFavorite
             ? $"已收藏音频素材: {audio.Title}"
             : $"已取消收藏音频素材: {audio.Title}");
+    }
+
+    private bool CanUpdateFilteredMaterialFavorites() =>
+        FilteredVideoMaterials.Count > 0 || FilteredAudioMaterials.Count > 0;
+
+    [RelayCommand(CanExecute = nameof(CanUpdateFilteredMaterialFavorites))]
+    private void FavoriteFilteredMaterials()
+    {
+        SetFilteredMaterialFavoriteState(true);
+    }
+
+    [RelayCommand(CanExecute = nameof(CanUpdateFilteredMaterialFavorites))]
+    private void UnfavoriteFilteredMaterials()
+    {
+        SetFilteredMaterialFavoriteState(false);
+    }
+
+    private void SetFilteredMaterialFavoriteState(bool isFavorite)
+    {
+        var videos = FilteredVideoMaterials.ToList();
+        var audios = FilteredAudioMaterials.ToList();
+        if (videos.Count == 0 && audios.Count == 0)
+            return;
+
+        var changedVideos = 0;
+        foreach (var material in videos)
+        {
+            if (material.IsFavorite == isFavorite)
+                continue;
+
+            material.IsFavorite = isFavorite;
+            UpdateFavoriteSet(_favoriteVideoMaterialKeys, material.Path, isFavorite);
+            changedVideos++;
+        }
+
+        var changedAudios = 0;
+        foreach (var audio in audios)
+        {
+            if (audio.IsFavorite == isFavorite)
+                continue;
+
+            audio.IsFavorite = isFavorite;
+            UpdateFavoriteSet(_favoriteAudioMaterialKeys, audio.LocalPath, isFavorite);
+            changedAudios++;
+        }
+
+        if (changedVideos > 0)
+            SaveFavoriteSet(FavoriteVideoMaterialsSettingKey, _favoriteVideoMaterialKeys);
+        if (changedAudios > 0)
+            SaveFavoriteSet(FavoriteAudioMaterialsSettingKey, _favoriteAudioMaterialKeys);
+
+        RefreshFilteredMaterials();
+        var action = isFavorite ? "批量收藏" : "批量取消收藏";
+        Log($"{action}当前筛选素材: 视频 {changedVideos}/{videos.Count}, 音频 {changedAudios}/{audios.Count}");
     }
 
     private void LoadMaterialFavoriteState()

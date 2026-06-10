@@ -68,7 +68,7 @@
 | G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`，并显示导入反馈面板；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集，并将缺失文件、不支持格式、重复导入、文件信息读取失败和探针失败转成用户可读反馈 | 导入主链路和失败原因反馈已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可继续扩展批量修复动作 |
 | G-02 | 素材搜索、过滤、视图切换、排序 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、收藏筛选、排序、匹配数量摘要、空结果提示和卡片/紧凑列表视图切换；视频/音频结果均绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`MaterialFavoriteFilterIndex`、`MaterialSortModeIndex`、`MaterialViewModeIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新；视图模式、收藏筛选和排序偏好通过 `UserSettingsRepository` 持久化 | 搜索、类型过滤、收藏过滤、排序、视图切换和偏好恢复已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续如需要再扩展分组和更多批量操作 |
 | G-03 | 图片素材库 | 用户功能 | 新工作台未暴露图片素材主入口；当前素材筛选只保留视频/音频 | 当前核心模型和导入流程以视频、音频为主 | 前端概念已从主流程隐藏，后端仍缺图片素材模型 | P2：继续隐藏；除非先定义图片素材模型、使用场景和导入流程 |
-| G-04 | 素材收藏 | 用户功能 | 新工作台素材库已接收藏筛选、收藏优先排序、视频/音频卡片和紧凑列表收藏切换；旧 `MaterialsPanel` 视频表和音频表也显示收藏状态并提供切换入口 | `MediaInfo.IsFavorite`、`AudioAsset.IsFavorite` 已进入素材模型；`MediaInfo.ImportedAt`、`AudioAsset.ImportedAt` 支持最近导入排序；`ToggleVideoMaterialFavoriteCommand`、`ToggleAudioMaterialFavoriteCommand` 更新本地收藏索引并刷新过滤集合；收藏路径集合和素材排序偏好通过 `UserSettingsRepository` 持久化 | 已接通；收藏状态可按路径恢复，可按全部/收藏/未收藏筛选，可按收藏优先/名称/时长/最近导入排序，收藏索引不写入素材文件 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可扩展批量收藏和项目级收藏集 |
+| G-04 | 素材收藏 | 用户功能 | 新工作台素材库已接收藏筛选、收藏优先排序、当前筛选结果批量收藏/取消收藏、视频/音频卡片和紧凑列表收藏切换；旧 `MaterialsPanel` 视频表和音频表也显示收藏状态并提供切换入口 | `MediaInfo.IsFavorite`、`AudioAsset.IsFavorite` 已进入素材模型；`MediaInfo.ImportedAt`、`AudioAsset.ImportedAt` 支持最近导入排序；`ToggleVideoMaterialFavoriteCommand`、`ToggleAudioMaterialFavoriteCommand`、`FavoriteFilteredMaterialsCommand`、`UnfavoriteFilteredMaterialsCommand` 更新本地收藏索引并刷新过滤集合；收藏路径集合和素材排序偏好通过 `UserSettingsRepository` 持久化 | 已接通；收藏状态可按路径恢复，可按全部/收藏/未收藏筛选，可按收藏优先/名称/时长/最近导入排序，可对当前筛选结果批量收藏或取消收藏，收藏索引不写入素材文件 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可扩展素材分组和项目级收藏集 |
 | G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台 `MaterialCardTemplate` 也已接详情、编辑、清除和 `SemanticTagsPreview` | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 已接通；新旧前端均可查看、编辑和清除素材语义标签 | 已完成并有 XAML 绑定测试；后续可优化批量编辑体验 |
 | G-06 | 素材分析队列暂停/恢复/取消 | 用户功能 | 新工作台素材分析区和旧任务面板均有 `PauseAnalysisCommand`、`ResumeAnalysisCommand`、`CancelAnalysisCommand`；素材分析区新增 `AnalysisQueueUserStatusText` 和 `AnalysisQueueUserNextStepText`，解释运行、暂停、取消、异常和待分析状态 | ViewModel 已有分析队列命令；`IsAnalysisRunning`、`IsAnalysisPaused`、`AnalysisQueuedCount`、`AnalysisRunningCount` 和 `CapacityStatusText` 被转成用户层状态/下一步建议 | 已接通；用户无需读日志也能判断暂停/恢复/取消后的下一步 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；仍不改变既有队列执行语义 |
 | G-07 | 内容类型/Profile、风格预设、策略预设 | 用户功能 | 新工作台右侧 AI 设置卡已接入内容模板、目标 Profile、本地 AI 模式、风格预设、保存策略预设和管理策略预设入口 | `BuiltInContentTemplates`、`BuiltInMixcutStylePresets`、`MixcutPresetResolver`、`StrategyPresetRepository`、`SaveStrategyPresetCommand`、`ManageStrategyPresetsCommand` 已存在并被新工作台绑定 | 主配置入口已接通；更细的策略高级项仍主要在旧参数页/设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再拆高级策略抽屉 |
@@ -355,7 +355,7 @@ Debug 层保留：
 
 - 图片素材库先隐藏。
 - 收藏功能已接通为轻量用户功能：视频/音频素材模型有收藏字段，新工作台和旧面板可切换收藏，筛选栏可按全部/收藏/未收藏过滤，路径级收藏索引用 `UserSettingsRepository` 持久化。
-- 后续如要继续扩展，再做批量收藏、素材分组和项目级收藏集；收藏优先排序已接通到新工作台素材库。
+- 后续如要继续扩展，再做素材分组和项目级收藏集；收藏优先排序和当前筛选结果批量收藏已接通到新工作台素材库。
 
 ## 6. 不应产品化为主界面的 Debug 功能
 

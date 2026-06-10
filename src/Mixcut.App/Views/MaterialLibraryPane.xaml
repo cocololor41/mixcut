@@ -236,8 +236,8 @@
                             <Grid Grid.Row="2">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="38" />
-                                    <ColumnDefinition Width="38" />
+                                    <ColumnDefinition Width="76" />
+                                    <ColumnDefinition Width="76" />
                                 </Grid.ColumnDefinitions>
                                 <Border Style="{StaticResource StaticSearchSurface}">
                                     <Grid Margin="10,0,8,0">
@@ -267,17 +267,21 @@
                                                    Margin="8,0,0,0" />
                                     </Grid>
                                 </Border>
-                                <Button Grid.Column="1" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" Visibility="Collapsed">
-                                    <Grid>
-                                        <TextBlock Text="&#xE71C;" Style="{StaticResource SmallIconText}" />
-                                        <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                    </Grid>
+                                <Button Grid.Column="1"
+                                        Style="{StaticResource Component.SecondaryButton}"
+                                        Margin="8,0,0,0"
+                                        Padding="6,0"
+                                        Content="收藏结果"
+                                        Command="{Binding FavoriteFilteredMaterialsCommand}"
+                                        ToolTip="收藏当前筛选出来的视频和音频素材">
                                 </Button>
-                                <Button Grid.Column="2" Style="{StaticResource Component.IconButton}" Margin="8,0,0,0" Padding="0" Visibility="Collapsed">
-                                    <Grid>
-                                        <TextBlock Text="&#xECA5;" Style="{StaticResource SmallIconText}" />
-                                        <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                    </Grid>
+                                <Button Grid.Column="2"
+                                        Style="{StaticResource Component.SecondaryButton}"
+                                        Margin="8,0,0,0"
+                                        Padding="6,0"
+                                        Content="取消收藏"
+                                        Command="{Binding UnfavoriteFilteredMaterialsCommand}"
+                                        ToolTip="取消收藏当前筛选出来的视频和音频素材">
                                 </Button>
                             </Grid>
 
