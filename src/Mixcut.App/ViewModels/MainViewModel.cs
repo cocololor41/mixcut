@@ -2727,7 +2727,10 @@ public sealed class LocalModelStatusItem
     public string FallbackText { get; init; } = string.Empty;
     public string DownloadHintText { get; init; } = string.Empty;
     public string SourceText { get; init; } = string.Empty;
+    public string DefaultEnabledModesText { get; init; } = string.Empty;
     public string RecommendedProfilesText { get; init; } = string.Empty;
+    public string InstallNextStepText { get; init; } = string.Empty;
+    public string NotesText { get; init; } = string.Empty;
 
     public static LocalModelStatusItem FromManifestStatus(LocalModelStatusInfo status)
     {
@@ -2750,30 +2753,39 @@ public sealed class LocalModelStatusItem
             StatusText = status.Status.ToString(),
             DetailText = detail,
             ProviderTypeText = string.IsNullOrWhiteSpace(status.Provider) && string.IsNullOrWhiteSpace(status.Type)
-                ? "Provider: not declared"
-                : $"Provider: {DisplayValue(status.Provider)} / Type: {DisplayValue(status.Type)}",
+                ? "提供方：未声明"
+                : $"提供方：{DisplayValue(status.Provider)} / 类型：{DisplayValue(status.Type)}",
             VersionText = string.IsNullOrWhiteSpace(status.QuickHash)
-                ? $"Version: {DisplayValue(status.StatusReason)}"
-                : $"Version: {DisplayValue(status.StatusReason)} / Hash: {status.QuickHash[..Math.Min(12, status.QuickHash.Length)]}",
+                ? $"版本：{DisplayValue(status.StatusReason)}"
+                : $"版本：{DisplayValue(status.StatusReason)} / Hash: {status.QuickHash[..Math.Min(12, status.QuickHash.Length)]}",
             SizeText = status.SizeBytes.HasValue
-                ? $"Size: {FormatBytes(status.SizeBytes.Value)}"
-                : "Size: not installed",
+                ? $"大小：{FormatBytes(status.SizeBytes.Value)}"
+                : status.ExpectedSizeMb.HasValue
+                    ? $"大小：未安装，预计约 {status.ExpectedSizeMb.Value} MB"
+                    : "大小：未安装",
             PurposeText = string.IsNullOrWhiteSpace(status.Type)
-                ? "Use: not declared"
-                : $"Use: {status.Type}",
+                ? "用途：未声明"
+                : $"用途：{FormatModelPurpose(status.Type)}",
             ResolvedPath = status.ResolvedPath,
             FallbackText = string.IsNullOrWhiteSpace(status.Fallback)
-                ? "Fallback: none declared"
-                : $"Fallback: {status.Fallback}",
+                ? "降级：未声明"
+                : $"降级：{status.Fallback}",
             DownloadHintText = string.IsNullOrWhiteSpace(status.DownloadHint)
-                ? "Download: see model documentation"
-                : $"Download: {status.DownloadHint}",
+                ? "获取方式：查看本地模型依赖文档"
+                : $"获取方式：{status.DownloadHint}",
             SourceText = string.IsNullOrWhiteSpace(status.SourceUrl)
-                ? "Source: not declared"
-                : $"Source: {status.SourceUrl}",
+                ? "来源：未声明"
+                : $"来源：{status.SourceUrl}",
+            DefaultEnabledModesText = status.DefaultEnabledModes.Count == 0
+                ? "默认启用：不自动启用，需要用户选择或后续策略启用"
+                : $"默认启用：{string.Join("、", status.DefaultEnabledModes.Select(FormatLocalAiModeName))}",
             RecommendedProfilesText = status.RecommendedForProfiles.Count == 0
-                ? "Profiles: all / not declared"
-                : $"Profiles: {string.Join(", ", status.RecommendedForProfiles)}"
+                ? "推荐场景：通用或未声明"
+                : $"推荐场景：{string.Join("、", status.RecommendedForProfiles.Select(FormatContentProfileName))}",
+            InstallNextStepText = BuildInstallNextStepText(status),
+            NotesText = string.IsNullOrWhiteSpace(status.Notes)
+                ? "备注：无"
+                : $"备注：{status.Notes}"
         };
     }
 
@@ -2784,23 +2796,75 @@ public sealed class LocalModelStatusItem
             ModelId = status.Name,
             Name = status.Name,
             StatusText = status.Exists ? LocalModelStatus.Installed.ToString() : LocalModelStatus.Missing.ToString(),
-            DetailText = status.Exists ? $"Legacy check: {status.Version}" : "Legacy check: model file missing",
-            ProviderTypeText = "Provider: legacy descriptor",
-            VersionText = $"Version: {DisplayValue(status.Version)} / Hash: {DisplayValue(status.Hash)}",
-            SizeText = status.SizeBytes > 0 ? $"Size: {FormatBytes(status.SizeBytes)}" : "Size: not installed",
-            PurposeText = "Use: legacy local AI provider",
+            DetailText = status.Exists ? $"旧版检查：{status.Version}" : "旧版检查：模型文件缺失",
+            ProviderTypeText = "提供方：旧版描述",
+            VersionText = $"版本：{DisplayValue(status.Version)} / Hash: {DisplayValue(status.Hash)}",
+            SizeText = status.SizeBytes > 0 ? $"大小：{FormatBytes(status.SizeBytes)}" : "大小：未安装",
+            PurposeText = "用途：旧版本地 AI 能力",
             ResolvedPath = status.Path,
             FallbackText = string.IsNullOrWhiteSpace(status.Fallback)
-                ? "Fallback: rules"
-                : $"Fallback: {status.Fallback}",
-            DownloadHintText = "Download: legacy model path",
-            SourceText = "Source: legacy model descriptor",
-            RecommendedProfilesText = "Profiles: legacy descriptor"
+                ? "降级：规则分析"
+                : $"降级：{status.Fallback}",
+            DownloadHintText = "获取方式：旧版模型路径",
+            SourceText = "来源：旧版模型描述",
+            DefaultEnabledModesText = "默认启用：旧版描述未声明",
+            RecommendedProfilesText = "推荐场景：旧版描述未声明",
+            InstallNextStepText = status.Exists
+                ? "下一步：模型文件已存在，可刷新状态或直接生成任务。"
+                : $"下一步：将模型文件放入 {status.Path} 后刷新模型状态。",
+            NotesText = "备注：旧版状态项"
         };
     }
 
     private static string DisplayValue(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? "not declared" : value;
+        string.IsNullOrWhiteSpace(value) ? "未声明" : value;
+
+    private static string BuildInstallNextStepText(LocalModelStatusInfo status)
+    {
+        if (status.Status is LocalModelStatus.Installed or LocalModelStatus.VersionUnknown)
+            return "下一步：模型文件已存在，可直接用于启用它的 AI 模式。";
+
+        var target = status.RequiredFiles.Count == 1
+            ? status.RequiredFiles[0]
+            : status.ResolvedPath;
+        return status.Status == LocalModelStatus.Invalid
+            ? $"下一步：补齐缺失文件到 {target} 后刷新模型状态。"
+            : $"下一步：按获取方式准备模型，并放入 {target} 后刷新模型状态。";
+    }
+
+    private static string FormatModelPurpose(string type) => type switch
+    {
+        "object-detection" => "画面物体识别，用于商品、人物和运动目标分析",
+        "face-detection" => "人脸检测，用于口播、人像和商品展示场景",
+        "voice-activity-detection" => "语音活动检测，用于识别说话段落和节奏",
+        "ocr" => "画面文字 OCR，用于字幕、价格和促销文字识别",
+        "asr" => "语音转写，用于口播内容理解",
+        "image-text-embedding" => "图文语义匹配，用于高质量语义筛选",
+        _ => type
+    };
+
+    private static string FormatLocalAiModeName(string mode) => mode switch
+    {
+        "Lightweight" => "轻量",
+        "Standard" => "标准",
+        "HighQuality" => "高质量",
+        "RulesOnly" => "纯规则",
+        _ => mode
+    };
+
+    private static string FormatContentProfileName(string profile) => profile switch
+    {
+        nameof(ContentProfile.NatureMontage) => "自然风景",
+        nameof(ContentProfile.ECommerceSelling) => "电商卖点",
+        nameof(ContentProfile.ProductShowcase) => "产品展示",
+        nameof(ContentProfile.TalkingHead) => "口播人像",
+        nameof(ContentProfile.ShopExploration) => "探店本地生活",
+        nameof(ContentProfile.CityFastCut) => "城市快剪",
+        nameof(ContentProfile.SportsEnergy) => "运动能量",
+        nameof(ContentProfile.Lifestyle) => "生活方式",
+        nameof(ContentProfile.GeneralMontage) => "通用混剪",
+        _ => profile
+    };
 
     private static string FormatBytes(long bytes)
     {

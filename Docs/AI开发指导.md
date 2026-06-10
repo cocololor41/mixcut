@@ -1,10 +1,10 @@
 # Mixcut 混剪工坊 - AI 开发指导文件
 
-> 版本：v3.0  
-> 日期：2026-06-09  
-> 适用对象：Codex / OpenClaw / GPT 编码 Agent  
-> 技术路线：.NET 8 + WPF + FFmpeg / FFprobe + LibVLCSharp.WPF + SQLite + 本地 AI 能力  
-> 项目定位：本地批量视频二创生成工具  
+> 版本：v3.1
+> 日期：2026-06-10
+> 适用对象：Codex / OpenClaw / GPT 编码 Agent
+> 技术路线：.NET 8 + WPF + FFmpeg / FFprobe + LibVLCSharp.WPF + SQLite + 本地 AI 能力
+> 项目定位：本地批量视频二创生成工具
 > 当前重点：连接新工作台前端与既有后端能力，产品化目标模式、本地音频库、本地模型状态、生成解释、质量检查和高级诊断。
 
 ---
@@ -44,14 +44,15 @@ AI Agent 在本仓库创建提交前，必须遵守以下规则：
 
 1. 提交日志默认使用中文，除非用户明确要求英文。
 2. 面向仓库协作的新增文档、提交说明、验收说明默认使用中文；第三方库名、模型 ID、命令、路径、枚举值和 API 名称可以保留英文原文。
-3. 提交正文必须标注执行本次修改的 AI 大模型名称，例如：
+3. 不允许把英文模板标题直接作为最终提交说明，例如 `feat:`、`fix:`、`Summary`、`Tests` 只能在用户明确要求英文或仓库已有模板强制要求时使用；默认应写成中文主题、中文正文、中文验证说明。
+4. 提交正文必须标注执行本次修改的 AI 大模型名称，例如：
 
 ```text
 AI 模型：GPT-5 Codex
 ```
 
-4. 每次提交必须按功能模块或文档模块拆分，禁止把无关改动混进同一笔提交。
-5. 提交前必须执行并核对：
+5. 每次提交必须按功能模块或文档模块拆分，禁止把无关改动混进同一笔提交。
+6. 提交前必须执行并核对：
 
 ```text
 git status --short
@@ -60,7 +61,7 @@ git status --ignored --short
 git check-ignore -v -- Mixcut.7z ab_outputs.7z temp_build/ ab_outputs/ temp_ab_work/ deploy/ output/ Models/ AudioLibrary/ "素材库-海洋/" "音频素材库/"
 ```
 
-6. 禁止提交以下本地大体积、临时、输出、隐私或机器相关产物：
+7. 禁止提交以下本地大体积、临时、输出、隐私或机器相关产物：
    - `Mixcut.7z`
    - `ab_outputs.7z`
    - `ab_outputs/`
@@ -76,17 +77,17 @@ git check-ignore -v -- Mixcut.7z ab_outputs.7z temp_build/ ab_outputs/ temp_ab_w
    - `/Models/`
    - `/AudioLibrary/`
 
-7. 对于用户提供的任务书、素材包、压缩包、A/B 输出目录，除非用户明确要求提交，否则一律只作为参考输入，不自动 stage。
-8. 提交前必须确认 `.gitignore` 覆盖新增的本地输出目录或缓存目录；如果发现缺口，先补 `.gitignore` 并用 `git check-ignore -v` 验证。
-9. 如果本次改动包含代码，提交说明必须写明验证命令和结果；Mixcut 推荐使用隔离输出目录，避免 `deploy/` 文件被运行中的程序锁定：
+8. 对于用户提供的任务书、素材包、压缩包、A/B 输出目录，除非用户明确要求提交，否则一律只作为参考输入，不自动 stage。
+9. 提交前必须确认 `.gitignore` 覆盖新增的本地输出目录或缓存目录；如果发现缺口，先补 `.gitignore` 并用 `git check-ignore -v` 验证。
+10. 如果本次改动包含代码，提交说明必须写明验证命令和结果；Mixcut 推荐使用隔离输出目录，避免 `deploy/` 文件被运行中的程序锁定：
 
 ```text
 dotnet test tests\Mixcut.Tests\Mixcut.Tests.csproj -c Debug -p:UseSharedCompilation=false
 dotnet build Mixcut.sln -c Debug -p:OutDir=C:\tmp\mixcut-build\ -p:UseSharedCompilation=false
 ```
 
-10. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
-11. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
+11. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
+12. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
 
 ---
 
@@ -154,7 +155,7 @@ AI Agent 接到开发任务时，优先级按以下顺序处理：
 3. P0：把 `OpenSettingsCommand` 从 MessageBox 改成真实设置页。
 4. P0：实现用户可读的生成解释页，不能让普通用户依赖 audit JSON。
 5. P0：产品化音频素材库管理，展示 BGM/SFX/Voice、许可证、来源、错误和扫描状态。
-6. P1：产品化本地模型管理和 fallback 说明。
+6. P1：持续产品化本地模型管理和 fallback 说明；模型状态不能只显示技术枚举，必须给出用途、默认启用模式、推荐场景、安装下一步、来源/获取方式和备注。
 7. P1：接通新时间线片段编辑、锁定、删除、重生预览。
 8. P1：修正队列暂停文案或实现真正暂停/恢复。
 9. P1：把质量检查结果转成用户可执行建议。
@@ -182,6 +183,8 @@ AI Agent 接到开发任务时，优先级按以下顺序处理：
    - 用户层显示摘要、原因、风险、下一步建议。
    - Debug 层保留完整数据。
    - 典型项：模型状态、生成审计、音频匹配、质量检查。
+
+本地模型状态属于混合功能。普通用户界面必须优先展示“这个模型做什么、缺失后影响什么、下一步如何安装或刷新、是否默认启用、推荐哪些内容场景”；provider、hash、完整路径、policy 和 fallback 链路保留在高级区、诊断包和结构化日志中。
 
 ---
 

@@ -74,7 +74,7 @@
 | G-07 | 内容类型/Profile、风格预设、策略预设 | 用户功能 | 新工作台右侧 AI 设置卡已接入内容模板、目标 Profile、本地 AI 模式、风格预设、保存策略预设和管理策略预设入口 | `BuiltInContentTemplates`、`BuiltInMixcutStylePresets`、`MixcutPresetResolver`、`StrategyPresetRepository`、`SaveStrategyPresetCommand`、`ManageStrategyPresetsCommand` 已存在并被新工作台绑定 | 主配置入口已接通；更细的策略高级项仍主要在旧参数页/设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再拆高级策略抽屉 |
 | G-08 | 输出目录和导出参数 | 用户功能 | 新工作台生成结果区已接入输出目录编辑/选择/打开、输出格式、压缩开关、压缩模式、输出规格、画质快捷项和完整导出设置入口 | `AdvancedRenderOptions`、`ResolveOutputDirectory`、平台安全区、压缩参数持久化和设置页已存在并被新工作台绑定 | 常用导出参数主入口已接通；CRF、码率、帧率、two-pass 等高级项仍在设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再做独立导出参数抽屉 |
 | G-09 | 设置页 | 用户功能 | `OpenSettingsCommand` 已打开真实 `SettingsWindow`；顶部栏、侧栏和输出设置入口均可进入 | `UserSettingsRepository` 可持久化键值；设置页覆盖输出目录、模型目录、音频库目录、AI 模式、日志、导出和状态快捷入口 | 已接通；不再用 MessageBox 代替设置页 | 已完成并有设置页静态测试；后续按新配置项扩展 |
-| G-10 | 本地模型状态/模型根目录/删除模型 | 混合功能 | 旧 `ParametersPanel` 可刷新、打开、选择根目录、删除模型；`SettingsWindow` 已展示模型管理控件；新工作台显示用户层 AI 状态、下一步建议，并在有降级链路时提供“高级降级明细”展开区 | `LocalModelManifestService`、`ModelStatusService`、`LocalAiExecutionPolicy` 已存在；`LocalAiPolicyProviderFallbacks` 将 provider downgrade path 转成可绑定列表 | 用户层入口已接通；provider fallback 明细可从新工作台和设置页查看，完整 Debug 数据仍保留在诊断包/audit | 已完成基础产品化和 provider fallback 高级展开，并有 XAML 绑定测试 |
+| G-10 | 本地模型状态/模型根目录/删除模型 | 混合功能 | 旧 `ParametersPanel` 可刷新、打开、选择根目录、删除模型；`SettingsWindow` 已展示模型管理控件；新工作台显示用户层 AI 状态、下一步建议，并在有降级链路时提供“高级降级明细”展开区；模型列表展示用途、默认启用模式、推荐场景、缺失安装下一步、备注、来源和获取方式 | `LocalModelManifestService`、`ModelStatusService`、`LocalAiExecutionPolicy` 已存在；`LocalAiPolicyProviderFallbacks` 将 provider downgrade path 转成可绑定列表；manifest 中的 `defaultEnabledModes`、`recommendedForProfiles`、`expectedSizeMb` 和 `notes` 已进入状态快照和 UI 投影 | 用户层入口已接通；provider fallback 明细可从新工作台和设置页查看，完整 Debug 数据仍保留在诊断包/audit；模型文件仍作为本机运行时资产，不入库、不自动下载 | 已完成模型管理器产品化、provider fallback 高级展开和 XAML/ViewModel 绑定测试 |
 | G-11 | Whisper/AI 字幕模型下载 | 用户功能 | 旧 `ParametersPanel`、设置页和新工作台 AI 状态区均已接 `DownloadWhisperModelCommand`，新工作台显示 `WhisperModelStatusText` | `WhisperSubtitleGenerator.EnsureModelAsync` 被调用；`DownloadWhisperModel` 下载前会弹出用户确认，并在下载中禁用命令 | 已接通；下载不自动触发，必须用户主动确认 | 已完成并有 XAML 绑定/确认逻辑静态测试；后续可把模型下载进度做成更细的进度条 |
 | G-12 | 音频素材库扫描和状态 | 用户功能 | 旧 `ParametersPanel` 有音频库根目录、扫描、打开、清缓存；新工作台音频素材区和设置页均可打开 `AudioLibraryManagerWindow`，管理页可显示文件缺失记录并一键清理缺失索引项；新工作台音频卡片/紧凑列表均显示 `WaveformPath` 并提供显式“试听”按钮 | `AudioLibraryService.ScanAsync`、metadata、scan warning、状态快照已存在；管理页展示 BGM/SFX/Voice、许可证、来源、归因和文件状态筛选；`RemoveMissingAssetsAsync` 清理缺失记录；`AudioMixPlanner` 过滤已解析但文件缺失的音频；音频导入已有波形生成链路，试听按钮复用 `PlayAudioMaterial` 进入预览播放器 | 已产品化主入口；空库、错误和文件缺失可在管理页说明并处理；缺失文件不会进入自动 BGM/SFX/Voice 规划；新工作台可直接试听音频并查看已有波形 | 已完成并有服务层、ViewModel、XAML 和混音规划测试；本轮补齐新工作台卡片/列表试听与波形绑定测试 |
 | G-13 | BGM/SFX/Voice 自动匹配 | 混合功能 | 旧参数页有 BGM/替换音频选择；新工作台 AI 设置区已接自动 BGM/SFX/Voice 开关、SFX 强度、音频库管理入口和手动 BGM 选择/清除；任务/结果解释页展示音频选择原因和警告建议 | `AudioMixPlanningService`、`SelectBgm`、`PlanSfx`、`PlanVoice`、audit 中有音频匹配字段；`TargetAutoBgmEnabled`、`TargetAutoSfxEnabled`、`TargetAutoVoiceEnabled`、`TargetSfxIntensityIndex` 和 `BgmAudioPath` 已进入新工作台主入口 | 用户可理解自动匹配原因，并可在主工作台调整自动匹配开关、SFX 强度或手动覆盖 BGM | 已完成主入口产品化并有 XAML 绑定测试；后续如需要再做逐条 SFX/Voice 覆盖 |
@@ -227,7 +227,7 @@ Debug 层保留：
 
 ### P1-1 模型管理器产品化
 
-当前模型 manifest/status/fallback 已存在，但前端还偏状态展示。
+当前模型 manifest/status/fallback 已存在，前端已从技术状态展示推进到用户层模型管理说明。
 
 用户层应显示：
 
@@ -236,12 +236,20 @@ Debug 层保留：
 - 推荐用于哪些内容类型。
 - 是否默认启用。
 - 本地路径和打开目录。
+- 模型用途、预计大小、来源、获取方式和备注。
 
 Debug 层保留：
 
 - provider fallback。
 - hash/path/policy。
 - 结构化日志。
+
+当前接通状态：
+
+- `ParametersPanel` 和 `SettingsWindow` 的模型列表已展示用途、大小、默认启用模式、推荐场景、下一步、降级、获取方式、来源、备注和解析路径。
+- `LocalModelStatusInfo` 已透传 manifest 中的默认启用模式、预计大小和备注，诊断快照继续使用脱敏路径。
+- 模型缺失时用户能看到放置位置和刷新动作；不自动联网下载模型。
+- provider fallback、hash/path/policy 仍留在高级诊断和结构化日志中。
 
 验收标准：
 

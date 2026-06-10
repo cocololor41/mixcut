@@ -3031,15 +3031,20 @@ public class P0P1CleanupTests
             Enum.GetNames<LocalModelStatus>().Contains(status.StatusText) &&
             status.ProviderTypeText.Contains("YoloSemanticTagProvider", StringComparison.Ordinal) &&
             status.ProviderTypeText.Contains("object-detection", StringComparison.Ordinal) &&
-            status.PurposeText.Contains("object-detection", StringComparison.Ordinal) &&
-            status.VersionText.Contains("Version:", StringComparison.Ordinal) &&
-            status.SizeText.Contains("Size:", StringComparison.Ordinal) &&
+            status.PurposeText.Contains("画面物体识别", StringComparison.Ordinal) &&
+            status.VersionText.Contains("版本：", StringComparison.Ordinal) &&
+            status.SizeText.Contains("大小：", StringComparison.Ordinal) &&
+            status.SizeText.Contains("预计约", StringComparison.Ordinal) &&
             status.FallbackText.Contains("RuleBasedSemanticTagProvider", StringComparison.Ordinal) &&
-            status.RecommendedProfilesText.Contains(nameof(ContentProfile.ECommerceSelling), StringComparison.Ordinal) &&
-            status.RecommendedProfilesText.Contains(nameof(ContentProfile.SportsEnergy), StringComparison.Ordinal));
+            status.DefaultEnabledModesText.Contains("标准", StringComparison.Ordinal) &&
+            status.DefaultEnabledModesText.Contains("高质量", StringComparison.Ordinal) &&
+            status.RecommendedProfilesText.Contains("电商卖点", StringComparison.Ordinal) &&
+            status.RecommendedProfilesText.Contains("运动能量", StringComparison.Ordinal) &&
+            status.InstallNextStepText.Contains("下一步", StringComparison.Ordinal) &&
+            status.NotesText.Contains("备注：", StringComparison.Ordinal));
         Assert.Contains(vm.LocalModelStatuses, status =>
-            status.DownloadHintText.Contains("Download:", StringComparison.Ordinal) &&
-            status.SourceText.Contains("Source:", StringComparison.Ordinal));
+            status.DownloadHintText.Contains("获取方式：", StringComparison.Ordinal) &&
+            status.SourceText.Contains("来源：", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -3481,6 +3486,9 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding PurposeText}\"", parameters);
         Assert.Contains("Text=\"{Binding VersionText}\"", parameters);
         Assert.Contains("Text=\"{Binding SizeText}\"", parameters);
+        Assert.Contains("Text=\"{Binding DefaultEnabledModesText}\"", parameters);
+        Assert.Contains("Text=\"{Binding InstallNextStepText}\"", parameters);
+        Assert.Contains("Text=\"{Binding NotesText}\"", parameters);
         Assert.Contains("Text=\"{Binding AudioLibraryRoot, UpdateSourceTrigger=PropertyChanged}\"", parameters);
         Assert.Contains("Command=\"{Binding BrowseAudioLibraryRootCommand}\"", parameters);
         Assert.Contains("Command=\"{Binding ScanAudioLibraryCommand}\"", parameters);
@@ -3702,7 +3710,10 @@ public class P0P1CleanupTests
         Assert.Contains("ItemsSource=\"{Binding LocalModelStatuses}\"", settings);
         Assert.Contains("Command=\"{Binding DataContext.DeleteLocalModelCommand", settings);
         Assert.Contains("Text=\"{Binding DownloadHintText}\"", settings);
+        Assert.Contains("Text=\"{Binding DefaultEnabledModesText}\"", settings);
         Assert.Contains("Text=\"{Binding RecommendedProfilesText}\"", settings);
+        Assert.Contains("Text=\"{Binding InstallNextStepText}\"", settings);
+        Assert.Contains("Text=\"{Binding NotesText}\"", settings);
         Assert.Contains("Text=\"{Binding ResolvedPath}\"", settings);
     }
 

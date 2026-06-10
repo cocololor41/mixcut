@@ -90,7 +90,10 @@ public sealed class LocalModelStatusInfo
     public string? SourceUrl { get; set; }
     public string? DownloadHint { get; set; }
     public string? Fallback { get; set; }
+    public List<string> DefaultEnabledModes { get; set; } = new();
     public List<string> RecommendedForProfiles { get; set; } = new();
+    public long? ExpectedSizeMb { get; set; }
+    public string? Notes { get; set; }
 }
 
 public sealed class LocalModelStatusSnapshot
@@ -245,7 +248,10 @@ public sealed class ModelStatusService
             status.SourceUrl,
             status.DownloadHint,
             status.Fallback,
-            status.RecommendedForProfiles
+            status.DefaultEnabledModes,
+            status.RecommendedForProfiles,
+            status.ExpectedSizeMb,
+            status.Notes
         };
     }
 
@@ -291,7 +297,10 @@ public sealed class ModelStatusService
             SourceUrl = model.SourceUrl,
             DownloadHint = model.DownloadHint,
             Fallback = model.Fallback,
-            RecommendedForProfiles = model.RecommendedForProfiles.ToList()
+            DefaultEnabledModes = model.DefaultEnabledModes.ToList(),
+            RecommendedForProfiles = model.RecommendedForProfiles.ToList(),
+            ExpectedSizeMb = model.ExpectedSizeMb,
+            Notes = model.Notes
         };
     }
 
@@ -345,7 +354,10 @@ public sealed class ModelStatusService
             SourceUrl = status.SourceUrl,
             DownloadHint = status.DownloadHint,
             Fallback = status.Fallback,
-            RecommendedForProfiles = status.RecommendedForProfiles.ToList()
+            DefaultEnabledModes = status.DefaultEnabledModes.ToList(),
+            RecommendedForProfiles = status.RecommendedForProfiles.ToList(),
+            ExpectedSizeMb = status.ExpectedSizeMb,
+            Notes = status.Notes
         };
     }
 
