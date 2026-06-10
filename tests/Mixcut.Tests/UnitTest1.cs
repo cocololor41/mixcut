@@ -4658,6 +4658,36 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiDevelopmentGuide_ReflectsCurrentWorkbenchConnectionBaseline()
+    {
+        var guide = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "Docs",
+            "AI开发指导.md")));
+
+        var staleItems = new[]
+        {
+            "新工作台存在若干 `TODO-BACKEND` 占位",
+            "素材搜索、过滤、收藏",
+            "封面工具迁移到新工作台",
+            "长视频候选迁移到新工作台",
+            "所有前端占位必须隐藏、禁用并说明",
+            "账户、云存储、首页、图片素材库、收藏、推荐方案"
+        };
+
+        foreach (var item in staleItems)
+        {
+            Assert.DoesNotContain(item, guide);
+        }
+
+        Assert.Contains("新工作台用户可见的 `TODO-BACKEND` 占位已清理", guide);
+        Assert.Contains("视频/音频素材收藏已是当前用户功能，不再归入 P2", guide);
+        Assert.Contains("已进入当前新工作台主链路，不要按旧清单重复实现", guide);
+        Assert.Contains("素材搜索、过滤、视图切换和视频/音频收藏", guide);
+        Assert.Contains("预览截图、全屏、缩放模式和更多操作", guide);
+        Assert.Contains("无后端能力或无产品模型的用户入口默认隐藏", guide);
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(
