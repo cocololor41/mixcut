@@ -3944,6 +3944,9 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding DataContext.SelectTimelineSegmentCommand", templates);
         Assert.Contains("CommandParameter=\"{Binding}\"", templates);
         Assert.Contains("Visibility=\"{Binding HasEditableSegments", pane);
+        Assert.Contains("<RowDefinition Height=\"62\" />", pane);
+        Assert.Contains("<RowDefinition Height=\"42\" />", pane);
+        Assert.Contains("<Grid MinWidth=\"744\">", pane);
         Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceFileName}\"", pane);
         Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceStartSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Text=\"{Binding SelectedEditableSegment.SourceEndSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);

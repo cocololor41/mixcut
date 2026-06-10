@@ -456,7 +456,7 @@
                                     <RowDefinition Height="68" />
                                     <RowDefinition Height="34" />
                                     <RowDefinition Height="58" />
-                                    <RowDefinition Height="44" />
+                                    <RowDefinition Height="62" />
                                     <RowDefinition Height="44" />
                                 </Grid.RowDefinitions>
                                 <Grid Grid.Row="0" Margin="82,0,0,0">
@@ -719,130 +719,135 @@
                                       Margin="82,5,0,0"
                                       Visibility="{Binding HasEditableSegments, Converter={StaticResource BoolToVisibility}}">
                                     <Grid.RowDefinitions>
-                                        <RowDefinition Height="24" />
-                                        <RowDefinition Height="14" />
+                                        <RowDefinition Height="42" />
+                                        <RowDefinition Height="16" />
                                     </Grid.RowDefinitions>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="70" />
-                                        <ColumnDefinition Width="72" />
-                                        <ColumnDefinition Width="60" />
-                                        <ColumnDefinition Width="48" />
-                                        <ColumnDefinition Width="48" />
-                                        <ColumnDefinition Width="58" />
-                                        <ColumnDefinition Width="58" />
-                                        <ColumnDefinition Width="58" />
-                                        <ColumnDefinition Width="58" />
-                                        <ColumnDefinition Width="58" />
-                                        <ColumnDefinition Width="74" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="{Binding SelectedEditableSegment.SourceFileName}"
-                                               Foreground="{StaticResource WorkbenchTextSecondary}"
-                                               FontSize="10.5"
-                                               VerticalAlignment="Center"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding SelectedEditableSegment.MediaPath}" />
-                                    <TextBox Grid.Column="1"
-                                             Height="24"
-                                             Margin="6,0,0,0"
-                                             FontSize="10"
-                                             Text="{Binding SelectedEditableSegment.SourceStartSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="选中片段源素材起点秒数" />
-                                    <TextBox Grid.Column="2"
-                                             Height="24"
-                                             Margin="6,0,0,0"
-                                             FontSize="10"
-                                             Text="{Binding SelectedEditableSegment.SourceEndSeconds, UpdateSourceTrigger=PropertyChanged}"
-                                             ToolTip="选中片段源素材终点秒数" />
-                                    <CheckBox Grid.Column="3"
-                                              Content="锁定"
-                                              Foreground="{StaticResource WorkbenchTextMuted}"
-                                              FontSize="10"
-                                              VerticalAlignment="Center"
-                                              Margin="8,0,0,0"
-                                              IsChecked="{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                                    <Button Grid.Column="4"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding MoveSegmentUpCommand}"
-                                            ToolTip="将选中片段在当前任务时间线中上移一位">
-                                        <TextBlock Text="上移" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="5"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding MoveSegmentDownCommand}"
-                                            ToolTip="将选中片段在当前任务时间线中下移一位">
-                                        <TextBlock Text="下移" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="6"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding UndoTimelineEditCommand}"
-                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
-                                        <TextBlock Text="撤销" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="7"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding RedoTimelineEditCommand}"
-                                            ToolTip="{Binding TimelineEditHistoryStatusText}">
-                                        <TextBlock Text="重做" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="8"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding ApplySegmentEditsCommand}"
-                                            ToolTip="应用当前片段起止时间和锁定状态">
-                                        <TextBlock Text="应用" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="9"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding SnapSelectedSegmentToRhythmCommand}"
-                                            ToolTip="{Binding TimelineSnapStatusText}">
-                                        <TextBlock Text="吸附" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="10"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding DeleteSegmentCommand}"
-                                            ToolTip="删除当前选中的时间线片段">
-                                        <TextBlock Text="删除" FontSize="10" />
-                                    </Button>
-                                    <Button Grid.Column="11"
-                                            Style="{StaticResource Component.SecondaryButton}"
-                                            Height="24"
-                                            MinWidth="0"
-                                            Padding="6,0"
-                                            Margin="6,0,0,0"
-                                            Command="{Binding RegenerateCurrentTaskPreviewCommand}"
-                                            ToolTip="按当前片段微调重新生成预览">
-                                        <TextBlock Text="重生预览" FontSize="10" />
-                                    </Button>
+                                    <ScrollViewer Grid.Row="0"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Disabled">
+                                        <Grid MinWidth="744">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="70" />
+                                                <ColumnDefinition Width="72" />
+                                                <ColumnDefinition Width="60" />
+                                                <ColumnDefinition Width="48" />
+                                                <ColumnDefinition Width="48" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="58" />
+                                                <ColumnDefinition Width="74" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding SelectedEditableSegment.SourceFileName}"
+                                                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                       FontSize="10.5"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding SelectedEditableSegment.MediaPath}" />
+                                            <TextBox Grid.Column="1"
+                                                     Height="24"
+                                                     Margin="6,0,0,0"
+                                                     FontSize="10"
+                                                     Text="{Binding SelectedEditableSegment.SourceStartSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="选中片段源素材起点秒数" />
+                                            <TextBox Grid.Column="2"
+                                                     Height="24"
+                                                     Margin="6,0,0,0"
+                                                     FontSize="10"
+                                                     Text="{Binding SelectedEditableSegment.SourceEndSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                     ToolTip="选中片段源素材终点秒数" />
+                                            <CheckBox Grid.Column="3"
+                                                      Content="锁定"
+                                                      Foreground="{StaticResource WorkbenchTextMuted}"
+                                                      FontSize="10"
+                                                      VerticalAlignment="Center"
+                                                      Margin="8,0,0,0"
+                                                      IsChecked="{Binding SelectedEditableSegment.Locked, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <Button Grid.Column="4"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding MoveSegmentUpCommand}"
+                                                    ToolTip="将选中片段在当前任务时间线中上移一位">
+                                                <TextBlock Text="上移" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="5"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding MoveSegmentDownCommand}"
+                                                    ToolTip="将选中片段在当前任务时间线中下移一位">
+                                                <TextBlock Text="下移" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="6"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding UndoTimelineEditCommand}"
+                                                    ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                                <TextBlock Text="撤销" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="7"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding RedoTimelineEditCommand}"
+                                                    ToolTip="{Binding TimelineEditHistoryStatusText}">
+                                                <TextBlock Text="重做" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="8"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding ApplySegmentEditsCommand}"
+                                                    ToolTip="应用当前片段起止时间和锁定状态">
+                                                <TextBlock Text="应用" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="9"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding SnapSelectedSegmentToRhythmCommand}"
+                                                    ToolTip="{Binding TimelineSnapStatusText}">
+                                                <TextBlock Text="吸附" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="10"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding DeleteSegmentCommand}"
+                                                    ToolTip="删除当前选中的时间线片段">
+                                                <TextBlock Text="删除" FontSize="10" />
+                                            </Button>
+                                            <Button Grid.Column="11"
+                                                    Style="{StaticResource Component.SecondaryButton}"
+                                                    Height="24"
+                                                    MinWidth="0"
+                                                    Padding="6,0"
+                                                    Margin="6,0,0,0"
+                                                    Command="{Binding RegenerateCurrentTaskPreviewCommand}"
+                                                    ToolTip="按当前片段微调重新生成预览">
+                                                <TextBlock Text="重生预览" FontSize="10" />
+                                            </Button>
+                                        </Grid>
+                                    </ScrollViewer>
                                     <TextBlock Grid.Row="1"
-                                               Grid.ColumnSpan="12"
                                                Text="{Binding TimelineSnapStatusText}"
                                                Foreground="{StaticResource WorkbenchTextMuted}"
                                                FontSize="10"
