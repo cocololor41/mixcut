@@ -4767,6 +4767,19 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void FrontBackendConnectionPlan_ReflectsP2HideBaselineAndCompatibilityCopy()
+    {
+        var plan = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "Docs",
+            "front-backend-connection-plan.md")));
+
+        Assert.Contains("已搜不到 `新建项目`、`图片素材库`、`推荐方案`、`一键智能生成`、`待接入` 和 `TODO-BACKEND`", plan);
+        Assert.Contains("LocalModelStatusItem_FromLegacyStatus_UsesCurrentCompatibilityCopy", plan);
+        Assert.Contains("兼容状态不再显示“旧版描述”“旧版模型路径”“旧版状态项”", plan);
+        Assert.Contains("剩余工作重点已从“删假入口”转为“定义真正要做的产品模型”", plan);
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(

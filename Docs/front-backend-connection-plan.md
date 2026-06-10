@@ -142,6 +142,8 @@
 - AI 开发指导已同步当前事实基线：素材搜索/过滤/收藏、时间线局部编辑、预览截图/全屏/缩放、封面工具、长视频候选和音频波形/试听不再列为延期项；用 `AiDevelopmentGuide_ReflectsCurrentWorkbenchConnectionBaseline` 锁定，防止后续 Agent 按旧指导重复开发已接通能力。
 - 早期 `WPF界面设计书.md` 和 `UI设计全量指导书v2.0.md` 已标记为历史参考，不再作为当前主工作台实现依据；用 `LegacyUiGuides_AreMarkedAsHistoricalReferences` 锁定，避免后续 Agent 按 1440×900 三栏旧蓝图覆盖当前深色智能工作台方案。
 - 早期 `Mixcut功能完善计划.md` 已标记为历史参考，不再作为当前实现状态表；用 `LegacyFeaturePlan_IsMarkedAsHistoricalReference` 锁定，避免后续 Agent 按旧 E/F/R 未完成清单重复实现已接通能力。
+- 主工作台当前用户可见视图已再次复查：`WorkbenchTopBar`、`WorkbenchSidebar`、`WorkbenchStatusStrip`、`MaterialLibraryPane`、`PreviewTimelinePane`、`AiTaskResultsPane` 中已搜不到 `新建项目`、`图片素材库`、`推荐方案`、`一键智能生成`、`待接入` 和 `TODO-BACKEND` 等 P2/占位入口词；继续用 `WorkbenchUserFacingSources_DoNotExposeP2ConceptsWithoutProductModel` 锁定，防止回流。
+- 本地模型兼容分支的用户文案也已收口：兼容状态不再显示“旧版描述”“旧版模型路径”“旧版状态项”等旧词，改为“兼容检查”“兼容旧模型状态”等当前口径；用 `LocalModelStatusItem_FromLegacyStatus_UsesCurrentCompatibilityCopy` 锁定，避免旧系统措辞重新进入主工作台和设置页。
 
 ### P0-2 新工作台不能弱于旧 UI
 
@@ -438,6 +440,8 @@ Debug 层保留：
 - 继续防止无后端产品模型的入口回流到主流程。
 - Debug 能力必须留在高级诊断区，不能替代用户层解释。
 - P2 功能要先定义产品模型，再决定是否产品化。
+- 主工作台用户可见源码当前已满足“P2 入口默认隐藏”的约束；剩余工作重点已从“删假入口”转为“定义真正要做的产品模型”。
+- 本地模型状态的兼容来源文案已改为当前产品口径；后续若继续保留兼容链路，也不得把“旧版描述”“旧版模型路径”这类历史措辞重新暴露给用户。
 - UI 高密度区域需要持续审核，避免控件堆叠、裁切和按钮挤压；日志/诊断工具栏、底部状态栏和右侧生成结果区已改为滚动防挤压布局，后续同类按钮组或状态条不得回退为固定高度裸水平堆叠。
 
 下一轮开发应优先做“真实差异”的小闭环：优先处理当前源码能证明的未接通项、P2 产品定义项或 UI 稳定性问题，避免重复实现已经接通的 P0/P1 主链路。
