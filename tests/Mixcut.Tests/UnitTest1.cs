@@ -4554,6 +4554,47 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void WorkbenchUserFacingSources_DoNotExposeP2ConceptsWithoutProductModel()
+    {
+        var files = new[]
+        {
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchTopBar.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchSidebar.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchStatusStrip.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")
+        };
+
+        var blockedTerms = new[]
+        {
+            "新建项目",
+            "项目文件",
+            "自动保存",
+            "账户",
+            "账号",
+            "云存储",
+            "推荐方案",
+            "一键智能生成",
+            "图片素材库",
+            "图像素材",
+            "特效轨道",
+            "可编辑转场",
+            "逐项转场",
+            "待接入"
+        };
+
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(FindRepositoryFile(file));
+            foreach (var term in blockedTerms)
+            {
+                Assert.DoesNotContain(term, text);
+            }
+        }
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(
