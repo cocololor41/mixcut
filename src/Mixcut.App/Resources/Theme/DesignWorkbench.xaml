@@ -241,25 +241,4 @@
         </Border>
     </DataTemplate>
 
-    <DataTemplate x:Key="DesignLogLineTemplate">
-        <Grid Margin="0,0,0,7">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="58" />
-                <ColumnDefinition Width="42" />
-                <ColumnDefinition Width="*" />
-            </Grid.ColumnDefinitions>
-            <TextBlock Text="{Binding TimeText}" Foreground="{StaticResource Design.TextMuted}" FontSize="10" VerticalAlignment="Center" />
-            <Border Grid.Column="1"
-                    Background="#172A38"
-                    BorderBrush="{Binding AccentBrush}"
-                    BorderThickness="1"
-                    CornerRadius="4"
-                    Padding="4,1"
-                    Margin="0,0,8,0">
-                <TextBlock Text="{Binding LevelText}" Foreground="{Binding AccentBrush}" FontSize="9" HorizontalAlignment="Center" />
-            </Border>
-            <TextBlock Grid.Column="2" Text="{Binding Message}" Foreground="{StaticResource Design.TextSecondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
-        </Grid>
-    </DataTemplate>
-
 </ResourceDictionary>

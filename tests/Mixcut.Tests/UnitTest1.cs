@@ -4894,6 +4894,27 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_UsesExplicitEmptyStateInsteadOfFakeLogSamples()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+        var designSamples = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "DesignWorkbenchSamples.cs")));
+        var designTheme = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Theme", "DesignWorkbench.xaml")));
+
+        Assert.Contains("暂无工作流日志。导入、分析、生成或渲染后，这里只显示真实诊断记录。", pane);
+        Assert.Contains("ItemsSource=\"{Binding TargetModeDiagnostics}\"", pane);
+        Assert.Contains("Text=\"{Binding SelectedFfmpegLog}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasWorkflowMessages", pane);
+        Assert.DoesNotContain("DesignLogSamples", pane);
+        Assert.DoesNotContain("DesignLogLineTemplate", pane);
+        Assert.DoesNotContain("示例素材已进入分析队列", pane);
+        Assert.DoesNotContain("DesignLogSample", designSamples);
+        Assert.DoesNotContain("DesignLogLineTemplate", designTheme);
+    }
+
+    [Fact]
     public void MainViewModel_SelectedFfmpegLog_OnlyCountsRealDiagnostics()
     {
         using var vm = new MainViewModel();

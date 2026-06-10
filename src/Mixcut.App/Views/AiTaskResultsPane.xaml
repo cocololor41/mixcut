@@ -1320,12 +1320,14 @@
                                                    FontSize="10"
                                                    TextWrapping="Wrap"
                                                    Margin="0,4,0,0" />
+                                        <TextBlock Text="暂无工作流日志。导入、分析、生成或渲染后，这里只显示真实诊断记录。"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,6,0,0"
+                                                   Visibility="{Binding HasWorkflowMessages, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                                     </StackPanel>
                                 </Border>
-                                <ItemsControl ItemsSource="{Binding DesignLogSamples}"
-                                              ItemTemplate="{StaticResource DesignLogLineTemplate}"
-                                              Grid.Row="1"
-                                              Visibility="{Binding HasWorkflowMessages, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Grid.Row="1"
                                               Visibility="{Binding HasWorkflowMessages, Converter={StaticResource BoolToVisibility}}">

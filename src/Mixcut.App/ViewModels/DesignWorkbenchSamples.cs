@@ -16,14 +16,6 @@ public sealed class DesignMaterialSample
     public ObservableCollection<string> Tags { get; } = new();
 }
 
-public sealed class DesignLogSample
-{
-    public required string TimeText { get; init; }
-    public required string LevelText { get; init; }
-    public required string Message { get; init; }
-    public required Brush AccentBrush { get; init; }
-}
-
 public sealed class DesignAudioSample
 {
     public required string Title { get; init; }
@@ -111,14 +103,6 @@ public partial class MainViewModel
             AccentBrush = CreateBrush("#F3B94B"),
             Tags = { "macro", "texture", "slow" }
         }
-    };
-
-    public ObservableCollection<DesignLogSample> DesignLogSamples { get; } = new()
-    {
-        new() { TimeText = "09:42:16", LevelText = "INFO", Message = "示例素材已进入分析队列。", AccentBrush = CreateBrush("#28D7F5") },
-        new() { TimeText = "09:42:22", LevelText = "AI", Message = "画面标签、字幕候选和节奏点已就绪。", AccentBrush = CreateBrush("#7A5CFF") },
-        new() { TimeText = "09:42:31", LevelText = "WARN", Message = "部分高级能力会在有真实素材和任务后显示。", AccentBrush = CreateBrush("#F3B94B") },
-        new() { TimeText = "09:42:40", LevelText = "READY", Message = "真实绑定保持可用；导入用户素材后会替换示例数据。", AccentBrush = CreateBrush("#28D17C") }
     };
 
     public ObservableCollection<DesignAudioSample> DesignAudioSamples { get; } = new()
