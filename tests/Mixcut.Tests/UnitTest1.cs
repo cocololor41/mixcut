@@ -4631,6 +4631,33 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void WorkbenchDesignGuide_DoesNotRequireP2PlaceholdersInUserFlow()
+    {
+        var guide = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "Docs",
+            "Mixcut 深色智能工作台UI设计书 v2.0.md")));
+
+        var forbiddenRules = new[]
+        {
+            "图片/收藏 Tab 显示 `◇ 待接入`",
+            "特效轨显示 `◇ 待接入`",
+            "推荐方案按钮显示 `◇ 待接入`",
+            "未接入能力全部显示 `◇ 待接入`",
+            "待接入功能统一禁用标识",
+            "这些暂不落地项必须在 UI 中使用 `◇ 待接入` 标记"
+        };
+
+        foreach (var rule in forbiddenRules)
+        {
+            Assert.DoesNotContain(rule, guide);
+        }
+
+        Assert.Contains("用户主流程不显示没有后端模型、没有产品模型或无法完成真实操作的入口", guide);
+        Assert.Contains("无后端能力或无产品模型的用户入口默认隐藏", guide);
+        Assert.Contains("P2 未定义入口隐藏规则", guide);
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(

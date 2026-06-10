@@ -137,6 +137,7 @@
 - 每个保留的禁用控件必须有明确解释，并不影响核心操作判断。
 - 所有可点击入口都能落到 ViewModel 命令和实际后端行为。
 - 主工作台源码用 `WorkbenchUserFacingSources_DoNotExposeP2ConceptsWithoutProductModel` 锁定：新建项目、账户/云存储、图片素材库、推荐方案/一键智能生成、可编辑转场/特效轨道等无产品模型入口不能回流到用户主流程。
+- UI 设计书已同步当前策略：无后端能力或无产品模型的用户入口默认隐藏，不再要求在主流程显示 `◇ 待接入` 禁用占位；用 `WorkbenchDesignGuide_DoesNotRequireP2PlaceholdersInUserFlow` 锁定，防止后续 Agent 按旧设计稿把 P2 占位按钮做回界面。
 
 ### P0-2 新工作台不能弱于旧 UI
 
