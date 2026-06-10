@@ -4530,10 +4530,10 @@ public class P0P1CleanupTests
         Assert.DoesNotContain("<RowDefinition Height=\"178\" />", pane);
         Assert.Contains("<RowDefinition Height=\"Auto\" />", pane);
         Assert.Contains("<RowDefinition Height=\"*\" MinHeight=\"44\" />", pane);
-        Assert.Contains("MaxHeight=\"96\"", pane);
-        Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", pane);
+        Assert.Contains("MaxHeight=\"176\"", pane);
         Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", pane);
         Assert.DoesNotContain("<UniformGrid Grid.Column=\"3\"", pane);
+        Assert.Contains("<WrapPanel Grid.Column=\"1\"", pane);
         Assert.Contains("Command=\"{Binding OpenOutputDirectoryCommand}\"", pane);
         Assert.Contains("Command=\"{Binding OpenSettingsCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ExportCoverImageCommand}\"", pane);
@@ -4721,6 +4721,21 @@ public class P0P1CleanupTests
             Assert.Contains("Docs/AI开发指导.md", guide);
             Assert.Contains("一律按当前深色智能工作台方案执行", guide);
         }
+    }
+
+    [Fact]
+    public void LegacyFeaturePlan_IsMarkedAsHistoricalReference()
+    {
+        var plan = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "Docs",
+            "Mixcut功能完善计划.md")));
+
+        Assert.Contains("历史参考说明", plan);
+        Assert.Contains("不再作为当前实现状态或开发优先级依据", plan);
+        Assert.Contains("Docs/front-backend-connection-plan.md", plan);
+        Assert.Contains("Docs/Mixcut 深色智能工作台UI设计书 v2.0.md", plan);
+        Assert.Contains("Docs/AI开发指导.md", plan);
+        Assert.Contains("不能按本文件的旧“⬜”状态重复实现已接通能力", plan);
     }
 
     [Fact]
