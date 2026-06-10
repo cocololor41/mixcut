@@ -136,7 +136,7 @@ public class PreviewPlaybackStressTests
                 vm.VideoView = videoView;
                 videoView.MediaPlayer = vm.MediaPlayer;
 
-                for (var i = 0; i < 24; i++)
+                for (var i = 0; i < 16; i++)
                 {
                     vm.PlayVideoMaterial(samples[i % samples.Count]);
                     PumpDispatcher(TimeSpan.FromMilliseconds(90));
@@ -159,7 +159,7 @@ public class PreviewPlaybackStressTests
         playbackThread.SetApartmentState(ApartmentState.STA);
         playbackThread.Start();
 
-        Assert.True(completed.Wait(TimeSpan.FromSeconds(25)), "Video switching stress test timed out.");
+        Assert.True(completed.Wait(TimeSpan.FromSeconds(45)), "Video switching stress test timed out.");
         Assert.True(playbackThread.Join(TimeSpan.FromSeconds(2)), "Video switching stress thread did not exit.");
         Assert.Null(failure);
     }

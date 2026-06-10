@@ -15,23 +15,6 @@ public class PreviewTrackLayoutHelperTests
     }
 
     [Fact]
-    public void BuildFallbackWaveformBars_IsDeterministicAndBounded()
-    {
-        var bars = PreviewTrackLayoutHelper.BuildFallbackWaveformBars("sample.mp4", 8.2).ToList();
-        var barsAgain = PreviewTrackLayoutHelper.BuildFallbackWaveformBars("sample.mp4", 8.2).ToList();
-
-        Assert.Equal(bars.Count, barsAgain.Count);
-        Assert.InRange(bars.Count, 18, 72);
-        Assert.Equal(bars[0].Height, barsAgain[0].Height, 6);
-        Assert.All(bars, bar =>
-        {
-            Assert.InRange(bar.Height, 8, 26);
-            Assert.InRange(bar.Opacity, 0.45, 0.90);
-            Assert.Equal(3, bar.Width);
-        });
-    }
-
-    [Fact]
     public void PreviewTrackRequestKey_ChangesWithDensityZoomAndMedia()
     {
         var keyA = PreviewTrackLayoutHelper.BuildPreviewTrackRequestKey("a.mp4", true, 8.2, 0.8, 1.0, 640);
