@@ -2822,28 +2822,39 @@ public sealed class LocalModelStatusItem
 
     public static LocalModelStatusItem FromLegacyStatus(ModelStatus status)
     {
+        var modelName = string.IsNullOrWhiteSpace(status.Name) ? "未命名模型" : status.Name;
+        var fallbackText = string.IsNullOrWhiteSpace(status.Fallback)
+            ? "降级：规则分析"
+            : $"降级：{status.Fallback}";
+        var detailText = status.Exists
+            ? $"兼容检查：{DisplayValue(status.Version)}"
+            : "兼容检查：模型文件缺失";
+        var purposeText = modelName.Contains("whisper", StringComparison.OrdinalIgnoreCase)
+            ? "用途：字幕识别与语音转写兼容检查"
+            : modelName.Contains("yolo", StringComparison.OrdinalIgnoreCase)
+                ? "用途：画面识别兼容检查"
+                : "用途：本地模型兼容检查";
+
         return new LocalModelStatusItem
         {
-            ModelId = status.Name,
-            Name = status.Name,
+            ModelId = modelName,
+            Name = modelName,
             StatusText = status.Exists ? LocalModelStatus.Installed.ToString() : LocalModelStatus.Missing.ToString(),
-            DetailText = status.Exists ? $"旧版检查：{status.Version}" : "旧版检查：模型文件缺失",
-            ProviderTypeText = "提供方：旧版描述",
+            DetailText = detailText,
+            ProviderTypeText = "提供方：兼容旧模型状态",
             VersionText = $"版本：{DisplayValue(status.Version)} / Hash: {DisplayValue(status.Hash)}",
             SizeText = status.SizeBytes > 0 ? $"大小：{FormatBytes(status.SizeBytes)}" : "大小：未安装",
-            PurposeText = "用途：旧版本地 AI 能力",
+            PurposeText = purposeText,
             ResolvedPath = status.Path,
-            FallbackText = string.IsNullOrWhiteSpace(status.Fallback)
-                ? "降级：规则分析"
-                : $"降级：{status.Fallback}",
-            DownloadHintText = "获取方式：旧版模型路径",
-            SourceText = "来源：旧版模型描述",
-            DefaultEnabledModesText = "默认启用：旧版描述未声明",
-            RecommendedProfilesText = "推荐场景：旧版描述未声明",
+            FallbackText = fallbackText,
+            DownloadHintText = "获取方式：按当前本地模型目录检查",
+            SourceText = "来源：兼容旧模型状态检查",
+            DefaultEnabledModesText = "默认启用：兼容状态未声明，需要用户选择或后续策略启用",
+            RecommendedProfilesText = "推荐场景：兼容状态未声明",
             InstallNextStepText = status.Exists
                 ? "下一步：模型文件已存在，可刷新状态或直接生成任务。"
                 : $"下一步：将模型文件放入 {status.Path} 后刷新模型状态。",
-            NotesText = "备注：旧版状态项"
+            NotesText = "备注：来自兼容旧模型状态检查"
         };
     }
 

@@ -4739,6 +4739,34 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void LocalModelStatusItem_FromLegacyStatus_UsesCurrentCompatibilityCopy()
+    {
+        var item = LocalModelStatusItem.FromLegacyStatus(new ModelStatus
+        {
+            Name = "YOLO",
+            Path = @"C:\Models\detection\yolov8n.onnx",
+            Exists = false,
+            Version = "missing",
+            Hash = "missing",
+            Fallback = "rules"
+        });
+
+        Assert.Equal("YOLO", item.ModelId);
+        Assert.Equal("YOLO", item.Name);
+        Assert.Contains("兼容检查", item.DetailText);
+        Assert.Contains("兼容旧模型状态", item.ProviderTypeText);
+        Assert.Contains("画面识别兼容检查", item.PurposeText);
+        Assert.Contains("按当前本地模型目录检查", item.DownloadHintText);
+        Assert.Contains("兼容旧模型状态检查", item.SourceText);
+        Assert.Contains("兼容状态未声明", item.DefaultEnabledModesText);
+        Assert.Contains("兼容状态未声明", item.RecommendedProfilesText);
+        Assert.Contains("来自兼容旧模型状态检查", item.NotesText);
+        Assert.DoesNotContain("旧版描述", item.ProviderTypeText);
+        Assert.DoesNotContain("旧版模型路径", item.DownloadHintText);
+        Assert.DoesNotContain("旧版状态项", item.NotesText);
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(
