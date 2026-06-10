@@ -4880,6 +4880,82 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public async Task MainViewModel_BatchSemanticTags_UpdateCurrentFilteredVideosOnly()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var vm = new MainViewModel();
+            var store = new ManualSemanticOverrideStore(Path.Combine(root, "manual-overrides"));
+            SetPrivateField(vm, "_manualOverrideStore", store);
+            vm.MaterialFavoriteFilterIndex = 0;
+            vm.MaterialSortModeIndex = 0;
+
+            var matchedVideo = new MediaInfo
+            {
+                FileName = "city-night.mp4",
+                Path = Path.Combine(root, "city-night.mp4"),
+                PrimaryCategory = "City",
+                SemanticTagsPreview = "night"
+            };
+            var skippedVideo = new MediaInfo
+            {
+                FileName = "kitchen-demo.mp4",
+                Path = Path.Combine(root, "kitchen-demo.mp4"),
+                PrimaryCategory = "Food",
+                SemanticTagsPreview = "food"
+            };
+            var matchedAudio = new AudioAsset
+            {
+                Title = "urban-night",
+                LocalPath = Path.Combine(root, "urban-night.mp3"),
+                Tags = new List<string> { "night" }
+            };
+            vm.VideoMaterials.Add(matchedVideo);
+            vm.VideoMaterials.Add(skippedVideo);
+            vm.AudioMaterials.Add(matchedAudio);
+            await store.SaveAsync(new ManualSemanticOverride
+            {
+                SourcePath = skippedVideo.Path,
+                PrimaryCategory = "Food",
+                Tags = new List<string> { "food" }
+            });
+            vm.MaterialSearchText = "night";
+            vm.BatchMaterialSemanticTagsText = "manual-product，cta; manual-product";
+
+            Assert.True(vm.AppendSemanticTagsToFilteredMaterialsCommand.CanExecute(null));
+
+            await vm.AppendSemanticTagsToFilteredMaterialsCommand.ExecuteAsync(null);
+
+            var overrides = await store.LoadAllAsync();
+            Assert.Equal(2, overrides.Count);
+            var manual = Assert.Single(overrides.Where(item => string.Equals(item.SourcePath, matchedVideo.Path, StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(matchedVideo.Path, manual.SourcePath);
+            Assert.Equal("City", manual.PrimaryCategory);
+            Assert.Equal(new[] { "manual-product", "cta" }, manual.Tags);
+            var skippedManual = Assert.Single(overrides.Where(item => string.Equals(item.SourcePath, skippedVideo.Path, StringComparison.OrdinalIgnoreCase)));
+            Assert.Equal(new[] { "food" }, skippedManual.Tags);
+            Assert.Equal(string.Empty, vm.BatchMaterialSemanticTagsText);
+            Assert.Equal("manual-product, cta", matchedVideo.SemanticTagsPreview);
+            Assert.Equal("food", skippedVideo.SemanticTagsPreview);
+
+            var cleared = await InvokePrivate<Task<int>>(
+                vm,
+                "ClearSemanticTagsFromMaterialsCoreAsync",
+                new object?[] { new[] { matchedVideo }, "test-batch-clear" });
+
+            Assert.Equal(1, cleared);
+            var remaining = Assert.Single(await store.LoadAllAsync());
+            Assert.Equal(skippedVideo.Path, remaining.SourcePath);
+            Assert.Equal(new[] { "food" }, remaining.Tags);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void MainViewModel_MaterialViewMode_TogglesCardAndListPresentation()
     {
         using var vm = new MainViewModel();
@@ -4973,6 +5049,11 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding UnfavoriteFilteredMaterialsCommand}\"", pane);
         Assert.Contains("Content=\"收藏结果\"", pane);
         Assert.Contains("Content=\"取消收藏\"", pane);
+        Assert.Contains("Text=\"{Binding BatchMaterialSemanticTagsText, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Command=\"{Binding AppendSemanticTagsToFilteredMaterialsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ClearSemanticTagsFromFilteredMaterialsCommand}\"", pane);
+        Assert.Contains("Content=\"追加标签\"", pane);
+        Assert.Contains("Content=\"清除手动\"", pane);
         Assert.Contains("Visibility=\"{Binding HasMissingMaterialReferences", pane);
         Assert.Contains("Text=\"{Binding MissingMaterialReferenceText}\"", pane);
         Assert.Contains("Command=\"{Binding ClearMissingMaterialsCommand}\"", pane);

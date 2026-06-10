@@ -287,6 +287,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasFilteredAudioMaterials));
         FavoriteFilteredMaterialsCommand.NotifyCanExecuteChanged();
         UnfavoriteFilteredMaterialsCommand.NotifyCanExecuteChanged();
+        AppendSemanticTagsToFilteredMaterialsCommand.NotifyCanExecuteChanged();
+        ClearSemanticTagsFromFilteredMaterialsCommand.NotifyCanExecuteChanged();
         RefreshMaterialViewModeState();
         RefreshMaterialPresentationState();
         OnPropertyChanged(nameof(MaterialFilterSummaryText));
@@ -413,6 +415,16 @@ public partial class MainViewModel
     private bool CanUpdateFilteredMaterialFavorites() =>
         FilteredVideoMaterials.Count > 0 || FilteredAudioMaterials.Count > 0;
 
+    private bool CanAppendSemanticTagsToFilteredMaterials() =>
+        FilteredVideoMaterials.Count > 0 && SplitSemanticTags(BatchMaterialSemanticTagsText).Count > 0;
+
+    private bool CanClearSemanticTagsFromFilteredMaterials() => FilteredVideoMaterials.Count > 0;
+
+    partial void OnBatchMaterialSemanticTagsTextChanged(string value)
+    {
+        AppendSemanticTagsToFilteredMaterialsCommand.NotifyCanExecuteChanged();
+    }
+
     [RelayCommand(CanExecute = nameof(CanUpdateFilteredMaterialFavorites))]
     private void FavoriteFilteredMaterials()
     {
@@ -462,6 +474,121 @@ public partial class MainViewModel
         RefreshFilteredMaterials();
         var action = isFavorite ? "批量收藏" : "批量取消收藏";
         Log($"{action}当前筛选素材: 视频 {changedVideos}/{videos.Count}, 音频 {changedAudios}/{audios.Count}");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAppendSemanticTagsToFilteredMaterials))]
+    private async Task AppendSemanticTagsToFilteredMaterials()
+    {
+        var tags = SplitSemanticTags(BatchMaterialSemanticTagsText);
+        var videos = FilteredVideoMaterials.ToList();
+        if (tags.Count == 0 || videos.Count == 0)
+            return;
+
+        var changed = await AppendSemanticTagsToMaterialsCoreAsync(videos, tags);
+        BatchMaterialSemanticTagsText = string.Empty;
+        Log($"已批量追加语义标签: {changed}/{videos.Count} 个视频素材 tags={string.Join(",", tags)}");
+    }
+
+    [RelayCommand(CanExecute = nameof(CanClearSemanticTagsFromFilteredMaterials))]
+    private async Task ClearSemanticTagsFromFilteredMaterials()
+    {
+        var videos = FilteredVideoMaterials.ToList();
+        if (videos.Count == 0)
+            return;
+
+        if (MessageBox.Show(
+                $"清除当前筛选出的 {videos.Count} 个视频素材的手动语义标签？",
+                "批量清除手动语义标签",
+                MessageBoxButton.OKCancel,
+                MessageBoxImage.Question) != MessageBoxResult.OK)
+        {
+            return;
+        }
+
+        var changed = await ClearSemanticTagsFromMaterialsCoreAsync(videos, "manual-batch-clear-filtered");
+        Log($"已批量清除手动语义标签: {changed}/{videos.Count} 个视频素材");
+    }
+
+    private async Task<int> AppendSemanticTagsToMaterialsCoreAsync(IReadOnlyList<MediaInfo> materials, IReadOnlyList<string> tags)
+    {
+        var normalizedTags = tags
+            .Where(tag => !string.IsNullOrWhiteSpace(tag))
+            .Select(tag => tag.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (materials.Count == 0 || normalizedTags.Count == 0)
+            return 0;
+
+        var overrides = (await _manualOverrideStore.LoadAllAsync().ConfigureAwait(false)).ToList();
+        var changed = 0;
+        foreach (var material in materials)
+        {
+            var existing = FindManualOverrideForMaterial(material, overrides);
+            var edited = CloneManualOverride(existing) ?? CreateOverrideShell(material);
+            edited.SourcePath = string.IsNullOrWhiteSpace(edited.SourcePath) ? material.Path : edited.SourcePath;
+            edited.PathHash = string.IsNullOrWhiteSpace(edited.PathHash)
+                ? ManualOverrideSemanticTagProvider.ComputePathHash(material.Path)
+                : edited.PathHash;
+            edited.SourceId = string.IsNullOrWhiteSpace(edited.SourceId) ? $"path-{edited.PathHash}" : edited.SourceId;
+            if (string.IsNullOrWhiteSpace(edited.PrimaryCategory) && material.PrimaryCategory != "-")
+                edited.PrimaryCategory = material.PrimaryCategory;
+            edited.Tags = edited.Tags
+                .Concat(normalizedTags)
+                .Where(tag => !string.IsNullOrWhiteSpace(tag))
+                .Select(tag => tag.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            await _manualOverrideStore.SaveAsync(edited).ConfigureAwait(false);
+            changed++;
+        }
+
+        await RebuildScoredPoolForCurrentMaterialsAsync().ConfigureAwait(false);
+        var latestOverrides = await _manualOverrideStore.LoadAllAsync().ConfigureAwait(false);
+        WriteManualSemanticOverrideSnapshot(latestOverrides, "manual-batch-append-filtered");
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "semantic.manual_override.batch_saved",
+            "批量手动语义标签已保存",
+            "semantic",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["material_count"] = materials.Count,
+                ["changed_count"] = changed,
+                ["tags"] = normalizedTags.ToArray()
+            });
+        return changed;
+    }
+
+    private async Task<int> ClearSemanticTagsFromMaterialsCoreAsync(IReadOnlyList<MediaInfo> materials, string reason)
+    {
+        if (materials.Count == 0)
+            return 0;
+
+        var changed = 0;
+        foreach (var material in materials)
+        {
+            await _manualOverrideStore.ClearAsync(CreateOverrideShell(material)).ConfigureAwait(false);
+            changed++;
+        }
+
+        await RebuildScoredPoolForCurrentMaterialsAsync().ConfigureAwait(false);
+        var latestOverrides = await _manualOverrideStore.LoadAllAsync().ConfigureAwait(false);
+        WriteManualSemanticOverrideSnapshot(latestOverrides, reason);
+        WriteDiagnostic(
+            DiagnosticLogLevel.Information,
+            "semantic.manual_override.batch_cleared",
+            "批量手动语义标签已清除",
+            "semantic",
+            DiagnosticContext.Create(),
+            new Dictionary<string, object?>
+            {
+                ["material_count"] = materials.Count,
+                ["changed_count"] = changed,
+                ["reason"] = reason
+            });
+        return changed;
     }
 
     private void LoadMaterialFavoriteState()
@@ -1222,6 +1349,32 @@ public partial class MainViewModel
             || (!string.IsNullOrWhiteSpace(item.SourceId) &&
                 (string.Equals(item.SourceId, pathHash, StringComparison.OrdinalIgnoreCase)
                  || string.Equals(item.SourceId, $"path-{pathHash}", StringComparison.OrdinalIgnoreCase))));
+    }
+
+    private static ManualSemanticOverride? CloneManualOverride(ManualSemanticOverride? item)
+    {
+        if (item == null)
+            return null;
+
+        return new ManualSemanticOverride
+        {
+            SourceId = item.SourceId,
+            SegmentId = item.SegmentId,
+            QuickHash = item.QuickHash,
+            PathHash = item.PathHash,
+            SourcePath = item.SourcePath,
+            PrimaryCategory = item.PrimaryCategory,
+            CategoryConfidence = item.CategoryConfidence,
+            Tags = item.Tags.ToList(),
+            Objects = item.Objects.ToList(),
+            TextTags = item.TextTags.ToList(),
+            HasSpeech = item.HasSpeech,
+            HasProduct = item.HasProduct,
+            HasTextOverlay = item.HasTextOverlay,
+            Notes = item.Notes,
+            UpdatedAt = item.UpdatedAt,
+            Version = item.Version
+        };
     }
 
     private static void ApplyManualOverrideSummary(

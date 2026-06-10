@@ -240,6 +240,10 @@
                             </Grid>
 
                             <Grid Grid.Row="2">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="34" />
+                                    <RowDefinition Height="34" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="76" />
@@ -289,6 +293,46 @@
                                         Command="{Binding UnfavoriteFilteredMaterialsCommand}"
                                         ToolTip="取消收藏当前筛选出来的视频和音频素材">
                                 </Button>
+                                <Border Grid.Row="1"
+                                        Grid.ColumnSpan="3"
+                                        Style="{StaticResource StaticSearchSurface}"
+                                        Margin="0,8,0,0">
+                                    <Grid Margin="10,0,8,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="82" />
+                                            <ColumnDefinition Width="82" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="语义"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10.5"
+                                                   VerticalAlignment="Center"
+                                                   Margin="0,0,8,0" />
+                                        <TextBox Grid.Column="1"
+                                                 Text="{Binding BatchMaterialSemanticTagsText, UpdateSourceTrigger=PropertyChanged}"
+                                                 BorderThickness="0"
+                                                 Background="Transparent"
+                                                 Foreground="{StaticResource WorkbenchText}"
+                                                 FontSize="11"
+                                                 VerticalContentAlignment="Center"
+                                                 ToolTip="输入要追加到当前筛选视频素材的语义标签，支持逗号、分号或换行分隔" />
+                                        <Button Grid.Column="2"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Margin="8,0,0,0"
+                                                Padding="6,0"
+                                                Content="追加标签"
+                                                Command="{Binding AppendSemanticTagsToFilteredMaterialsCommand}"
+                                                ToolTip="把输入的语义标签追加到当前筛选出来的视频素材，不影响音频素材" />
+                                        <Button Grid.Column="3"
+                                                Style="{StaticResource Component.SecondaryButton}"
+                                                Margin="8,0,0,0"
+                                                Padding="6,0"
+                                                Content="清除手动"
+                                                Command="{Binding ClearSemanticTagsFromFilteredMaterialsCommand}"
+                                                ToolTip="清除当前筛选视频素材的手动语义标签，不删除分析缓存和真实文件" />
+                                    </Grid>
+                                </Border>
                             </Grid>
 
                             <Border Grid.Row="3"

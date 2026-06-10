@@ -346,6 +346,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _materialSortModeIndex;
 
+    [ObservableProperty]
+    private string _batchMaterialSemanticTagsText = string.Empty;
+
     public IReadOnlyList<string> MaterialKindFilterNames { get; } = new[]
     {
         "全部素材",
