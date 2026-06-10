@@ -4492,6 +4492,7 @@ public class P0P1CleanupTests
         {
             Path.Combine("src", "Mixcut.App", "Views", "WorkbenchTopBar.xaml"),
             Path.Combine("src", "Mixcut.App", "Views", "WorkbenchSidebar.xaml"),
+            Path.Combine("src", "Mixcut.App", "Views", "WorkbenchStatusStrip.xaml"),
             Path.Combine("src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml"),
             Path.Combine("src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml"),
             Path.Combine("src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml"),
@@ -4503,6 +4504,22 @@ public class P0P1CleanupTests
             var text = File.ReadAllText(FindRepositoryFile(file));
             Assert.DoesNotContain("TODO-BACKEND", text);
         }
+    }
+
+    [Fact]
+    public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
+    {
+        var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "WorkbenchStatusStrip.xaml")));
+
+        Assert.Contains("<ScrollViewer HorizontalScrollBarVisibility=\"Auto\"", statusStrip);
+        Assert.Contains("VerticalScrollBarVisibility=\"Disabled\"", statusStrip);
+        Assert.Contains("PanningMode=\"HorizontalOnly\"", statusStrip);
+        Assert.DoesNotContain("<Grid.ColumnDefinitions>", statusStrip);
+        Assert.Contains("Text=\"{Binding AudioLibraryStatusText, StringFormat={}音频库：{0}}\"", statusStrip);
+        Assert.Contains("Text=\"{Binding OutputDirectory, StringFormat={}输出目录：{0}}\"", statusStrip);
+        Assert.Contains("TextTrimming=\"CharacterEllipsis\" MaxWidth=\"500\"", statusStrip);
+        Assert.Contains("ToolTip=\"{Binding OutputDirectory}\"", statusStrip);
     }
 
     [Fact]
