@@ -522,10 +522,87 @@ public partial class MainViewModel
 
         OnPropertyChanged(nameof(CurrentTaskTitle));
         OnPropertyChanged(nameof(CurrentTaskDetail));
+        OnPropertyChanged(nameof(TaskFailureRepairSummaryText));
+        OnPropertyChanged(nameof(TaskFailureRepairNextStepText));
+        OnPropertyChanged(nameof(TaskFailureRepairTooltip));
+        OnPropertyChanged(nameof(HasTaskFailureRepairs));
+        OnPropertyChanged(nameof(HasRetryableTaskFailureRepairs));
+        OnPropertyChanged(nameof(FailedOrCancelledTaskCount));
+        OnPropertyChanged(nameof(RetryableFailedTaskCount));
         OnPropertyChanged(nameof(TaskTimelineHint));
         RefreshDiagnosticTabs();
         RefreshTimelinePresentation();
+        RetryAllFailedTasksCommand.NotifyCanExecuteChanged();
         RetryOutputResultCommand.NotifyCanExecuteChanged();
+    }
+
+    public int FailedOrCancelledTaskCount => Tasks.Count(t =>
+        t.Status is Core.Enums.TaskStatus.Failed or Core.Enums.TaskStatus.Cancelled);
+
+    public int RetryableFailedTaskCount => Tasks.Count(t => t.CanRetryRender);
+
+    public bool HasTaskFailureRepairs => FailedOrCancelledTaskCount > 0;
+
+    public bool HasRetryableTaskFailureRepairs => RetryableFailedTaskCount > 0;
+
+    public string TaskFailureRepairSummaryText
+    {
+        get
+        {
+            var failedOrCancelledCount = FailedOrCancelledTaskCount;
+            if (failedOrCancelledCount == 0)
+                return "队列暂无失败项。";
+
+            var retryableCount = RetryableFailedTaskCount;
+            if (retryableCount == failedOrCancelledCount)
+                return $"检测到 {failedOrCancelledCount} 个失败/取消任务，均可重新加入待渲染队列。";
+
+            if (retryableCount > 0)
+                return $"检测到 {failedOrCancelledCount} 个失败/取消任务，其中 {retryableCount} 个可批量重试。";
+
+            return $"检测到 {failedOrCancelledCount} 个失败/取消任务，但缺少可重试的生成计划。";
+        }
+    }
+
+    public string TaskFailureRepairNextStepText
+    {
+        get
+        {
+            if (FailedOrCancelledTaskCount == 0)
+                return "渲染失败后，这里会汇总原因和可执行修复入口。";
+
+            if (RetryableFailedTaskCount > 0)
+                return "先按失败摘要修复路径、磁盘或编码问题，再批量重试并点击开始渲染。";
+
+            return "这些任务没有保留 MixPlan，请重新生成任务列表后再渲染。";
+        }
+    }
+
+    public string TaskFailureRepairTooltip
+    {
+        get
+        {
+            var failures = Tasks
+                .Where(t => t.Status is Core.Enums.TaskStatus.Failed or Core.Enums.TaskStatus.Cancelled)
+                .Take(5)
+                .Select(t =>
+                {
+                    var fileName = Path.GetFileName(t.OutputPath);
+                    var nextStep = string.IsNullOrWhiteSpace(t.UserFacingFailureNextStepText)
+                        ? "重新生成任务或查看高级诊断。"
+                        : t.UserFacingFailureNextStepText;
+                    return $"{fileName}: {nextStep}";
+                })
+                .ToList();
+
+            if (failures.Count == 0)
+                return TaskFailureRepairNextStepText;
+
+            if (FailedOrCancelledTaskCount > failures.Count)
+                failures.Add($"还有 {FailedOrCancelledTaskCount - failures.Count} 个失败项未展开。");
+
+            return string.Join(Environment.NewLine, failures);
+        }
     }
 
     private void RefreshDiagnosticTabs()
@@ -1205,6 +1282,36 @@ public partial class MainViewModel
         if (retryTask is not { CanRetryRender: true })
             return;
 
+        ResetTaskForRetry(retryTask);
+        SelectedTask = retryTask;
+        CapacityStatusText = $"已将 {Path.GetFileName(retryTask.OutputPath)} 重新加入待渲染队列。";
+        Log($"任务已重新加入待渲染队列: {retryTask.TaskId}");
+        RefreshTaskDashboard();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRetryAllFailedTasks))]
+    private void RetryAllFailedTasks()
+    {
+        var retryTasks = Tasks.Where(t => t.CanRetryRender).ToList();
+        if (retryTasks.Count == 0)
+            return;
+
+        foreach (var task in retryTasks)
+            ResetTaskForRetry(task);
+
+        SelectedTask = retryTasks[0];
+        CapacityStatusText = $"已将 {retryTasks.Count} 个失败/取消任务重新加入待渲染队列；点击开始渲染后执行。";
+        Log($"失败任务已批量重新加入待渲染队列: {retryTasks.Count}");
+        RefreshTaskDashboard();
+    }
+
+    private bool CanRetryAllFailedTasks()
+    {
+        return RetryableFailedTaskCount > 0;
+    }
+
+    private static void ResetTaskForRetry(MixTask retryTask)
+    {
         retryTask.Status = Core.Enums.TaskStatus.Pending;
         retryTask.ProgressPercent = 0;
         retryTask.ErrorMessage = null;
@@ -1213,10 +1320,6 @@ public partial class MainViewModel
         retryTask.OutputValidationAuditPath = null;
         retryTask.RetryCount = 0;
         retryTask.CancellationTokenSource = null;
-        SelectedTask = retryTask;
-        CapacityStatusText = $"已将 {Path.GetFileName(retryTask.OutputPath)} 重新加入待渲染队列。";
-        Log($"任务已重新加入待渲染队列: {retryTask.TaskId}");
-        RefreshTaskDashboard();
     }
 
     [RelayCommand(CanExecute = nameof(CanRetryOutputResult))]

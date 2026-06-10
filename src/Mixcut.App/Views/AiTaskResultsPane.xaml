@@ -641,6 +641,7 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="32" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="104" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
@@ -666,6 +667,44 @@
                                 </StackPanel>
                             </Grid>
                             <Border Grid.Row="1"
+                                    Background="#661C1014"
+                                    BorderBrush="#5E2A3440"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="9,7"
+                                    Margin="0,6,0,8"
+                                    Visibility="{Binding HasTaskFailureRepairs, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="{Binding TaskFailureRepairTooltip}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding TaskFailureRepairSummaryText}"
+                                                   Foreground="{StaticResource WorkbenchRed}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding TaskFailureRepairNextStepText}"
+                                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                   FontSize="10"
+                                                   Margin="0,3,0,0"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource Component.PrimaryButton}"
+                                            Height="26"
+                                            Padding="10,0"
+                                            Margin="10,0,0,0"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding RetryAllFailedTasksCommand}"
+                                            ToolTip="将所有仍保留生成计划的失败/取消任务重新加入待渲染队列">
+                                        <TextBlock Text="批量重试" FontSize="10.5" />
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <Border Grid.Row="2"
                                     Background="#790A1118"
                                     BorderBrush="#1F3140"
                                     BorderThickness="1"
@@ -820,7 +859,7 @@
                                     </Grid>
                                 </Grid>
                             </Border>
-                                                        <Grid Grid.Row="2" Margin="0,4,0,0">
+                                                        <Grid Grid.Row="3" Margin="0,4,0,0">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
                                     <ItemsControl ItemsSource="{Binding DesignTaskSamples}"

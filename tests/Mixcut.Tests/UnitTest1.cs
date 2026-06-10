@@ -4343,6 +4343,21 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_ShowsBatchFailureRepairEntry()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Visibility=\"{Binding HasTaskFailureRepairs", pane);
+        Assert.Contains("Text=\"{Binding TaskFailureRepairSummaryText}\"", pane);
+        Assert.Contains("Text=\"{Binding TaskFailureRepairNextStepText}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding TaskFailureRepairTooltip}\"", pane);
+        Assert.Contains("Command=\"{Binding RetryAllFailedTasksCommand}\"", pane);
+        Assert.Contains("Text=\"批量重试\"", pane);
+        Assert.Contains("ToolTip=\"将所有仍保留生成计划的失败/取消任务重新加入待渲染队列\"", pane);
+    }
+
+    [Fact]
     public void MainViewModel_RetryFailedTask_RequeuesFailedTask()
     {
         using var vm = new MainViewModel();
@@ -4375,6 +4390,75 @@ public class P0P1CleanupTests
         Assert.Same(task, vm.SelectedTask);
         Assert.Contains("重新加入待渲染队列", vm.CapacityStatusText);
         Assert.False(task.CanRetryRender);
+    }
+
+    [Fact]
+    public void MainViewModel_RetryAllFailedTasks_RequeuesOnlyRetryableFailures()
+    {
+        using var vm = new MainViewModel();
+        var failed = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "failed-batch.mp4"),
+            MixPlan = new MixPlan { ContentProfile = "TestProfile" },
+            Status = Mixcut.Core.Enums.TaskStatus.Failed,
+            ProgressPercent = 90,
+            ErrorMessage = "ffmpeg failed",
+            ErrorCode = "FFMPEG_FAILED",
+            QualityCheck = new QualityCheckResult { Status = QualityCheckStatus.Failed },
+            OutputValidationAuditPath = Path.Combine(Path.GetTempPath(), "failed-batch-audit.json"),
+            RetryCount = 2
+        };
+        var cancelled = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "cancelled-batch.mp4"),
+            MixPlan = new MixPlan { ContentProfile = "TestProfile" },
+            Status = Mixcut.Core.Enums.TaskStatus.Cancelled,
+            ProgressPercent = 33,
+            ErrorMessage = "user cancelled",
+            RetryCount = 1
+        };
+        var noPlan = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "no-plan.mp4"),
+            Status = Mixcut.Core.Enums.TaskStatus.Failed,
+            ErrorMessage = "missing plan"
+        };
+        var succeeded = new MixTask
+        {
+            OutputPath = Path.Combine(Path.GetTempPath(), "ok.mp4"),
+            MixPlan = new MixPlan { ContentProfile = "TestProfile" },
+            Status = Mixcut.Core.Enums.TaskStatus.Succeeded
+        };
+        vm.Tasks.Add(failed);
+        vm.Tasks.Add(cancelled);
+        vm.Tasks.Add(noPlan);
+        vm.Tasks.Add(succeeded);
+
+        Assert.True(vm.RetryAllFailedTasksCommand.CanExecute(null));
+        Assert.Equal(3, vm.FailedOrCancelledTaskCount);
+        Assert.Equal(2, vm.RetryableFailedTaskCount);
+        Assert.True(vm.HasTaskFailureRepairs);
+        Assert.True(vm.HasRetryableTaskFailureRepairs);
+        Assert.Contains("2 个可批量重试", vm.TaskFailureRepairSummaryText);
+
+        vm.RetryAllFailedTasksCommand.Execute(null);
+
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Pending, failed.Status);
+        Assert.Equal(0, failed.ProgressPercent);
+        Assert.Null(failed.ErrorMessage);
+        Assert.Null(failed.ErrorCode);
+        Assert.Null(failed.QualityCheck);
+        Assert.Null(failed.OutputValidationAuditPath);
+        Assert.Equal(0, failed.RetryCount);
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Pending, cancelled.Status);
+        Assert.Equal(0, cancelled.ProgressPercent);
+        Assert.Null(cancelled.ErrorMessage);
+        Assert.Equal(0, cancelled.RetryCount);
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Failed, noPlan.Status);
+        Assert.Equal(Mixcut.Core.Enums.TaskStatus.Succeeded, succeeded.Status);
+        Assert.Same(failed, vm.SelectedTask);
+        Assert.Contains("2 个失败/取消任务", vm.CapacityStatusText);
+        Assert.False(vm.RetryAllFailedTasksCommand.CanExecute(null));
     }
 
     [Fact]
