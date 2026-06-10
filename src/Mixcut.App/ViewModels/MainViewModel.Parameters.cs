@@ -64,6 +64,11 @@ public partial class MainViewModel
         SaveIntSetting(nameof(DebugLogModeIndex), value);
     }
 
+    partial void OnSelectedAudioLibraryAssetChanged(AudioLibraryAssetItem? value)
+    {
+        UseSelectedAudioLibraryAssetAsBgmCommand.NotifyCanExecuteChanged();
+    }
+
     partial void OnMinSegmentDurationSecondsChanged(double value)
     {
         RefreshCapacityEstimate();
@@ -594,7 +599,10 @@ public partial class MainViewModel
         }
     }
 
-    [RelayCommand]
+    private bool CanUseSelectedAudioLibraryAssetAsBgm()
+        => SelectedAudioLibraryAsset is { Type: AudioAssetType.Bgm, FileExists: true };
+
+    [RelayCommand(CanExecute = nameof(CanUseSelectedAudioLibraryAssetAsBgm))]
     private void UseSelectedAudioLibraryAssetAsBgm()
     {
         var selected = SelectedAudioLibraryAsset;
@@ -607,6 +615,12 @@ public partial class MainViewModel
         if (selected.Type != AudioAssetType.Bgm)
         {
             AudioLibraryManagerStatusText = "只有 BGM 类型的资产可以设为目标模式手动 BGM。";
+            return;
+        }
+
+        if (!selected.FileExists)
+        {
+            AudioLibraryManagerStatusText = "当前 BGM 文件缺失，无法设为目标模式手动 BGM。";
             return;
         }
 

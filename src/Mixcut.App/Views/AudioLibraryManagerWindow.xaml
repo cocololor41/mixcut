@@ -209,32 +209,41 @@
             <Border Grid.Column="2"
                     Style="{StaticResource WorkbenchPanelBorder}"
                     Padding="14">
-                <StackPanel>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
                     <TextBlock Text="资产详情"
                                FontSize="15"
                                FontWeight="SemiBold"
                                Margin="0,0,0,10" />
-                    <Border Background="#101923"
-                            BorderBrush="{Binding SelectedAudioLibraryAsset.StatusBrushHex}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="12"
-                            MinHeight="118">
+                    <ScrollViewer Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  CanContentScroll="False">
                         <StackPanel>
-                            <TextBlock Text="{Binding SelectedAudioLibraryAsset.FileName}"
-                                       FontSize="15"
-                                       FontWeight="SemiBold"
-                                       TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding SelectedAudioLibraryAsset.Summary}"
-                                       Foreground="{StaticResource Brush.TextSecondary}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,6,0,0" />
-                            <TextBlock Text="{Binding SelectedAudioLibraryAsset.FilePath}"
-                                       Foreground="{StaticResource Brush.TextMuted}"
-                                       TextWrapping="Wrap"
-                                       Margin="0,8,0,0" />
-                        </StackPanel>
-                    </Border>
+                            <Border Background="#101923"
+                                    BorderBrush="{Binding SelectedAudioLibraryAsset.StatusBrushHex}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="12"
+                                    MinHeight="118">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding SelectedAudioLibraryAsset.FileName}"
+                                               FontSize="15"
+                                               FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding SelectedAudioLibraryAsset.Summary}"
+                                               Foreground="{StaticResource Brush.TextSecondary}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,6,0,0" />
+                                    <TextBlock Text="{Binding SelectedAudioLibraryAsset.FilePath}"
+                                               Foreground="{StaticResource Brush.TextMuted}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Border>
 
                     <Grid Margin="0,14,0,0">
                         <Grid.ColumnDefinitions>
@@ -274,11 +283,13 @@
                                 Command="{Binding UseSelectedAudioLibraryAssetAsBgmCommand}" />
                     </UniformGrid>
 
-                    <TextBlock Text="SFX 和 Voice 当前由目标模式自动匹配；BGM 可在这里手动指定。"
+                    <TextBlock Text="只有文件存在的 BGM 可手动指定；SFX 和 Voice 当前由目标模式自动匹配。"
                                Foreground="{StaticResource Brush.TextMuted}"
                                TextWrapping="Wrap"
                                Margin="0,12,0,0" />
-                </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
         </Grid>
 

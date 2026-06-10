@@ -5336,6 +5336,88 @@ public class P0P1CleanupTests
         Assert.Contains("Content=\"清理缺失\"", window);
         Assert.Contains("Command=\"{Binding ClearMissingAudioLibraryAssetsCommand}\"", window);
         Assert.Contains("ToolTip=\"移除音频库索引中已经找不到文件的记录\"", window);
+        Assert.Contains("Command=\"{Binding UseSelectedAudioLibraryAssetAsBgmCommand}\"", window);
+        Assert.Contains("<ScrollViewer Grid.Row=\"1\"", window);
+        Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", window);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Disabled\"", window);
+        Assert.Contains("只有文件存在的 BGM 可手动指定", window);
+    }
+
+    [Fact]
+    public async Task UseSelectedAudioLibraryAssetAsBgmCommand_EnabledOnlyForExistingBgm()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "BGM", "Brand"));
+            Directory.CreateDirectory(Path.Combine(root, "SFX", "Hit"));
+            Directory.CreateDirectory(Path.Combine(root, "Voice", "CTA"));
+            var bgmPath = Path.Combine(root, "BGM", "Brand", "bright.mp3");
+            var sfxPath = Path.Combine(root, "SFX", "Hit", "hit.wav");
+            var voicePath = Path.Combine(root, "Voice", "CTA", "cta.m4a");
+            await File.WriteAllTextAsync(bgmPath, "fake bgm");
+            await File.WriteAllTextAsync(sfxPath, "fake sfx");
+            await File.WriteAllTextAsync(voicePath, "fake voice");
+            await File.WriteAllTextAsync(Path.Combine(root, "audio-library.json"), """
+            [
+              {
+                "id": "bgm_bright",
+                "filePath": "BGM/Brand/bright.mp3",
+                "type": "Bgm",
+                "license": "CommercialAllowed"
+              },
+              {
+                "id": "bgm_missing",
+                "filePath": "BGM/Brand/missing.mp3",
+                "type": "Bgm",
+                "license": "CommercialAllowed"
+              },
+              {
+                "id": "sfx_hit",
+                "filePath": "SFX/Hit/hit.wav",
+                "type": "Sfx",
+                "license": "UserProvided"
+              },
+              {
+                "id": "voice_cta",
+                "filePath": "Voice/CTA/cta.m4a",
+                "type": "Voice",
+                "license": "UserProvided"
+              }
+            ]
+            """);
+
+            using var vm = new MainViewModel { AudioLibraryRoot = root };
+            await vm.ScanAudioLibraryCommand.ExecuteAsync(null);
+
+            var existingBgm = Assert.Single(vm.AudioLibraryItems, item => item.Id == "bgm_bright");
+            var missingBgm = Assert.Single(vm.AudioLibraryItems, item => item.Id == "bgm_missing");
+            var sfx = Assert.Single(vm.AudioLibraryItems, item => item.Id == "sfx_hit");
+            var voice = Assert.Single(vm.AudioLibraryItems, item => item.Id == "voice_cta");
+
+            vm.SelectedAudioLibraryAsset = null;
+            Assert.False(vm.UseSelectedAudioLibraryAssetAsBgmCommand.CanExecute(null));
+            vm.SelectedAudioLibraryAsset = missingBgm;
+            Assert.False(vm.UseSelectedAudioLibraryAssetAsBgmCommand.CanExecute(null));
+            vm.SelectedAudioLibraryAsset = sfx;
+            Assert.False(vm.UseSelectedAudioLibraryAssetAsBgmCommand.CanExecute(null));
+            vm.SelectedAudioLibraryAsset = voice;
+            Assert.False(vm.UseSelectedAudioLibraryAssetAsBgmCommand.CanExecute(null));
+
+            vm.SelectedAudioLibraryAsset = existingBgm;
+            Assert.True(vm.UseSelectedAudioLibraryAssetAsBgmCommand.CanExecute(null));
+
+            vm.UseSelectedAudioLibraryAssetAsBgmCommand.Execute(null);
+
+            Assert.True(vm.EnableBgmMix);
+            Assert.True(vm.TargetAutoBgmEnabled);
+            Assert.Equal("bgm_bright", vm.TargetBgmAssetOptions[vm.TargetBgmAssetIndex].AssetId);
+            Assert.Contains("已将 bright.mp3 设为目标模式手动 BGM", vm.AudioLibraryManagerStatusText);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
