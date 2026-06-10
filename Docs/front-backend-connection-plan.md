@@ -90,7 +90,7 @@
 | G-23 | 长视频候选生成和加入任务 | 用户功能 | 旧 `TasksPanel` 有候选 Tab 和命令；新工作台 `AiTaskResultsPane` 已接目标时长、生成候选、加入任务、带缩略图候选列表、状态文案和候选预览按钮 | `ShortVideoCandidateService`、`GenerateLongVideoCandidates`、`AddLongVideoCandidatesToTasks`、`PreviewShortVideoCandidateCommand` 已存在；候选生成后会尽量用 FFmpeg 抽取候选起点帧到 `candidate-thumbnails`，失败时保留文本候选不阻断加入任务；候选预览复用播放器按 `SourcePath` 和 `StartSeconds` 跳到源视频起点 | 已迁移到新 AI 结果面板；候选可显示源文件、时间段、评分、原因、候选缩略图，并可直接从候选起点预览 | 已完成并有 XAML/ViewModel 测试 |
 | G-24 | 封面抽帧/导出/推荐封面 | 用户功能 | 旧 `ParametersPanel` 有按钮和预览；新工作台 `PreviewTimelinePane` 可抽取当前预览帧，`AiTaskResultsPane` 已接封面平台、标题、抽帧、推荐、导出、全屏检查、候选列表和预览状态；全屏封面检查窗口已叠加平台安全区 | `ExtractCoverFrameCommand`、`ExportCoverImageCommand`、`GenerateCoverCandidatesCommand`、`OpenCoverPreviewCommand`、`PlatformSafeAreaOverlays` 已存在；`HasOpenableCoverImage` 确保只有真实封面文件可打开检查窗口；全屏检查复用平台预览尺寸和安全区 Canvas 坐标 | 已接通；封面工具可从预览区和结果区进入，用户可全屏检查当前封面及平台遮挡区 | 已完成并有 XAML/ViewModel 测试 |
 | D-01 | 完整 OutputPlanAudit JSON | Debug 功能 | 旧诊断 Tab 和新 AI 面板可打开最近 audit，但只是 Explorer 定位文件 | `OutputPlanAuditService`、`LogManager.WriteAuditJson` 已存在 | Debug 能力可达，但不应替代用户解释页 | 保留在高级诊断；另做用户层生成解释页 |
-| D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台结果卡保留“审计”按钮打开完整 JSON，同时展示 `OutputValidationUserSummaryText` 和 `OutputValidationUserDetailText` 用户层摘要 | `OutputValidationAuditService` 已存在；`OutputVideoInfo` 已把质量状态、目标模式验证、音频/语义/slot 摘要转成用户可读详情 | Debug 文件可达，用户层摘要已接通 | 完整 JSON 保留高级入口；后续可做独立验证详情窗口 |
+| D-02 | 完整 OutputValidationAudit JSON | Debug 功能 | 旧结果表有 Audit 打开按钮；新工作台结果卡保留“审计”按钮打开完整 JSON，同时展示 `OutputValidationUserSummaryText` 和 `OutputValidationUserDetailText` 用户层摘要 | `OutputValidationAuditService` 已存在；`OutputVideoInfo` 已把质量状态、目标模式验证、音频/语义/slot 摘要转成用户可读详情 | Debug 文件可达，用户层摘要已接通 | 完整 JSON 保留高级入口；独立质量详情窗口已完成，后续只继续细化内容，不再回退为只看 JSON |
 | D-03 | 诊断包导出、日志目录、清理日志 | Debug 功能 | 新旧 UI 诊断区均有导出诊断包、定位最近诊断包、打开日志目录和清理日志入口，并显示高级诊断维护状态与下一步说明 | `DiagnosticsCollector.CreateZip`、`LogManager.Cleanup` 已存在；`LastDiagnosticsPackagePath`、`HasDiagnosticsPackage`、`DiagnosticsMaintenanceStatusText`、`DiagnosticsMaintenanceNextStepText` 将最近诊断包和清理策略转成可绑定状态 | 高级诊断区状态、最近诊断包定位和清理策略说明已接通；不进入普通用户主流程 | 已完成并有 XAML 绑定和命令启用测试；普通用户解释仍走生成解释/失败建议，不依赖完整诊断包 |
 | D-04 | FFmpeg 原始日志 | Debug 功能 | 旧 `TasksPanel` 有 FFmpeg Tab；新工作台日志区已显示当前任务 `SelectedFfmpegLog` 卡片，保留“日志目录”打开完整文件，并提供“复制尾部”按钮；无真实工作流消息时只显示明确空态，不再显示设计样例日志 | `LogManager.LogFfmpegRaw`、`FlushFfmpegLog`、`SelectedFfmpegLog`、`CopySelectedFfmpegLogTailCommand` 已存在 | Debug 能力已从旧面板迁入新工作台；完整文件仍走日志目录，问题报告可直接粘贴日志尾部；空日志状态不会伪装成真实诊断记录 | 已完成并有 XAML/ViewModel 测试、日志空态防样例回流测试；复制内容限制为当前日志尾部，避免把整份大日志写入剪贴板 |
 | D-05 | A/B OutputPlanEvaluation 报告 | Debug 功能 | 新工作台日志/诊断区“A/B 报告”入口已打开结构化高级评估窗口，展示 variants、comparisons、Profile 分、音频匹配率、fallback、重复、语音切断、推荐结论和同目录跨报告历史趋势；窗口内仍可定位完整 JSON | `OutputPlanEvaluationService`、`OutputPlanEvaluationReportService` 已存在；`WriteOutputPlanEvaluationReport` 写入后刷新 `LastOutputPlanEvaluationReportPath`，`OutputPlanEvaluationReportViewModel` 读取报告并从同目录加载历史报告转成只读诊断视图 | Debug 报告和跨报告趋势可从主工作台高级诊断区结构化查看；仍不进入普通用户主流程 | 已完成高级评估页、历史趋势摘要和历史列表，并有 ViewModel/XAML 测试 |
@@ -120,7 +120,7 @@
 
 - 图片素材库。
 - 新建项目、项目文件、自动保存。
-- 撤销/重做命令栈。
+- 全应用撤销/重做命令栈。
 - 首页、账户、云存储状态。
 - 转场/特效编辑轨道。
 - 推荐方案、一键智能生成。

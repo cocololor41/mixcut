@@ -4780,6 +4780,19 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void FrontBackendConnectionPlan_DoesNotLeaveStaleUndoOrValidationWindowTodo()
+    {
+        var plan = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "Docs",
+            "front-backend-connection-plan.md")));
+
+        Assert.DoesNotContain("- 撤销/重做命令栈。", plan);
+        Assert.DoesNotContain("后续可做独立验证详情窗口", plan);
+        Assert.Contains("- 全应用撤销/重做命令栈。", plan);
+        Assert.Contains("独立质量详情窗口已完成，后续只继续细化内容，不再回退为只看 JSON", plan);
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(
