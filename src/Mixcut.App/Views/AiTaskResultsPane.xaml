@@ -228,7 +228,10 @@
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center" />
                             </Grid>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Top">
+                            <ScrollViewer Grid.Column="1"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel>
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -360,6 +363,7 @@
                                             <RowDefinition Height="26" />
                                             <RowDefinition Height="26" />
                                             <RowDefinition Height="26" />
+                                            <RowDefinition Height="26" />
                                         </Grid.RowDefinitions>
                                         <TextBlock Text="主题" Foreground="{StaticResource WorkbenchTextMuted}" FontSize="10" VerticalAlignment="Center" />
                                         <ComboBox Grid.Column="1"
@@ -470,6 +474,36 @@
                                                     ToolTip="管理已保存的策略预设">
                                                 <TextBlock Text="管" FontSize="10" />
                                             </Button>
+                                        </Grid>
+                                        <TextBlock Grid.Row="5"
+                                                   Text="转场时长"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   VerticalAlignment="Center" />
+                                        <Grid Grid.Row="5"
+                                              Grid.Column="1"
+                                              Grid.ColumnSpan="3"
+                                              ToolTip="设置自动生成转场提示的最短和最长时长，生成计划和渲染都会使用该范围">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Height="22"
+                                                     FontSize="10"
+                                                     VerticalContentAlignment="Center"
+                                                     Text="{Binding TransitionDurationMin, UpdateSourceTrigger=PropertyChanged}" />
+                                            <TextBlock Grid.Column="1"
+                                                       Text="-"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="10"
+                                                       HorizontalAlignment="Center"
+                                                       VerticalAlignment="Center" />
+                                            <TextBox Grid.Column="2"
+                                                     Height="22"
+                                                     FontSize="10"
+                                                     VerticalContentAlignment="Center"
+                                                     Text="{Binding TransitionDurationMax, UpdateSourceTrigger=PropertyChanged}" />
                                         </Grid>
                                     </Grid>
                                     <Expander Header="高级降级明细"
@@ -634,6 +668,7 @@
                                     </Button>
                                 </UniformGrid>
                             </StackPanel>
+                            </ScrollViewer>
                         </Grid>
                     </Border>
 

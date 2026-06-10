@@ -4410,6 +4410,14 @@ public class P0P1CleanupTests
         Assert.Contains("ItemsSource=\"{Binding LocalAiPolicyProviderFallbacks}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding StylePresetNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding StylePresetIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TransitionTypeNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding TransitionTypeIndex}\"", pane);
+        Assert.Contains("Value=\"{Binding TransitionProbability}\"", pane);
+        Assert.Contains("Text=\"{Binding TransitionDurationMin, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("Text=\"{Binding TransitionDurationMax, UpdateSourceTrigger=PropertyChanged}\"", pane);
+        Assert.Contains("设置自动生成转场提示的最短和最长时长", pane);
+        Assert.Contains("<ScrollViewer Grid.Column=\"1\"", pane);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Disabled\"", pane);
         Assert.Contains("Command=\"{Binding SaveStrategyPresetCommand}\"", pane);
         Assert.Contains("Command=\"{Binding ManageStrategyPresetsCommand}\"", pane);
         Assert.Contains("IsChecked=\"{Binding TargetAutoBgmEnabled}\"", pane);
