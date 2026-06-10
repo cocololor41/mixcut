@@ -2474,6 +2474,57 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void ClearMissingMaterials_RemovesMissingVideoAndAudioReferences()
+    {
+        using var vm = new MainViewModel();
+        var existingPath = Assembly.GetExecutingAssembly().Location;
+        var missingVideo = new MediaInfo
+        {
+            FileName = "missing.mp4",
+            Path = @"C:\__mixcut_missing_video__.mp4",
+            IsFavorite = true
+        };
+        var validVideo = new MediaInfo
+        {
+            FileName = Path.GetFileName(existingPath),
+            Path = existingPath
+        };
+        var missingAudio = new AudioAsset
+        {
+            Title = "missing",
+            LocalPath = @"C:\__mixcut_missing_audio__.mp3",
+            IsFavorite = true
+        };
+        var validAudio = new AudioAsset
+        {
+            Title = "valid",
+            LocalPath = existingPath
+        };
+
+        vm.VideoMaterials.Add(missingVideo);
+        vm.VideoMaterials.Add(validVideo);
+        vm.AudioMaterials.Add(missingAudio);
+        vm.AudioMaterials.Add(validAudio);
+
+        Assert.Equal(2, vm.MissingMaterialReferenceCount);
+        Assert.True(vm.HasMissingMaterialReferences);
+        Assert.True(vm.ClearMissingMaterialsCommand.CanExecute(null));
+        Assert.Contains("2", vm.MissingMaterialReferenceText);
+
+        vm.ClearMissingMaterialsCommand.Execute(null);
+
+        Assert.Single(vm.VideoMaterials);
+        Assert.Equal(validVideo, vm.VideoMaterials[0]);
+        Assert.Single(vm.AudioMaterials);
+        Assert.Equal(validAudio, vm.AudioMaterials[0]);
+        Assert.Equal(0, vm.MissingMaterialReferenceCount);
+        Assert.False(vm.HasMissingMaterialReferences);
+        Assert.False(vm.ClearMissingMaterialsCommand.CanExecute(null));
+        Assert.Single(vm.FilteredVideoMaterials);
+        Assert.Single(vm.FilteredAudioMaterials);
+    }
+
+    [Fact]
     public async Task ScanAudioLibraryCommand_UpdatesCountsAndStatus()
     {
         var root = CreateTempDirectory();
@@ -4838,6 +4889,10 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding UnfavoriteFilteredMaterialsCommand}\"", pane);
         Assert.Contains("Content=\"收藏结果\"", pane);
         Assert.Contains("Content=\"取消收藏\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasMissingMaterialReferences", pane);
+        Assert.Contains("Text=\"{Binding MissingMaterialReferenceText}\"", pane);
+        Assert.Contains("Command=\"{Binding ClearMissingMaterialsCommand}\"", pane);
+        Assert.Contains("ToolTip=\"移除素材库中已经找不到文件的视频和音频引用，不删除真实文件\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialFilterSummaryText}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding FilteredVideoMaterials}\"", pane);

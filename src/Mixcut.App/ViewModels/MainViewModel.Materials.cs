@@ -61,6 +61,15 @@ public partial class MainViewModel
 
     public bool HasMaterialImportFeedback => MaterialImportFeedbackItems.Count > 0;
 
+    public int MissingMaterialReferenceCount =>
+        VideoMaterials.Count(IsMissingVideoMaterial) + AudioMaterials.Count(IsMissingAudioMaterial);
+
+    public bool HasMissingMaterialReferences => MissingMaterialReferenceCount > 0;
+
+    public string MissingMaterialReferenceText => HasMissingMaterialReferences
+        ? $"发现 {MissingMaterialReferenceCount} 个文件缺失的素材引用"
+        : "当前素材引用正常";
+
     public string MaterialImportFeedbackSummaryText => BuildMaterialImportFeedbackSummaryText();
 
     public string VideoMaterialEmptyText => string.IsNullOrWhiteSpace(MaterialSearchText)
@@ -81,6 +90,7 @@ public partial class MainViewModel
         ApplyMaterialFavoriteState();
         RefreshFilteredMaterials();
         RefreshMaterialImportFeedbackState();
+        RefreshMissingMaterialReferenceState();
     }
 
     private void DetachMaterialCollectionObservers()
@@ -97,6 +107,7 @@ public partial class MainViewModel
 
         newValue.CollectionChanged += OnMaterialCollectionChanged;
         HasVideoMaterials = newValue.Count > 0;
+        RefreshMissingMaterialReferenceState();
         RefreshFilteredMaterials();
         NotifyAnalysisQueueUserStatusChanged();
     }
@@ -108,6 +119,7 @@ public partial class MainViewModel
 
         newValue.CollectionChanged += OnMaterialCollectionChanged;
         HasAudioMaterials = newValue.Count > 0;
+        RefreshMissingMaterialReferenceState();
         RefreshFilteredMaterials();
     }
 
@@ -116,6 +128,7 @@ public partial class MainViewModel
         ApplyMaterialFavoriteState();
         HasVideoMaterials = VideoMaterials.Count > 0;
         HasAudioMaterials = AudioMaterials.Count > 0;
+        RefreshMissingMaterialReferenceState();
         RefreshFilteredMaterials();
         NotifyAnalysisQueueUserStatusChanged();
     }
@@ -142,6 +155,14 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(MaterialImportFeedbackSummaryText));
     }
 
+    private void RefreshMissingMaterialReferenceState()
+    {
+        OnPropertyChanged(nameof(MissingMaterialReferenceCount));
+        OnPropertyChanged(nameof(HasMissingMaterialReferences));
+        OnPropertyChanged(nameof(MissingMaterialReferenceText));
+        ClearMissingMaterialsCommand.NotifyCanExecuteChanged();
+    }
+
     private string BuildMaterialImportFeedbackSummaryText()
     {
         var count = MaterialImportFeedbackItems.Count;
@@ -159,6 +180,47 @@ public partial class MainViewModel
     {
         MaterialImportFeedbackItems.Clear();
     }
+
+    private bool CanClearMissingMaterials() => HasMissingMaterialReferences;
+
+    [RelayCommand(CanExecute = nameof(CanClearMissingMaterials))]
+    private void ClearMissingMaterials()
+    {
+        var missingVideos = VideoMaterials.Where(IsMissingVideoMaterial).ToList();
+        var missingAudios = AudioMaterials.Where(IsMissingAudioMaterial).ToList();
+        if (missingVideos.Count == 0 && missingAudios.Count == 0)
+        {
+            RefreshMissingMaterialReferenceState();
+            return;
+        }
+
+        foreach (var item in missingVideos)
+        {
+            UpdateFavoriteSet(_favoriteVideoMaterialKeys, item.Path, isFavorite: false);
+            VideoMaterials.Remove(item);
+        }
+
+        foreach (var item in missingAudios)
+        {
+            UpdateFavoriteSet(_favoriteAudioMaterialKeys, item.LocalPath, isFavorite: false);
+            AudioMaterials.Remove(item);
+        }
+
+        SaveFavoriteSet(FavoriteVideoMaterialsSettingKey, _favoriteVideoMaterialKeys);
+        SaveFavoriteSet(FavoriteAudioMaterialsSettingKey, _favoriteAudioMaterialKeys);
+        HasVideoMaterials = VideoMaterials.Count > 0;
+        HasAudioMaterials = AudioMaterials.Count > 0;
+        RefreshMissingMaterialReferenceState();
+        RefreshFilteredMaterials();
+        RefreshCapacityEstimate();
+        Log($"已清理缺失素材引用: 视频 {missingVideos.Count} 个，音频 {missingAudios.Count} 个");
+    }
+
+    private static bool IsMissingVideoMaterial(MediaInfo item) =>
+        string.IsNullOrWhiteSpace(item.Path) || !File.Exists(item.Path);
+
+    private static bool IsMissingAudioMaterial(AudioAsset item) =>
+        string.IsNullOrWhiteSpace(item.LocalPath) || !File.Exists(item.LocalPath);
 
     private void AddMaterialImportFeedback(
         string kindText,

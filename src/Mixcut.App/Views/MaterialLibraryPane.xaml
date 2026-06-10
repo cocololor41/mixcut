@@ -177,18 +177,24 @@
 
                             <Grid Grid.Row="0">
                                 <TextBlock Text="素材库" Style="{StaticResource PanelTitleText}" VerticalAlignment="Center" />
-                                <Button Width="28"
-                                        Height="28"
-                                        HorizontalAlignment="Right"
-                                        VerticalAlignment="Center"
-                                        Style="{StaticResource Component.IconButton}"
-                                        Padding="0"
-                                        Visibility="Collapsed">
-                                    <Grid>
-                                        <TextBlock Text="&#xE711;" Style="{StaticResource SmallIconText}" FontSize="11" />
-                                        <TextBlock Style="{StaticResource TodoCornerMark}" />
-                                    </Grid>
-                                </Button>
+                                <StackPanel Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding HasMissingMaterialReferences, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding MissingMaterialReferenceText}"
+                                               Foreground="{StaticResource WorkbenchAmber}"
+                                               FontSize="11"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,8,0"
+                                               TextTrimming="CharacterEllipsis" />
+                                    <Button Content="清理缺失"
+                                            Height="24"
+                                            MinWidth="0"
+                                            Padding="8,0"
+                                            Style="{StaticResource StaticButton}"
+                                            Command="{Binding ClearMissingMaterialsCommand}"
+                                            ToolTip="移除素材库中已经找不到文件的视频和音频引用，不删除真实文件" />
+                                </StackPanel>
                             </Grid>
 
                             <Grid Grid.Row="1" VerticalAlignment="Center">
