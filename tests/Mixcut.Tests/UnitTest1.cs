@@ -3500,9 +3500,27 @@ public class P0P1CleanupTests
         Assert.Contains("Binding=\"{Binding CategorySourceText}\"", materials);
 
         Assert.Contains("Command=\"{Binding ExportDiagnosticsCommand}\"", tasks);
+        Assert.Contains("Text=\"{Binding DiagnosticsMaintenanceStatusText}\"", tasks);
+        Assert.Contains("Text=\"{Binding DiagnosticsMaintenanceNextStepText}\"", tasks);
+        Assert.Contains("Command=\"{Binding OpenLatestDiagnosticsPackageCommand}\"", tasks);
+        Assert.Contains("IsEnabled=\"{Binding HasDiagnosticsPackage}\"", tasks);
         Assert.Contains("Command=\"{Binding OpenLatestOutputPlanAuditCommand}\"", tasks);
         Assert.Contains("Command=\"{Binding DataContext.OpenOutputValidationAuditCommand", tasks);
         Assert.Contains("ItemsSource=\"{Binding TargetModeDiagnostics}\"", tasks);
+    }
+
+    [Fact]
+    public void AiTaskResultsPane_ExposesDiagnosticsMaintenanceState()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("Text=\"{Binding DiagnosticsMaintenanceStatusText}\"", pane);
+        Assert.Contains("Text=\"{Binding DiagnosticsMaintenanceNextStepText}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLatestDiagnosticsPackageCommand}\"", pane);
+        Assert.Contains("IsEnabled=\"{Binding HasDiagnosticsPackage}\"", pane);
+        Assert.Contains("Text=\"定位诊断包\"", pane);
+        Assert.Contains("ToolTip=\"高级诊断维护状态；普通生成流程不依赖完整诊断包\"", pane);
     }
 
     [Fact]
@@ -5075,6 +5093,33 @@ public class P0P1CleanupTests
 
             Assert.True(vm.HasOutputPlanEvaluationReport);
             Assert.True(vm.OpenLatestOutputPlanEvaluationReportCommand.CanExecute(null));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void OpenLatestDiagnosticsPackageCommand_EnabledOnlyWhenPackageExists()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var zipPath = Path.Combine(root, "mixcut-diagnostics.zip");
+            using var vm = new MainViewModel();
+
+            vm.LastDiagnosticsPackagePath = zipPath;
+            Assert.False(vm.HasDiagnosticsPackage);
+            Assert.False(vm.OpenLatestDiagnosticsPackageCommand.CanExecute(null));
+            Assert.Contains("出现异常时先导出诊断包", vm.DiagnosticsMaintenanceNextStepText);
+
+            File.WriteAllText(zipPath, "fake zip");
+            vm.LastDiagnosticsPackagePath = zipPath;
+
+            Assert.True(vm.HasDiagnosticsPackage);
+            Assert.True(vm.OpenLatestDiagnosticsPackageCommand.CanExecute(null));
+            Assert.Contains("可定位最近诊断包", vm.DiagnosticsMaintenanceNextStepText);
         }
         finally
         {

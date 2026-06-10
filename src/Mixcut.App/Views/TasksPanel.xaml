@@ -532,6 +532,25 @@
                             <TextBlock Text="{Binding CapacityStatusText}" Foreground="{StaticResource TextSecondary}"
                                        FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center"
                                        Margin="0,0,0,10" />
+                            <Border Background="{StaticResource CardBrush}"
+                                    BorderBrush="{StaticResource BorderSubtle}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10"
+                                    Margin="0,0,0,10"
+                                    ToolTip="高级诊断维护状态；普通生成流程不依赖完整诊断包">
+                                <StackPanel>
+                                    <TextBlock Text="{Binding DiagnosticsMaintenanceStatusText}"
+                                               Foreground="{StaticResource TextSecondary}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding DiagnosticsMaintenanceNextStepText}"
+                                               Foreground="{StaticResource TextMuted}"
+                                               FontSize="10"
+                                               TextWrapping="Wrap"
+                                               Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Border>
                             <TextBlock Text="目标模式诊断" Foreground="{StaticResource TextPrimary}"
                                        FontSize="12" FontWeight="SemiBold"
                                        Visibility="{Binding HasTargetModeDiagnostics, Converter={StaticResource BoolToVisibility}}"
@@ -553,6 +572,9 @@
                             </ListBox>
                             <Button Content="导出诊断包" Command="{Binding ExportDiagnosticsCommand}"
                                     Width="120" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                            <Button Content="定位诊断包" Command="{Binding OpenLatestDiagnosticsPackageCommand}"
+                                    IsEnabled="{Binding HasDiagnosticsPackage}"
+                                    Style="{StaticResource ButtonSecondary}" Width="120" HorizontalAlignment="Center" Margin="0,0,0,8" />
                             <Button Content="打开生成审计" Command="{Binding OpenLatestOutputPlanAuditCommand}"
                                     Style="{StaticResource ButtonSecondary}" Width="120" HorizontalAlignment="Center" Margin="0,0,0,8"
                                     Visibility="{Binding HasOutputPlanAudit, Converter={StaticResource BoolToVisibility}}" />

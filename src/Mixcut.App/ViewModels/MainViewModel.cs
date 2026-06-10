@@ -408,6 +408,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private string _lastOutputPlanEvaluationReportPath = string.Empty;
 
     [ObservableProperty]
+    private string _lastDiagnosticsPackagePath = string.Empty;
+
+    [ObservableProperty]
+    private string _diagnosticsMaintenanceStatusText = "高级诊断入口：可导出诊断包、打开日志目录或按保留策略清理日志。";
+
+    public bool HasDiagnosticsPackage => !string.IsNullOrWhiteSpace(LastDiagnosticsPackagePath) &&
+        File.Exists(LastDiagnosticsPackagePath);
+
+    public string DiagnosticsMaintenanceNextStepText => HasDiagnosticsPackage
+        ? "可定位最近诊断包并提交给技术支持；普通生成流程无需打开完整日志。"
+        : "出现异常时先导出诊断包；日常只需在日志目录或清理日志中维护。";
+
+    [ObservableProperty]
     private ObservableCollection<AudioLibraryAssetItem> _audioLibraryItems = new();
 
     private List<AudioLibraryAssetItem> _allAudioLibraryItems = new();
@@ -530,6 +543,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasOutputPlanEvaluationReport));
         OpenLatestOutputPlanEvaluationReportCommand.NotifyCanExecuteChanged();
+    }
+
+    partial void OnLastDiagnosticsPackagePathChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasDiagnosticsPackage));
+        OnPropertyChanged(nameof(DiagnosticsMaintenanceNextStepText));
+        OpenLatestDiagnosticsPackageCommand.NotifyCanExecuteChanged();
     }
 
     partial void OnLastAudioLibraryAttributionExportPathChanged(string value)
@@ -1802,6 +1822,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
         var zipPath = await ExportDiagnosticsPackageAsync(desktop);
+        LastDiagnosticsPackagePath = zipPath;
+        DiagnosticsMaintenanceStatusText = $"诊断包已导出：{Path.GetFileName(zipPath)}";
         MessageBox.Show($"诊断包已保存到：{zipPath}", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -1928,6 +1950,36 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var path = GetLogDirectory();
         Directory.CreateDirectory(path);
         Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+        DiagnosticsMaintenanceStatusText = $"已打开日志目录：{path}";
+    }
+
+    private bool CanOpenLatestDiagnosticsPackage()
+        => HasDiagnosticsPackage;
+
+    [RelayCommand(CanExecute = nameof(CanOpenLatestDiagnosticsPackage))]
+    private void OpenLatestDiagnosticsPackage()
+    {
+        var path = LastDiagnosticsPackagePath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            LastDiagnosticsPackagePath = string.Empty;
+            DiagnosticsMaintenanceStatusText = "最近诊断包不存在，请重新导出。";
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Path.GetFullPath(path)}\"")
+            {
+                UseShellExecute = true
+            });
+            DiagnosticsMaintenanceStatusText = $"已定位诊断包：{Path.GetFileName(path)}";
+        }
+        catch (Exception ex)
+        {
+            DiagnosticsMaintenanceStatusText = $"定位诊断包失败：{ex.Message}";
+            Log($"打开最近诊断包失败: {ex.GetType().Name}: {ex.Message}");
+        }
     }
 
     private bool CanCopySelectedFfmpegLogTail()
@@ -2098,6 +2150,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void ClearLogs()
     {
         _logManager.Cleanup();
+        DiagnosticsMaintenanceStatusText = "已按保留策略清理日志：普通日志 14 天，崩溃日志 30 天，审计保留最近 100 次。";
         MessageBox.Show("已按保留策略清理日志。普通日志保留 14 天，崩溃日志保留 30 天，审计保留最近 100 次。", "日志清理");
     }
 

@@ -1182,6 +1182,15 @@
                                             Height="28"
                                             Padding="8,0"
                                             Margin="0,0,6,0"
+                                            Command="{Binding OpenLatestDiagnosticsPackageCommand}"
+                                            IsEnabled="{Binding HasDiagnosticsPackage}"
+                                            ToolTip="定位最近导出的诊断包，高级诊断入口">
+                                        <TextBlock Text="定位诊断包" />
+                                    </Button>
+                                    <Button Style="{StaticResource Component.SecondaryButton}"
+                                            Height="28"
+                                            Padding="8,0"
+                                            Margin="0,0,6,0"
                                             Command="{Binding OpenLatestOutputPlanAuditCommand}"
                                             ToolTip="打开最新生成计划审计">
                                         <TextBlock Text="生成审计" />
@@ -1208,10 +1217,32 @@
                                 </StackPanel>
                             </Grid>
                                                         <Grid Grid.Row="1" Margin="0,8,0,0">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <Border Style="{StaticResource WorkbenchCardBorder}"
+                                        Padding="10"
+                                        Margin="0,0,0,8"
+                                        ToolTip="高级诊断维护状态；普通生成流程不依赖完整诊断包">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DiagnosticsMaintenanceStatusText}"
+                                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                   FontSize="11"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding DiagnosticsMaintenanceNextStepText}"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
                                 <ItemsControl ItemsSource="{Binding DesignLogSamples}"
                                               ItemTemplate="{StaticResource DesignLogLineTemplate}"
+                                              Grid.Row="1"
                                               Visibility="{Binding HasWorkflowMessages, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                              Grid.Row="1"
                                               Visibility="{Binding HasWorkflowMessages, Converter={StaticResource BoolToVisibility}}">
                                     <StackPanel>
                                         <ItemsControl ItemsSource="{Binding TargetModeDiagnostics}"
