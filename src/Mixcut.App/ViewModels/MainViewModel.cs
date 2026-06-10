@@ -767,7 +767,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         CompressionVideoBitrateKbps = LoadIntSetting(nameof(CompressionVideoBitrateKbps), CompressionVideoBitrateKbps, 0, 200000);
         CompressionAudioBitrateKbps = LoadIntSetting(nameof(CompressionAudioBitrateKbps), CompressionAudioBitrateKbps, 32, 512);
         CompressionFrameRate = LoadIntSetting(nameof(CompressionFrameRate), CompressionFrameRate, 0, 120);
-        CompressionTwoPassEncoding = LoadBoolSetting(nameof(CompressionTwoPassEncoding), CompressionTwoPassEncoding);
+        CompressionTwoPassEncoding = false;
+        SaveBoolSetting(nameof(CompressionTwoPassEncoding), false);
         CompressionFaststart = LoadBoolSetting(nameof(CompressionFaststart), CompressionFaststart);
         SelectedGpuEncoderIndex = LoadIntSetting(nameof(SelectedGpuEncoderIndex), SelectedGpuEncoderIndex, 0, Math.Max(0, AvailableGpuEncoders.Count - 1));
         TargetLocalAiModeIndex = LoadIntSetting(nameof(TargetLocalAiModeIndex), TargetLocalAiModeIndex, 0, TargetLocalAiModeNames.Count - 1);
@@ -1606,7 +1607,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             LimitTargetSize = LimitTargetSize,
             TargetSizeMb = Math.Max(1, CompressionTargetSizeMb),
             FrameRate = Math.Max(0, CompressionFrameRate),
-            TwoPassEncoding = CompressionTwoPassEncoding,
+            TwoPassEncoding = false,
             Faststart = CompressionFaststart
         };
 
@@ -1715,7 +1716,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
             VideoBitrateKbps = source.VideoBitrateKbps,
             AudioBitrateKbps = source.AudioBitrateKbps,
             FrameRate = source.FrameRate,
-            TwoPassEncoding = source.TwoPassEncoding,
+            TwoPassEncoding = false,
             Faststart = source.Faststart,
             SelectedGpuEncoder = source.SelectedGpuEncoder
         };

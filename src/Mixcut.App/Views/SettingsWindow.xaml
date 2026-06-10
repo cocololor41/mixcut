@@ -520,11 +520,14 @@
                                 </Grid>
 
                                 <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="130" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="48" />
-                                        <ColumnDefinition Width="130" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="帧率" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" />
@@ -532,14 +535,20 @@
                                              Text="{Binding CompressionFrameRate, UpdateSourceTrigger=PropertyChanged}"
                                              Margin="8,0,0,0" />
                                     <TextBlock Grid.Column="2" Text="fps" Foreground="{StaticResource Brush.TextMuted}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                    <CheckBox Grid.Column="3"
-                                              Content="两遍编码"
-                                              IsChecked="{Binding CompressionTwoPassEncoding}"
-                                              VerticalAlignment="Center" />
-                                    <CheckBox Grid.Column="4"
+                                    <TextBlock Grid.Column="3"
+                                               Text="两遍编码暂未开放"
+                                               Foreground="{StaticResource Brush.TextMuted}"
+                                               VerticalAlignment="Center"
+                                               TextWrapping="Wrap"
+                                               Margin="8,0,0,0"
+                                               ToolTip="当前渲染后端只执行单次编码；两遍编码需要独立的渲染状态机和临时 passlog 管理后再开放。" />
+                                    <CheckBox Grid.Row="1"
+                                              Grid.Column="1"
+                                              Grid.ColumnSpan="3"
                                               Content="faststart 网页播放优化"
                                               IsChecked="{Binding CompressionFaststart}"
-                                              VerticalAlignment="Center" />
+                                              VerticalAlignment="Center"
+                                              Margin="8,8,0,0" />
                                 </Grid>
                             </StackPanel>
                         </Expander>

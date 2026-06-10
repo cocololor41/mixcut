@@ -3910,6 +3910,40 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void SettingsWindow_DoesNotExposeClickableTwoPassEncoding()
+    {
+        var settings = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "SettingsWindow.xaml")));
+
+        Assert.Contains("Text=\"两遍编码暂未开放\"", settings);
+        Assert.Contains("当前渲染后端只执行单次编码", settings);
+        Assert.DoesNotContain("Content=\"两遍编码\"", settings);
+        Assert.DoesNotContain("IsChecked=\"{Binding CompressionTwoPassEncoding}\"", settings);
+    }
+
+    [Fact]
+    public void MainViewModel_DisablesTwoPassEncodingUntilRendererSupportsIt()
+    {
+        using var vm = new MainViewModel();
+
+        vm.CompressionTwoPassEncoding = true;
+
+        Assert.False(vm.CompressionTwoPassEncoding);
+
+        var compression = InvokePrivate<VideoCompressionOptions>(vm, "BuildCompressionSettings");
+        Assert.False(compression.TwoPassEncoding);
+
+        var source = new VideoCompressionOptions { TwoPassEncoding = true };
+        var projected = InvokePrivate<VideoCompressionOptions>(
+            vm,
+            "BuildCompressionForExportProfile",
+            source,
+            null,
+            false);
+        Assert.False(projected.TwoPassEncoding);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesWhisperModelDownloadEntry()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(

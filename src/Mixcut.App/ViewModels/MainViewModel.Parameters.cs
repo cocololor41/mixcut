@@ -194,8 +194,14 @@ public partial class MainViewModel
 
     partial void OnCompressionTwoPassEncodingChanged(bool value)
     {
+        if (value)
+        {
+            CompressionTwoPassEncoding = false;
+            return;
+        }
+
         RefreshCompressionPresentation();
-        SaveBoolSetting(nameof(CompressionTwoPassEncoding), value);
+        SaveBoolSetting(nameof(CompressionTwoPassEncoding), false);
     }
 
     partial void OnCompressionFaststartChanged(bool value)
