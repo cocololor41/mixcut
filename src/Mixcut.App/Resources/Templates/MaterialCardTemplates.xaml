@@ -74,7 +74,7 @@
                                    FontSize="9.5"
                                    Margin="0,3,0,0"
                                    TextTrimming="CharacterEllipsis" />
-                        <UniformGrid Columns="3" Margin="0,7,0,0">
+                        <UniformGrid Columns="4" Margin="0,7,0,0">
                             <Button Content="详情"
                                     Height="20"
                                     MinWidth="0"
@@ -95,6 +95,16 @@
                                     Command="{Binding DataContext.EditMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                     CommandParameter="{Binding}"
                                     ToolTip="编辑当前素材语义标签" />
+                            <Button Content="{Binding FavoriteButtonText}"
+                                    Height="20"
+                                    MinWidth="0"
+                                    Padding="0"
+                                    Margin="0,0,3,0"
+                                    FontSize="9.5"
+                                    Style="{StaticResource Component.SecondaryButton}"
+                                    Command="{Binding DataContext.ToggleVideoMaterialFavoriteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                    CommandParameter="{Binding}"
+                                    ToolTip="{Binding FavoriteText}" />
                             <Button Content="清除"
                                     Height="20"
                                     MinWidth="0"

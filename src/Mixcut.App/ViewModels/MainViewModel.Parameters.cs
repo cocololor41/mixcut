@@ -287,6 +287,18 @@ public partial class MainViewModel
         RefreshFilteredMaterials();
     }
 
+    partial void OnMaterialFavoriteFilterIndexChanged(int value)
+    {
+        if (value < 0 || value >= MaterialFavoriteFilterNames.Count)
+        {
+            MaterialFavoriteFilterIndex = Math.Clamp(value, 0, MaterialFavoriteFilterNames.Count - 1);
+            return;
+        }
+
+        SaveIntSetting(nameof(MaterialFavoriteFilterIndex), value);
+        RefreshFilteredMaterials();
+    }
+
     partial void OnMaterialViewModeIndexChanged(int value)
     {
         if (value < 0 || value >= MaterialViewModeNames.Count)

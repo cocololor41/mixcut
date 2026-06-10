@@ -68,7 +68,7 @@
 | G-01 | 素材导入、文件夹导入 | 用户功能 | 新工作台 `MaterialLibraryPane` 已接 `AddVideoFilesCommand`、`AddVideoFolderCommand`、`AddAudioFilesCommand`、`AddAudioFolderCommand`，并显示导入反馈面板；旧 `MaterialsPanel` 也可用 | `MainViewModel.Materials.cs` 负责导入、拖放、媒体信息收集，并将缺失文件、不支持格式、重复导入、文件信息读取失败和探针失败转成用户可读反馈 | 导入主链路和失败原因反馈已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可继续扩展批量修复动作 |
 | G-02 | 素材搜索、过滤、视图切换 | 用户功能 | 新工作台素材库已接入搜索框、类型筛选、匹配数量摘要、空结果提示和卡片/紧凑列表视图切换；视频/音频结果均绑定过滤集合 | `MaterialSearchText`、`MaterialKindFilterIndex`、`MaterialViewModeIndex`、`FilteredVideoMaterials`、`FilteredAudioMaterials` 已基于 `VideoMaterials`/`AudioMaterials` 刷新；视图模式通过 `UserSettingsRepository` 持久化 | 搜索、类型过滤、视图切换和视图偏好已接通 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续如需要再扩展排序、分组和更多批量操作 |
 | G-03 | 图片素材库 | 用户功能 | 新工作台未暴露图片素材主入口；当前素材筛选只保留视频/音频 | 当前核心模型和导入流程以视频、音频为主 | 前端概念已从主流程隐藏，后端仍缺图片素材模型 | P2：继续隐藏；除非先定义图片素材模型、使用场景和导入流程 |
-| G-04 | 素材收藏 | 用户功能 | 新工作台未暴露收藏入口；素材筛选不再展示“收藏待接入” | 未发现收藏字段、仓储或筛选逻辑 | 前端概念已隐藏，后端仍缺收藏实现 | P2：继续隐藏；后续补持久化字段、筛选和批量操作后再展示 |
+| G-04 | 素材收藏 | 用户功能 | 新工作台素材库已接收藏筛选、视频/音频卡片和紧凑列表收藏切换；旧 `MaterialsPanel` 视频表和音频表也显示收藏状态并提供切换入口 | `MediaInfo.IsFavorite`、`AudioAsset.IsFavorite` 已进入素材模型；`ToggleVideoMaterialFavoriteCommand`、`ToggleAudioMaterialFavoriteCommand` 更新本地收藏索引并刷新过滤集合；收藏路径集合通过 `UserSettingsRepository` 持久化 | 已接通；收藏状态可按路径恢复，可按全部/收藏/未收藏筛选，收藏索引不写入素材文件 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；后续可扩展批量收藏和排序 |
 | G-05 | 语义标签查看、编辑、清除 | 用户功能 | 旧 `MaterialsPanel` 右键菜单已接 `ShowMaterialAnalysisDetailsCommand`、`EditMaterialSemanticTagsCommand`、`ClearMaterialSemanticTagsCommand`；新工作台 `MaterialCardTemplate` 也已接详情、编辑、清除和 `SemanticTagsPreview` | `ManualSemanticOverrideStore`、`ManualOverrideSemanticTagProvider`、`EditMaterialSemanticTags`、`ClearMaterialSemanticTags` 已存在 | 已接通；新旧前端均可查看、编辑和清除素材语义标签 | 已完成并有 XAML 绑定测试；后续可优化批量编辑体验 |
 | G-06 | 素材分析队列暂停/恢复/取消 | 用户功能 | 新工作台素材分析区和旧任务面板均有 `PauseAnalysisCommand`、`ResumeAnalysisCommand`、`CancelAnalysisCommand`；素材分析区新增 `AnalysisQueueUserStatusText` 和 `AnalysisQueueUserNextStepText`，解释运行、暂停、取消、异常和待分析状态 | ViewModel 已有分析队列命令；`IsAnalysisRunning`、`IsAnalysisPaused`、`AnalysisQueuedCount`、`AnalysisRunningCount` 和 `CapacityStatusText` 被转成用户层状态/下一步建议 | 已接通；用户无需读日志也能判断暂停/恢复/取消后的下一步 | 已完成并有 ViewModel 行为测试和 XAML 绑定测试；仍不改变既有队列执行语义 |
 | G-07 | 内容类型/Profile、风格预设、策略预设 | 用户功能 | 新工作台右侧 AI 设置卡已接入内容模板、目标 Profile、本地 AI 模式、风格预设、保存策略预设和管理策略预设入口 | `BuiltInContentTemplates`、`BuiltInMixcutStylePresets`、`MixcutPresetResolver`、`StrategyPresetRepository`、`SaveStrategyPresetCommand`、`ManageStrategyPresetsCommand` 已存在并被新工作台绑定 | 主配置入口已接通；更细的策略高级项仍主要在旧参数页/设置页 | 主入口已完成并有 XAML 绑定测试；后续如需要再拆高级策略抽屉 |
@@ -104,8 +104,8 @@
 
 ### 2.1 差异总览
 
-- 后端已经较强但新工作台仍需继续产品化：A/B evaluation 后续实验面板、图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成等 P2 定义项。
-- 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、收藏、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
+- 后端已经较强但新工作台仍需继续产品化：A/B evaluation 后续实验面板、图片素材库、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成等 P2 定义项。
+- 前端概念大于后端的入口多数已隐藏；仍需持续确认图片素材库、项目系统、账户/云存储、转场/特效编辑、推荐方案和一键智能生成不会作为可点击主流程暴露。
 - Debug 能力已经很多，但现在仍常被当成用户理解结果的入口：OutputPlanAudit、OutputValidationAudit、FFmpeg 日志、诊断包、A/B evaluation。
 - 最危险的差异不是“按钮缺失”，而是新工作台作为主界面后，部分旧面板真实能力不可见或不可达，导致前端体验弱于已存在的 ViewModel/后端能力。
 
@@ -117,7 +117,7 @@
 
 涉及用户功能：
 
-- 图片素材库、收藏。
+- 图片素材库。
 - 新建项目、项目文件、自动保存。
 - 撤销/重做命令栈。
 - 首页、账户、云存储状态。
@@ -354,7 +354,8 @@ Debug 层保留：
 建议：
 
 - 图片素材库先隐藏。
-- 收藏功能需要设计持久化字段和筛选逻辑。
+- 收藏功能已接通为轻量用户功能：视频/音频素材模型有收藏字段，新工作台和旧面板可切换收藏，筛选栏可按全部/收藏/未收藏过滤，路径级收藏索引用 `UserSettingsRepository` 持久化。
+- 后续如要继续扩展，再做批量收藏、收藏优先排序和项目级收藏集。
 
 ## 6. 不应产品化为主界面的 Debug 功能
 

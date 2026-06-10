@@ -17,6 +17,9 @@ namespace Mixcut.App.ViewModels;
 
 public partial class MainViewModel
 {
+    private const string FavoriteVideoMaterialsSettingKey = "FavoriteVideoMaterialPaths";
+    private const string FavoriteAudioMaterialsSettingKey = "FavoriteAudioMaterialPaths";
+
     [ObservableProperty]
     private ObservableCollection<AudioAsset> _audioMaterials = new();
 
@@ -75,6 +78,7 @@ public partial class MainViewModel
         VideoMaterials.CollectionChanged += OnMaterialCollectionChanged;
         AudioMaterials.CollectionChanged += OnMaterialCollectionChanged;
         MaterialImportFeedbackItems.CollectionChanged += OnMaterialImportFeedbackCollectionChanged;
+        ApplyMaterialFavoriteState();
         RefreshFilteredMaterials();
         RefreshMaterialImportFeedbackState();
     }
@@ -109,6 +113,7 @@ public partial class MainViewModel
 
     private void OnMaterialCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        ApplyMaterialFavoriteState();
         HasVideoMaterials = VideoMaterials.Count > 0;
         HasAudioMaterials = AudioMaterials.Count > 0;
         RefreshFilteredMaterials();
@@ -206,11 +211,11 @@ public partial class MainViewModel
         FilteredVideoMaterials = new ObservableCollection<MediaInfo>(
             MaterialKindFilterIndex == 2
                 ? Enumerable.Empty<MediaInfo>()
-                : VideoMaterials.Where(item => MatchesVideoMaterial(item, query)));
+                : VideoMaterials.Where(item => MatchesFavoriteFilter(item.IsFavorite) && MatchesVideoMaterial(item, query)));
         FilteredAudioMaterials = new ObservableCollection<AudioAsset>(
             MaterialKindFilterIndex == 1
                 ? Enumerable.Empty<AudioAsset>()
-                : AudioMaterials.Where(item => MatchesAudioMaterial(item, query)));
+                : AudioMaterials.Where(item => MatchesFavoriteFilter(item.IsFavorite) && MatchesAudioMaterial(item, query)));
 
         OnPropertyChanged(nameof(ShowVideoMaterialSection));
         OnPropertyChanged(nameof(ShowAudioMaterialSection));
@@ -250,7 +255,124 @@ public partial class MainViewModel
             _ => "全部"
         };
         var queryText = string.IsNullOrWhiteSpace(MaterialSearchText) ? "未搜索" : $"搜索“{MaterialSearchText.Trim()}”";
-        return $"{visibleKinds} · {queryText} · 视频 {FilteredVideoMaterials.Count}/{VideoMaterials.Count} · 音频 {FilteredAudioMaterials.Count}/{AudioMaterials.Count}";
+        var favoriteText = MaterialFavoriteFilterIndex switch
+        {
+            1 => "只看收藏",
+            2 => "只看未收藏",
+            _ => "全部收藏状态"
+        };
+        return $"{visibleKinds} · {favoriteText} · {queryText} · 视频 {FilteredVideoMaterials.Count}/{VideoMaterials.Count} · 音频 {FilteredAudioMaterials.Count}/{AudioMaterials.Count}";
+    }
+
+    private bool MatchesFavoriteFilter(bool isFavorite) => MaterialFavoriteFilterIndex switch
+    {
+        1 => isFavorite,
+        2 => !isFavorite,
+        _ => true
+    };
+
+    [RelayCommand]
+    private void ToggleVideoMaterialFavorite(MediaInfo? material)
+    {
+        if (material == null)
+            return;
+
+        material.IsFavorite = !material.IsFavorite;
+        UpdateFavoriteSet(_favoriteVideoMaterialKeys, material.Path, material.IsFavorite);
+        SaveFavoriteSet(FavoriteVideoMaterialsSettingKey, _favoriteVideoMaterialKeys);
+        RefreshFilteredMaterials();
+        Log(material.IsFavorite
+            ? $"已收藏视频素材: {material.FileName}"
+            : $"已取消收藏视频素材: {material.FileName}");
+    }
+
+    [RelayCommand]
+    private void ToggleAudioMaterialFavorite(AudioAsset? audio)
+    {
+        if (audio == null)
+            return;
+
+        audio.IsFavorite = !audio.IsFavorite;
+        UpdateFavoriteSet(_favoriteAudioMaterialKeys, audio.LocalPath, audio.IsFavorite);
+        SaveFavoriteSet(FavoriteAudioMaterialsSettingKey, _favoriteAudioMaterialKeys);
+        RefreshFilteredMaterials();
+        Log(audio.IsFavorite
+            ? $"已收藏音频素材: {audio.Title}"
+            : $"已取消收藏音频素材: {audio.Title}");
+    }
+
+    private void LoadMaterialFavoriteState()
+    {
+        LoadFavoriteSet(FavoriteVideoMaterialsSettingKey, _favoriteVideoMaterialKeys);
+        LoadFavoriteSet(FavoriteAudioMaterialsSettingKey, _favoriteAudioMaterialKeys);
+        ApplyMaterialFavoriteState();
+        RefreshFilteredMaterials();
+    }
+
+    private void ApplyMaterialFavoriteState()
+    {
+        foreach (var item in VideoMaterials)
+            item.IsFavorite = _favoriteVideoMaterialKeys.Contains(BuildMaterialFavoriteKey(item.Path));
+
+        foreach (var item in AudioMaterials)
+            item.IsFavorite = _favoriteAudioMaterialKeys.Contains(BuildMaterialFavoriteKey(item.LocalPath));
+    }
+
+    private void LoadFavoriteSet(string settingKey, HashSet<string> target)
+    {
+        target.Clear();
+        var raw = _userSettings.Get(settingKey);
+        if (string.IsNullOrWhiteSpace(raw))
+            return;
+
+        try
+        {
+            foreach (var path in JsonSerializer.Deserialize<List<string>>(raw) ?? new List<string>())
+            {
+                var key = BuildMaterialFavoriteKey(path);
+                if (!string.IsNullOrWhiteSpace(key))
+                    target.Add(key);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log($"收藏素材索引读取失败: {ex.Message}");
+        }
+    }
+
+    private void SaveFavoriteSet(string settingKey, HashSet<string> values)
+    {
+        var json = JsonSerializer.Serialize(values.OrderBy(value => value, StringComparer.OrdinalIgnoreCase));
+        _userSettings.Set(settingKey, json);
+        Log($"收藏素材索引已更新: {settingKey}={values.Count}");
+    }
+
+    private static void UpdateFavoriteSet(HashSet<string> values, string path, bool isFavorite)
+    {
+        var key = BuildMaterialFavoriteKey(path);
+        if (string.IsNullOrWhiteSpace(key))
+            return;
+
+        if (isFavorite)
+            values.Add(key);
+        else
+            values.Remove(key);
+    }
+
+    private static string BuildMaterialFavoriteKey(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return string.Empty;
+
+        try
+        {
+            return Path.GetFullPath(path.Trim())
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch
+        {
+            return path.Trim();
+        }
     }
 
     private static bool MatchesVideoMaterial(MediaInfo item, string query)

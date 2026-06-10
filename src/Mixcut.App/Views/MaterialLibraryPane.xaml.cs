@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using Mixcut.App.ViewModels;
 using Mixcut.Core.Models;
@@ -29,6 +30,9 @@ public partial class MaterialLibraryPane : UserControl
 
     private void VideoMaterialCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsInteractiveChild(e.OriginalSource as DependencyObject))
+            return;
+
         if (DataContext is not MainViewModel viewModel)
             return;
 
@@ -42,6 +46,9 @@ public partial class MaterialLibraryPane : UserControl
 
     private void AudioMaterialCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
+        if (IsInteractiveChild(e.OriginalSource as DependencyObject))
+            return;
+
         if (DataContext is MainViewModel viewModel &&
             sender is FrameworkElement { DataContext: AudioAsset audio } &&
             e.ClickCount >= 2)
@@ -54,5 +61,21 @@ public partial class MaterialLibraryPane : UserControl
     {
         target.BringIntoView();
         target.Focus();
+    }
+
+    private static bool IsInteractiveChild(DependencyObject? source)
+    {
+        while (source != null)
+        {
+            if (source is ButtonBase or TextBox or ComboBox)
+                return true;
+
+            source = LogicalTreeHelper.GetParent(source)
+                     ?? (source is System.Windows.Media.Visual or System.Windows.Media.Media3D.Visual3D
+                         ? System.Windows.Media.VisualTreeHelper.GetParent(source)
+                         : null);
+        }
+
+        return false;
     }
 }

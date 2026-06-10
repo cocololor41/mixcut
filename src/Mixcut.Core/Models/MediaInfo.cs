@@ -60,6 +60,9 @@ public class MediaInfo
     [JsonPropertyName("semantic_tags_preview")]
     public string SemanticTagsPreview { get; set; } = "-";
 
+    [JsonPropertyName("is_favorite")]
+    public bool IsFavorite { get; set; }
+
     [JsonPropertyName("category_source")]
     public string CategorySource { get; set; } = "-";
 
@@ -100,6 +103,12 @@ public class MediaInfo
 
     [JsonIgnore]
     public string HasTextOverlayText => HasTextOverlay ? "是" : "否";
+
+    [JsonIgnore]
+    public string FavoriteText => IsFavorite ? "已收藏" : "未收藏";
+
+    [JsonIgnore]
+    public string FavoriteButtonText => IsFavorite ? "取消" : "收藏";
 
     [JsonIgnore]
     public double AspectRatioValue => Height > 0 ? (double)Width / Height : 0;

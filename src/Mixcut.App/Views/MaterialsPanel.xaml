@@ -77,6 +77,9 @@
                                 <MenuItem Header="清除手动标签"
                                           Command="{Binding PlacementTarget.DataContext.ClearMaterialSemanticTagsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                           CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="切换收藏"
+                                          Command="{Binding PlacementTarget.DataContext.ToggleVideoMaterialFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                             </ContextMenu>
                         </DataGrid.ContextMenu>
                         <DataGrid.Columns>
@@ -123,6 +126,7 @@
                             <DataGridTextColumn Header="状态" Width="55"
                                                 Binding="{Binding Converter={StaticResource StatusConverter}, Mode=OneWay}" />
                             <DataGridTextColumn Header="分析" Width="70" Binding="{Binding AnalysisStatusText}" />
+                            <DataGridTextColumn Header="收藏" Width="58" Binding="{Binding FavoriteText}" />
                             <DataGridTextColumn Header="类别" Width="92" Binding="{Binding PrimaryCategory}" />
                             <DataGridTextColumn Header="标签" Width="140" Binding="{Binding SemanticTagsPreview}" />
                             <DataGridTextColumn Header="来源" Width="88" Binding="{Binding CategorySourceText}" />
@@ -210,13 +214,21 @@
                             <DataGridTextColumn Header="格式" Width="40" Binding="{Binding Format}" />
                             <DataGridTextColumn Header="大小" Width="68"
                                                 Binding="{Binding FileSizeBytes, Converter={StaticResource FileSizeConverter}, Mode=OneWay}" />
-                            <DataGridTemplateColumn Header="操作" Width="60">
+                            <DataGridTextColumn Header="收藏" Width="58" Binding="{Binding FavoriteText}" />
+                            <DataGridTemplateColumn Header="操作" Width="108">
                                 <DataGridTemplateColumn.CellTemplate>
                                     <DataTemplate>
-                                        <Button Content="使用" Padding="6,1" FontSize="11"
-                                                Style="{StaticResource ButtonSecondary}"
-                                                Command="{Binding DataContext.UseAudioAsReplacementCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                                CommandParameter="{Binding}" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{Binding FavoriteButtonText}" Padding="6,1" FontSize="11"
+                                                    Style="{StaticResource ButtonSecondary}"
+                                                    Margin="0,0,4,0"
+                                                    Command="{Binding DataContext.ToggleAudioMaterialFavoriteCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Content="使用" Padding="6,1" FontSize="11"
+                                                    Style="{StaticResource ButtonSecondary}"
+                                                    Command="{Binding DataContext.UseAudioAsReplacementCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                    CommandParameter="{Binding}" />
+                                        </StackPanel>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>

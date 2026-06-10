@@ -34,9 +34,18 @@ public class AudioAsset
     [JsonPropertyName("license_note")]
     public string LicenseNote { get; set; } = string.Empty;
 
+    [JsonPropertyName("is_favorite")]
+    public bool IsFavorite { get; set; }
+
     [JsonPropertyName("tags")]
     public List<string> Tags { get; set; } = new();
 
     [JsonPropertyName("imported_at")]
     public DateTime ImportedAt { get; set; } = DateTime.UtcNow;
+
+    [JsonIgnore]
+    public string FavoriteText => IsFavorite ? "已收藏" : "未收藏";
+
+    [JsonIgnore]
+    public string FavoriteButtonText => IsFavorite ? "取消" : "收藏";
 }

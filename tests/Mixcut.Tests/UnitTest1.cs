@@ -4471,6 +4471,7 @@ public class P0P1CleanupTests
     public void MainViewModel_MaterialFilters_SearchVideoAndAudioMetadata()
     {
         using var vm = new MainViewModel();
+        vm.MaterialFavoriteFilterIndex = 0;
         vm.VideoMaterials.Add(new MediaInfo
         {
             FileName = "city-night.mp4",
@@ -4522,9 +4523,80 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MainViewModel_MaterialFavorites_FilterAndRestoreByPath()
+    {
+        using var vm = new MainViewModel();
+        var root = Path.Combine(Path.GetTempPath(), "mixcut-favorites-test", Guid.NewGuid().ToString("N"));
+        var videoPath = Path.Combine(root, "city-night.mp4");
+        var otherVideoPath = Path.Combine(root, "kitchen-demo.mp4");
+        var audioPath = Path.Combine(root, "urban-pulse.mp3");
+        try
+        {
+            vm.MaterialFavoriteFilterIndex = 0;
+            var video = new MediaInfo
+            {
+                FileName = "city-night.mp4",
+                Path = videoPath
+            };
+            var otherVideo = new MediaInfo
+            {
+                FileName = "kitchen-demo.mp4",
+                Path = otherVideoPath
+            };
+            var audio = new AudioAsset
+            {
+                Title = "urban-pulse",
+                LocalPath = audioPath
+            };
+            vm.VideoMaterials.Add(video);
+            vm.VideoMaterials.Add(otherVideo);
+            vm.AudioMaterials.Add(audio);
+
+            vm.ToggleVideoMaterialFavoriteCommand.Execute(video);
+            vm.ToggleAudioMaterialFavoriteCommand.Execute(audio);
+
+            Assert.True(video.IsFavorite);
+            Assert.True(audio.IsFavorite);
+            Assert.Equal("已收藏", video.FavoriteText);
+            Assert.Equal("取消", audio.FavoriteButtonText);
+
+            vm.MaterialFavoriteFilterIndex = 1;
+
+            Assert.Single(vm.FilteredVideoMaterials);
+            Assert.Equal(video, vm.FilteredVideoMaterials[0]);
+            Assert.Single(vm.FilteredAudioMaterials);
+            Assert.Equal(audio, vm.FilteredAudioMaterials[0]);
+            Assert.Contains("只看收藏", vm.MaterialFilterSummaryText);
+
+            vm.MaterialFavoriteFilterIndex = 2;
+
+            Assert.Single(vm.FilteredVideoMaterials);
+            Assert.Equal(otherVideo, vm.FilteredVideoMaterials[0]);
+            Assert.Empty(vm.FilteredAudioMaterials);
+
+            vm.VideoMaterials.Add(new MediaInfo
+            {
+                FileName = "city-night-copy.mp4",
+                Path = videoPath
+            });
+
+            Assert.True(vm.VideoMaterials.Last().IsFavorite);
+
+            vm.MaterialFavoriteFilterIndex = 0;
+            vm.ToggleVideoMaterialFavoriteCommand.Execute(video);
+            vm.ToggleAudioMaterialFavoriteCommand.Execute(audio);
+        }
+        finally
+        {
+            vm.MaterialFavoriteFilterIndex = 0;
+        }
+    }
+
+    [Fact]
     public void MainViewModel_MaterialViewMode_TogglesCardAndListPresentation()
     {
         using var vm = new MainViewModel();
+        vm.MaterialFavoriteFilterIndex = 0;
         vm.MaterialViewModeIndex = 0;
         vm.VideoMaterials.Add(new MediaInfo
         {
@@ -4604,6 +4676,8 @@ public class P0P1CleanupTests
 
         Assert.Contains("ItemsSource=\"{Binding MaterialKindFilterNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialKindFilterIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding MaterialFavoriteFilterNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding MaterialFavoriteFilterIndex}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialViewModeNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialViewModeIndex}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
@@ -4617,6 +4691,10 @@ public class P0P1CleanupTests
         Assert.Contains("ItemTemplate=\"{StaticResource MaterialVideoListItemTemplate}\"", pane);
         Assert.Contains("ItemTemplate=\"{StaticResource MaterialAudioListItemTemplate}\"", pane);
         Assert.Contains("Source=\"{Binding WaveformPath}\"", pane);
+        Assert.Contains("Command=\"{Binding DataContext.ToggleVideoMaterialFavoriteCommand", pane);
+        Assert.Contains("Command=\"{Binding DataContext.ToggleAudioMaterialFavoriteCommand", pane);
+        Assert.Contains("Text=\"{Binding FavoriteButtonText}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding FavoriteText}\"", pane);
         Assert.Contains("Command=\"{Binding DataContext.PreviewAudioMaterialCommand", pane);
         Assert.Contains("Visibility=\"{Binding ShowVideoMaterialSection", pane);
         Assert.Contains("Visibility=\"{Binding ShowAudioMaterialSection", pane);
@@ -4641,7 +4719,24 @@ public class P0P1CleanupTests
 
         Assert.Contains("Source=\"{Binding WaveformPath}\"", templates);
         Assert.Contains("Command=\"{Binding DataContext.PreviewAudioMaterialCommand", templates);
+        Assert.Contains("Command=\"{Binding DataContext.ToggleAudioMaterialFavoriteCommand", templates);
+        Assert.Contains("Text=\"{Binding FavoriteButtonText}\"", templates);
         Assert.Contains("CommandParameter=\"{Binding}\"", templates);
+    }
+
+    [Fact]
+    public void MaterialTemplates_ExposeFavoriteCommands()
+    {
+        var materialTemplates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "MaterialCardTemplates.xaml")));
+        var materialsPanel = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "MaterialsPanel.xaml")));
+
+        Assert.Contains("Command=\"{Binding DataContext.ToggleVideoMaterialFavoriteCommand", materialTemplates);
+        Assert.Contains("Content=\"{Binding FavoriteButtonText}\"", materialTemplates);
+        Assert.Contains("Binding=\"{Binding FavoriteText}\"", materialsPanel);
+        Assert.Contains("ToggleVideoMaterialFavoriteCommand", materialsPanel);
+        Assert.Contains("ToggleAudioMaterialFavoriteCommand", materialsPanel);
     }
 
     [Fact]

@@ -14,6 +14,7 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="56" />
                     <ColumnDefinition Width="46" />
+                    <ColumnDefinition Width="46" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -40,6 +41,16 @@
                         Height="22"
                         MinWidth="0"
                         Padding="6,0"
+                        Command="{Binding DataContext.ToggleAudioMaterialFavoriteCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                        CommandParameter="{Binding}"
+                        ToolTip="{Binding FavoriteText}">
+                    <TextBlock Text="{Binding FavoriteButtonText}" FontSize="10" />
+                </Button>
+                <Button Grid.Column="4"
+                        Style="{StaticResource Component.SecondaryButton}"
+                        Height="22"
+                        MinWidth="0"
+                        Padding="6,0"
                         Command="{Binding DataContext.PreviewAudioMaterialCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                         CommandParameter="{Binding}"
                         ToolTip="试听当前音频素材">
@@ -47,7 +58,7 @@
                 </Button>
                 <Border Grid.Row="1"
                         Grid.Column="1"
-                        Grid.ColumnSpan="3"
+                        Grid.ColumnSpan="4"
                         Height="18"
                         Background="#0B171F"
                         BorderBrush="#1E3444"

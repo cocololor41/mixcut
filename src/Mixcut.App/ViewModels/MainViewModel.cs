@@ -82,6 +82,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private List<VideoAnalysisResult> _analysisResults = new();
     private List<VideoSegment> _scoredCandidatePool = new();
     private readonly Dictionary<string, QualityCheckResult> _qualityCheckByOutputPath = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _favoriteVideoMaterialKeys = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _favoriteAudioMaterialKeys = new(StringComparer.OrdinalIgnoreCase);
 
     // ==================== 播放器 ====================
 
@@ -338,6 +340,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _materialViewModeIndex;
 
+    [ObservableProperty]
+    private int _materialFavoriteFilterIndex;
+
     public IReadOnlyList<string> MaterialKindFilterNames { get; } = new[]
     {
         "全部素材",
@@ -349,6 +354,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         "卡片",
         "紧凑列表"
+    };
+
+    public IReadOnlyList<string> MaterialFavoriteFilterNames { get; } = new[]
+    {
+        "全部",
+        "收藏",
+        "未收藏"
     };
 
     [ObservableProperty]
@@ -746,6 +758,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         TargetLocalAiModeIndex = LoadIntSetting(nameof(TargetLocalAiModeIndex), TargetLocalAiModeIndex, 0, TargetLocalAiModeNames.Count - 1);
         DebugLogModeIndex = LoadIntSetting(nameof(DebugLogModeIndex), DebugLogModeIndex, 0, DebugLogModes.Count - 1);
         MaterialViewModeIndex = LoadIntSetting(nameof(MaterialViewModeIndex), MaterialViewModeIndex, 0, MaterialViewModeNames.Count - 1);
+        MaterialFavoriteFilterIndex = LoadIntSetting(nameof(MaterialFavoriteFilterIndex), MaterialFavoriteFilterIndex, 0, MaterialFavoriteFilterNames.Count - 1);
+        LoadMaterialFavoriteState();
         _loadingPersistedSettings = false;
         RefreshCompressionPresentation();
     }
