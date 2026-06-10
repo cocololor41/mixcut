@@ -4702,6 +4702,28 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void LegacyUiGuides_AreMarkedAsHistoricalReferences()
+    {
+        var legacyGuides = new[]
+        {
+            Path.Combine("Docs", "WPF界面设计书.md"),
+            Path.Combine("Docs", "UI设计全量指导书v2.0.md")
+        };
+
+        foreach (var file in legacyGuides)
+        {
+            var guide = File.ReadAllText(FindRepositoryFile(file));
+
+            Assert.Contains("历史参考说明", guide);
+            Assert.Contains("不再作为当前主工作台实现依据", guide);
+            Assert.Contains("Docs/front-backend-connection-plan.md", guide);
+            Assert.Contains("Docs/Mixcut 深色智能工作台UI设计书 v2.0.md", guide);
+            Assert.Contains("Docs/AI开发指导.md", guide);
+            Assert.Contains("一律按当前深色智能工作台方案执行", guide);
+        }
+    }
+
+    [Fact]
     public void WorkbenchStatusStrip_UsesHorizontalScrollForDenseStatusItems()
     {
         var statusStrip = File.ReadAllText(FindRepositoryFile(Path.Combine(

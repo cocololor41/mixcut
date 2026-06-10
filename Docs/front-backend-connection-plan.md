@@ -140,6 +140,7 @@
 - UI 设计书已同步当前策略：无后端能力或无产品模型的用户入口默认隐藏，不再要求在主流程显示 `◇ 待接入` 禁用占位；用 `WorkbenchDesignGuide_DoesNotRequireP2PlaceholdersInUserFlow` 锁定，防止后续 Agent 按旧设计稿把 P2 占位按钮做回界面。
 - UI 设计书后半段已继续清理旧口径：截图、全屏、删除片段、转场提示、输出定位等已接通能力不再标为待接入；开始生成、推荐方案、单任务暂停、自动保存和存储空间等未定义入口统一写为主流程隐藏。
 - AI 开发指导已同步当前事实基线：素材搜索/过滤/收藏、时间线局部编辑、预览截图/全屏/缩放、封面工具、长视频候选和音频波形/试听不再列为延期项；用 `AiDevelopmentGuide_ReflectsCurrentWorkbenchConnectionBaseline` 锁定，防止后续 Agent 按旧指导重复开发已接通能力。
+- 早期 `WPF界面设计书.md` 和 `UI设计全量指导书v2.0.md` 已标记为历史参考，不再作为当前主工作台实现依据；用 `LegacyUiGuides_AreMarkedAsHistoricalReferences` 锁定，避免后续 Agent 按 1440×900 三栏旧蓝图覆盖当前深色智能工作台方案。
 
 ### P0-2 新工作台不能弱于旧 UI
 
