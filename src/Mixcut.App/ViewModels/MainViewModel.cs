@@ -343,6 +343,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _materialFavoriteFilterIndex;
 
+    [ObservableProperty]
+    private int _materialSortModeIndex;
+
     public IReadOnlyList<string> MaterialKindFilterNames { get; } = new[]
     {
         "全部素材",
@@ -361,6 +364,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "全部",
         "收藏",
         "未收藏"
+    };
+
+    public IReadOnlyList<string> MaterialSortModeNames { get; } = new[]
+    {
+        "默认顺序",
+        "收藏优先",
+        "名称 A-Z",
+        "时长最长",
+        "最近导入"
     };
 
     [ObservableProperty]
@@ -759,6 +771,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         DebugLogModeIndex = LoadIntSetting(nameof(DebugLogModeIndex), DebugLogModeIndex, 0, DebugLogModes.Count - 1);
         MaterialViewModeIndex = LoadIntSetting(nameof(MaterialViewModeIndex), MaterialViewModeIndex, 0, MaterialViewModeNames.Count - 1);
         MaterialFavoriteFilterIndex = LoadIntSetting(nameof(MaterialFavoriteFilterIndex), MaterialFavoriteFilterIndex, 0, MaterialFavoriteFilterNames.Count - 1);
+        MaterialSortModeIndex = LoadIntSetting(nameof(MaterialSortModeIndex), MaterialSortModeIndex, 0, MaterialSortModeNames.Count - 1);
         LoadMaterialFavoriteState();
         _loadingPersistedSettings = false;
         RefreshCompressionPresentation();

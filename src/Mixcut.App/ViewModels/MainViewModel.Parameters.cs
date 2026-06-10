@@ -299,6 +299,18 @@ public partial class MainViewModel
         RefreshFilteredMaterials();
     }
 
+    partial void OnMaterialSortModeIndexChanged(int value)
+    {
+        if (value < 0 || value >= MaterialSortModeNames.Count)
+        {
+            MaterialSortModeIndex = Math.Clamp(value, 0, MaterialSortModeNames.Count - 1);
+            return;
+        }
+
+        SaveIntSetting(nameof(MaterialSortModeIndex), value);
+        RefreshFilteredMaterials();
+    }
+
     partial void OnMaterialViewModeIndexChanged(int value)
     {
         if (value < 0 || value >= MaterialViewModeNames.Count)

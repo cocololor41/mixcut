@@ -63,6 +63,9 @@ public class MediaInfo
     [JsonPropertyName("is_favorite")]
     public bool IsFavorite { get; set; }
 
+    [JsonPropertyName("imported_at")]
+    public DateTime ImportedAt { get; set; } = DateTime.UtcNow;
+
     [JsonPropertyName("category_source")]
     public string CategorySource { get; set; } = "-";
 

@@ -195,6 +195,7 @@
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="120" />
                                     <ColumnDefinition Width="86" />
+                                    <ColumnDefinition Width="116" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="96" />
                                 </Grid.ColumnDefinitions>
@@ -210,14 +211,21 @@
                                           FontSize="12"
                                           Margin="8,0,0,0"
                                           ToolTip="筛选收藏状态" />
-                                <TextBlock Grid.Column="2"
+                                <ComboBox Grid.Column="2"
+                                          ItemsSource="{Binding MaterialSortModeNames}"
+                                          SelectedIndex="{Binding MaterialSortModeIndex}"
+                                          Height="28"
+                                          FontSize="12"
+                                          Margin="8,0,0,0"
+                                          ToolTip="调整素材排序方式" />
+                                <TextBlock Grid.Column="3"
                                            Text="{Binding MaterialFilterSummaryText}"
                                            Foreground="{StaticResource WorkbenchTextMuted}"
                                            FontSize="11"
                                            VerticalAlignment="Center"
                                            Margin="10,0,0,0"
                                            TextTrimming="CharacterEllipsis" />
-                                <ComboBox Grid.Column="3"
+                                <ComboBox Grid.Column="4"
                                           ItemsSource="{Binding MaterialViewModeNames}"
                                           SelectedIndex="{Binding MaterialViewModeIndex}"
                                           Height="28"

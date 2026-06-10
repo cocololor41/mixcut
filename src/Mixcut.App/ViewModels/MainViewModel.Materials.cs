@@ -207,15 +207,17 @@ public partial class MainViewModel
     private void RefreshFilteredMaterials()
     {
         var query = MaterialSearchText?.Trim() ?? string.Empty;
+        var videoItems = MaterialKindFilterIndex == 2
+            ? Enumerable.Empty<MediaInfo>()
+            : ApplyVideoMaterialSort(VideoMaterials.Where(item =>
+                MatchesFavoriteFilter(item.IsFavorite) && MatchesVideoMaterial(item, query)));
+        var audioItems = MaterialKindFilterIndex == 1
+            ? Enumerable.Empty<AudioAsset>()
+            : ApplyAudioMaterialSort(AudioMaterials.Where(item =>
+                MatchesFavoriteFilter(item.IsFavorite) && MatchesAudioMaterial(item, query)));
 
-        FilteredVideoMaterials = new ObservableCollection<MediaInfo>(
-            MaterialKindFilterIndex == 2
-                ? Enumerable.Empty<MediaInfo>()
-                : VideoMaterials.Where(item => MatchesFavoriteFilter(item.IsFavorite) && MatchesVideoMaterial(item, query)));
-        FilteredAudioMaterials = new ObservableCollection<AudioAsset>(
-            MaterialKindFilterIndex == 1
-                ? Enumerable.Empty<AudioAsset>()
-                : AudioMaterials.Where(item => MatchesFavoriteFilter(item.IsFavorite) && MatchesAudioMaterial(item, query)));
+        FilteredVideoMaterials = new ObservableCollection<MediaInfo>(videoItems);
+        FilteredAudioMaterials = new ObservableCollection<AudioAsset>(audioItems);
 
         OnPropertyChanged(nameof(ShowVideoMaterialSection));
         OnPropertyChanged(nameof(ShowAudioMaterialSection));
@@ -261,7 +263,10 @@ public partial class MainViewModel
             2 => "只看未收藏",
             _ => "全部收藏状态"
         };
-        return $"{visibleKinds} · {favoriteText} · {queryText} · 视频 {FilteredVideoMaterials.Count}/{VideoMaterials.Count} · 音频 {FilteredAudioMaterials.Count}/{AudioMaterials.Count}";
+        var sortText = MaterialSortModeIndex >= 0 && MaterialSortModeIndex < MaterialSortModeNames.Count
+            ? MaterialSortModeNames[MaterialSortModeIndex]
+            : MaterialSortModeNames[0];
+        return $"{visibleKinds} · {favoriteText} · 排序：{sortText} · {queryText} · 视频 {FilteredVideoMaterials.Count}/{VideoMaterials.Count} · 音频 {FilteredAudioMaterials.Count}/{AudioMaterials.Count}";
     }
 
     private bool MatchesFavoriteFilter(bool isFavorite) => MaterialFavoriteFilterIndex switch
@@ -269,6 +274,46 @@ public partial class MainViewModel
         1 => isFavorite,
         2 => !isFavorite,
         _ => true
+    };
+
+    private IEnumerable<MediaInfo> ApplyVideoMaterialSort(IEnumerable<MediaInfo> items) => MaterialSortModeIndex switch
+    {
+        1 => items
+            .OrderByDescending(item => item.IsFavorite)
+            .ThenBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+        2 => items
+            .OrderBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+        3 => items
+            .OrderByDescending(item => item.Duration)
+            .ThenBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+        4 => items
+            .OrderByDescending(item => item.ImportedAt)
+            .ThenBy(item => item.FileName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase),
+        _ => items
+    };
+
+    private IEnumerable<AudioAsset> ApplyAudioMaterialSort(IEnumerable<AudioAsset> items) => MaterialSortModeIndex switch
+    {
+        1 => items
+            .OrderByDescending(item => item.IsFavorite)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.LocalPath, StringComparer.OrdinalIgnoreCase),
+        2 => items
+            .OrderBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.LocalPath, StringComparer.OrdinalIgnoreCase),
+        3 => items
+            .OrderByDescending(item => item.Duration)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.LocalPath, StringComparer.OrdinalIgnoreCase),
+        4 => items
+            .OrderByDescending(item => item.ImportedAt)
+            .ThenBy(item => item.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(item => item.LocalPath, StringComparer.OrdinalIgnoreCase),
+        _ => items
     };
 
     [RelayCommand]
@@ -713,7 +758,8 @@ public partial class MainViewModel
                 Id = Path.GetFileNameWithoutExtension(path),
                 Path = path,
                 FileName = Path.GetFileName(path),
-                FileSize = fileSize
+                FileSize = fileSize,
+                ImportedAt = DateTime.UtcNow
             });
         }
 

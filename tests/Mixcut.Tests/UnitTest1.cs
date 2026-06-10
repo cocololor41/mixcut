@@ -4593,6 +4593,92 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MainViewModel_MaterialSortModes_OrderVideoAndAudioMaterials()
+    {
+        using var vm = new MainViewModel();
+        vm.MaterialFavoriteFilterIndex = 0;
+        vm.MaterialSortModeIndex = 0;
+
+        var oldVideo = new MediaInfo
+        {
+            FileName = "zeta.mp4",
+            Path = @"C:\media\zeta.mp4",
+            Duration = 8,
+            ImportedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var favoriteVideo = new MediaInfo
+        {
+            FileName = "alpha.mp4",
+            Path = @"C:\media\alpha.mp4",
+            Duration = 20,
+            ImportedAt = new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc),
+            IsFavorite = true
+        };
+        var recentVideo = new MediaInfo
+        {
+            FileName = "middle.mp4",
+            Path = @"C:\media\middle.mp4",
+            Duration = 12,
+            ImportedAt = new DateTime(2026, 1, 5, 0, 0, 0, DateTimeKind.Utc)
+        };
+        vm.VideoMaterials.Add(oldVideo);
+        vm.VideoMaterials.Add(favoriteVideo);
+        vm.VideoMaterials.Add(recentVideo);
+
+        var shortAudio = new AudioAsset
+        {
+            Title = "zeta beat",
+            LocalPath = @"C:\audio\zeta.mp3",
+            Duration = 30,
+            ImportedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var favoriteAudio = new AudioAsset
+        {
+            Title = "alpha beat",
+            LocalPath = @"C:\audio\alpha.mp3",
+            Duration = 10,
+            ImportedAt = new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc),
+            IsFavorite = true
+        };
+        var recentAudio = new AudioAsset
+        {
+            Title = "middle beat",
+            LocalPath = @"C:\audio\middle.mp3",
+            Duration = 60,
+            ImportedAt = new DateTime(2026, 1, 6, 0, 0, 0, DateTimeKind.Utc)
+        };
+        vm.AudioMaterials.Add(shortAudio);
+        vm.AudioMaterials.Add(favoriteAudio);
+        vm.AudioMaterials.Add(recentAudio);
+
+        vm.MaterialSortModeIndex = 1;
+
+        Assert.Equal("alpha.mp4", vm.FilteredVideoMaterials[0].FileName);
+        Assert.Equal("alpha beat", vm.FilteredAudioMaterials[0].Title);
+        Assert.Contains("排序：收藏优先", vm.MaterialFilterSummaryText);
+
+        vm.MaterialSortModeIndex = 2;
+
+        Assert.Equal(new[] { "alpha.mp4", "middle.mp4", "zeta.mp4" }, vm.FilteredVideoMaterials.Select(item => item.FileName));
+        Assert.Equal(new[] { "alpha beat", "middle beat", "zeta beat" }, vm.FilteredAudioMaterials.Select(item => item.Title));
+
+        vm.MaterialSortModeIndex = 3;
+
+        Assert.Equal("alpha.mp4", vm.FilteredVideoMaterials[0].FileName);
+        Assert.Equal("middle beat", vm.FilteredAudioMaterials[0].Title);
+
+        vm.MaterialSortModeIndex = 4;
+
+        Assert.Equal("middle.mp4", vm.FilteredVideoMaterials[0].FileName);
+        Assert.Equal("middle beat", vm.FilteredAudioMaterials[0].Title);
+
+        vm.MaterialSortModeIndex = 0;
+
+        Assert.Equal(new[] { "zeta.mp4", "alpha.mp4", "middle.mp4" }, vm.FilteredVideoMaterials.Select(item => item.FileName));
+        Assert.Equal(new[] { "zeta beat", "alpha beat", "middle beat" }, vm.FilteredAudioMaterials.Select(item => item.Title));
+    }
+
+    [Fact]
     public void MainViewModel_MaterialViewMode_TogglesCardAndListPresentation()
     {
         using var vm = new MainViewModel();
@@ -4678,6 +4764,8 @@ public class P0P1CleanupTests
         Assert.Contains("SelectedIndex=\"{Binding MaterialKindFilterIndex}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialFavoriteFilterNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialFavoriteFilterIndex}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding MaterialSortModeNames}\"", pane);
+        Assert.Contains("SelectedIndex=\"{Binding MaterialSortModeIndex}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding MaterialViewModeNames}\"", pane);
         Assert.Contains("SelectedIndex=\"{Binding MaterialViewModeIndex}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
