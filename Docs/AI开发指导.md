@@ -86,8 +86,13 @@ dotnet test tests\Mixcut.Tests\Mixcut.Tests.csproj -c Debug -p:UseSharedCompilat
 dotnet build Mixcut.sln -c Debug -p:OutDir=C:\tmp\mixcut-build\ -p:UseSharedCompilation=false
 ```
 
-11. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
-12. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
+11. 如果本次提交包含 WPF/XAML/ViewModel 或任何可见界面改动，提交前必须完成界面审核，并把审核证据写入提交正文：
+   - 静态审核 XAML 布局，重点检查固定高度、Margin、RowDefinition/ColumnDefinition、ScrollViewer、ItemsControl、按钮组和长中文文本是否可能造成控件堆叠、遮挡、裁切或溢出。
+   - 优先运行 `temp_build\UiRenderProbe` 或等价方式生成主界面截图；如果当前环境无法渲染，必须在提交说明中明确原因，并至少完成 XAML 布局审查和 build 验证。
+   - 截图审核必须覆盖本次改动所在区域，确认没有控件堆叠、文本压住按钮、按钮挤出容器、列表遮住操作区等问题。
+   - 不得把“编译通过”当作界面通过；UI 提交需要单独写明“界面审核”结果。
+12. 如果本次只改文档，可以不运行 build/test，但提交说明必须明确“仅文档变更，未运行构建”。
+13. 修改历史提交、撤销提交、合并提交或强制重写历史，必须有用户明确要求；不能为了整理日志自行改写历史。
 
 ---
 

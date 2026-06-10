@@ -5054,6 +5054,8 @@ public class P0P1CleanupTests
         Assert.Contains("Command=\"{Binding ClearSemanticTagsFromFilteredMaterialsCommand}\"", pane);
         Assert.Contains("Content=\"追加标签\"", pane);
         Assert.Contains("Content=\"清除手动\"", pane);
+        Assert.Contains("<RowDefinition Height=\"86\" />", pane);
+        Assert.Contains("<RowDefinition Height=\"42\" />", pane);
         Assert.Contains("Visibility=\"{Binding HasMissingMaterialReferences", pane);
         Assert.Contains("Text=\"{Binding MissingMaterialReferenceText}\"", pane);
         Assert.Contains("Command=\"{Binding ClearMissingMaterialsCommand}\"", pane);
