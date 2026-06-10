@@ -889,61 +889,79 @@
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="32" />
-                                <RowDefinition Height="178" />
-                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" MinHeight="44" />
                             </Grid.RowDefinitions>
                             <Grid>
-                                <TextBlock Text="{Binding OutputResults.Count, StringFormat={}生成结果 ({0})}" Style="{StaticResource PanelTitleText}" />
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="30"
-                                            Padding="10,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding OpenOutputDirectoryCommand}"
-                                            ToolTip="打开输出目录">
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="&#xE8B7;"
-                                                       FontFamily="Segoe MDL2 Assets"
-                                                       FontSize="12"
-                                                       Margin="0,0,6,0" />
-                                            <TextBlock Text="输出目录" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="30"
-                                            Padding="10,0"
-                                            Command="{Binding OpenSettingsCommand}"
-                                            ToolTip="打开完整导出与编码设置">
-                                        <TextBlock Text="导出设置" />
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                            <Grid Grid.Row="1" Margin="0,6,0,8">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="92" />
+                                    <ColumnDefinition Width="Auto" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Grid RowSpan="2"
-                                      Width="84"
-                                      Height="112"
-                                      HorizontalAlignment="Left"
-                                      ClipToBounds="True"
-                                      ToolTip="{Binding CoverImagePath}">
-                                    <Border Background="#111827"
-                                            BorderBrush="#334155"
-                                            BorderThickness="1"
-                                            CornerRadius="5" />
-                                    <Image Source="{Binding CoverImagePath}"
-                                           Stretch="UniformToFill"
-                                           Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}}" />
-                                    <TextBlock Text="封面"
-                                               Foreground="{StaticResource WorkbenchTextMuted}"
-                                               FontSize="10"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center"
-                                               Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-                                </Grid>
-                                <Grid Grid.Column="1">
+                                <TextBlock Text="{Binding OutputResults.Count, StringFormat={}生成结果 ({0})}"
+                                           Style="{StaticResource PanelTitleText}"
+                                           Margin="0,0,12,0" />
+                                <ScrollViewer Grid.Column="1"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              HorizontalAlignment="Stretch"
+                                              ClipToBounds="True">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="30"
+                                                Padding="10,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding OpenOutputDirectoryCommand}"
+                                                ToolTip="打开输出目录">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE8B7;"
+                                                           FontFamily="Segoe MDL2 Assets"
+                                                           FontSize="12"
+                                                           Margin="0,0,6,0" />
+                                                <TextBlock Text="输出目录" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="30"
+                                                Padding="10,0"
+                                                Command="{Binding OpenSettingsCommand}"
+                                                ToolTip="打开完整导出与编码设置">
+                                            <TextBlock Text="导出设置" />
+                                        </Button>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1"
+                                          Margin="0,6,0,8"
+                                          MaxHeight="96"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          ClipToBounds="True">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid RowSpan="2"
+                                          Width="84"
+                                          Height="112"
+                                          HorizontalAlignment="Left"
+                                          ClipToBounds="True"
+                                          ToolTip="{Binding CoverImagePath}">
+                                        <Border Background="#111827"
+                                                BorderBrush="#334155"
+                                                BorderThickness="1"
+                                                CornerRadius="5" />
+                                        <Image Source="{Binding CoverImagePath}"
+                                               Stretch="UniformToFill"
+                                               Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}}" />
+                                        <TextBlock Text="封面"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="10"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding HasCoverImage, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
+                                    </Grid>
+                                    <Grid Grid.Column="1">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="26" />
                                         <RowDefinition Height="26" />
@@ -983,52 +1001,52 @@
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBox Height="22"
                                                  FontSize="10"
                                                  VerticalContentAlignment="Center"
                                                  Text="{Binding CoverTitleText, UpdateSourceTrigger=PropertyChanged}"
                                                  ToolTip="封面标题文字" />
-                                        <Button Grid.Column="1"
-                                                Style="{StaticResource Component.SecondaryButton}"
-                                                Height="24"
-                                                Padding="8,0"
-                                                Margin="6,0,0,0"
-                                                Command="{Binding ExtractCoverFrameCommand}"
-                                                ToolTip="从当前预览位置抽取封面帧">
-                                            <TextBlock Text="抽帧" FontSize="10" />
-                                        </Button>
-                                        <Button Grid.Column="2"
-                                                Style="{StaticResource Component.SecondaryButton}"
-                                                Height="24"
-                                                Padding="8,0"
-                                                Margin="6,0,0,0"
-                                                Command="{Binding GenerateCoverCandidatesCommand}"
-                                                ToolTip="按画面质量推荐封面候选">
-                                            <TextBlock Text="推荐" FontSize="10" />
-                                        </Button>
-                                        <Button Grid.Column="3"
-                                                Style="{StaticResource Component.PrimaryButton}"
-                                                Height="24"
-                                                Padding="8,0"
-                                                Margin="6,0,0,0"
-                                                Command="{Binding ExportCoverImageCommand}"
-                                                ToolTip="按平台尺寸和标题设置导出封面">
-                                            <TextBlock Text="导出" FontSize="10" />
-                                        </Button>
-                                        <Button Grid.Column="4"
-                                                Style="{StaticResource Component.SecondaryButton}"
-                                                Height="24"
-                                                Padding="8,0"
-                                                Margin="6,0,0,0"
-                                                Command="{Binding OpenCoverPreviewCommand}"
-                                                IsEnabled="{Binding HasOpenableCoverImage}"
-                                                ToolTip="全屏检查当前封面">
-                                            <TextBlock Text="检查" FontSize="10" />
-                                        </Button>
+                                        <ScrollViewer Grid.Column="1"
+                                                      Margin="6,0,0,0"
+                                                      HorizontalScrollBarVisibility="Auto"
+                                                      VerticalScrollBarVisibility="Disabled"
+                                                      ClipToBounds="True">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="24"
+                                                        Padding="8,0"
+                                                        Margin="0,0,6,0"
+                                                        Command="{Binding ExtractCoverFrameCommand}"
+                                                        ToolTip="从当前预览位置抽取封面帧">
+                                                    <TextBlock Text="抽帧" FontSize="10" />
+                                                </Button>
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="24"
+                                                        Padding="8,0"
+                                                        Margin="0,0,6,0"
+                                                        Command="{Binding GenerateCoverCandidatesCommand}"
+                                                        ToolTip="按画面质量推荐封面候选">
+                                                    <TextBlock Text="推荐" FontSize="10" />
+                                                </Button>
+                                                <Button Style="{StaticResource Component.PrimaryButton}"
+                                                        Height="24"
+                                                        Padding="8,0"
+                                                        Margin="0,0,6,0"
+                                                        Command="{Binding ExportCoverImageCommand}"
+                                                        ToolTip="按平台尺寸和标题设置导出封面">
+                                                    <TextBlock Text="导出" FontSize="10" />
+                                                </Button>
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="24"
+                                                        Padding="8,0"
+                                                        Command="{Binding OpenCoverPreviewCommand}"
+                                                        IsEnabled="{Binding HasOpenableCoverImage}"
+                                                        ToolTip="全屏检查当前封面">
+                                                    <TextBlock Text="检查" FontSize="10" />
+                                                </Button>
+                                            </StackPanel>
+                                        </ScrollViewer>
                                     </Grid>
                                     <Grid Grid.Row="2" Margin="0,4,0,0">
                                         <Grid.ColumnDefinitions>
@@ -1124,39 +1142,42 @@
                                                    FontSize="10"
                                                    VerticalAlignment="Center"
                                                    Margin="8,0,0,0" />
-                                        <UniformGrid Grid.Column="3"
-                                                     Columns="3"
-                                                     IsEnabled="{Binding EnableOutputCompression}">
-                                            <Button Style="{StaticResource Component.SecondaryButton}"
-                                                    Height="22"
-                                                    MinWidth="0"
-                                                    Padding="4,0"
-                                                    Margin="0,0,4,0"
-                                                    Command="{Binding SetCompressionQualityCommand}"
-                                                    CommandParameter="0"
-                                                    ToolTip="优先清晰">
-                                                <TextBlock Text="高" FontSize="10" />
-                                            </Button>
-                                            <Button Style="{StaticResource Component.SecondaryButton}"
-                                                    Height="22"
-                                                    MinWidth="0"
-                                                    Padding="4,0"
-                                                    Margin="0,0,4,0"
-                                                    Command="{Binding SetCompressionQualityCommand}"
-                                                    CommandParameter="1"
-                                                    ToolTip="平衡画质和体积">
-                                                <TextBlock Text="中" FontSize="10" />
-                                            </Button>
-                                            <Button Style="{StaticResource Component.SecondaryButton}"
-                                                    Height="22"
-                                                    MinWidth="0"
-                                                    Padding="4,0"
-                                                    Command="{Binding SetCompressionQualityCommand}"
-                                                    CommandParameter="2"
-                                                    ToolTip="优先节省空间">
-                                                <TextBlock Text="小" FontSize="10" />
-                                            </Button>
-                                        </UniformGrid>
+                                        <ScrollViewer Grid.Column="3"
+                                                      HorizontalScrollBarVisibility="Auto"
+                                                      VerticalScrollBarVisibility="Disabled"
+                                                      IsEnabled="{Binding EnableOutputCompression}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="22"
+                                                        MinWidth="0"
+                                                        Padding="8,0"
+                                                        Margin="0,0,4,0"
+                                                        Command="{Binding SetCompressionQualityCommand}"
+                                                        CommandParameter="0"
+                                                        ToolTip="优先清晰">
+                                                    <TextBlock Text="高" FontSize="10" />
+                                                </Button>
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="22"
+                                                        MinWidth="0"
+                                                        Padding="8,0"
+                                                        Margin="0,0,4,0"
+                                                        Command="{Binding SetCompressionQualityCommand}"
+                                                        CommandParameter="1"
+                                                        ToolTip="平衡画质和体积">
+                                                    <TextBlock Text="中" FontSize="10" />
+                                                </Button>
+                                                <Button Style="{StaticResource Component.SecondaryButton}"
+                                                        Height="22"
+                                                        MinWidth="0"
+                                                        Padding="8,0"
+                                                        Command="{Binding SetCompressionQualityCommand}"
+                                                        CommandParameter="2"
+                                                        ToolTip="优先节省空间">
+                                                    <TextBlock Text="小" FontSize="10" />
+                                                </Button>
+                                            </StackPanel>
+                                        </ScrollViewer>
                                     </Grid>
                                     <Grid Grid.Row="5" Margin="0,8,0,0">
                                         <Grid.RowDefinitions>
@@ -1180,8 +1201,9 @@
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  Visibility="{Binding HasCoverCandidates, Converter={StaticResource BoolToVisibility}}" />
                                     </Grid>
+                                    </Grid>
                                 </Grid>
-                            </Grid>
+                            </ScrollViewer>
                                                         <Grid Grid.Row="2" Margin="0,4,0,0">
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">

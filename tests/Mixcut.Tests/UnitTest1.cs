@@ -4514,6 +4514,25 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_OutputResultsSectionUsesScrollableDenseControls()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.DoesNotContain("<RowDefinition Height=\"178\" />", pane);
+        Assert.Contains("<RowDefinition Height=\"Auto\" />", pane);
+        Assert.Contains("<RowDefinition Height=\"*\" MinHeight=\"44\" />", pane);
+        Assert.Contains("MaxHeight=\"96\"", pane);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", pane);
+        Assert.Contains("VerticalScrollBarVisibility=\"Auto\"", pane);
+        Assert.DoesNotContain("<UniformGrid Grid.Column=\"3\"", pane);
+        Assert.Contains("Command=\"{Binding OpenOutputDirectoryCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenSettingsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ExportCoverImageCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding SetCompressionQualityCommand}\"", pane);
+    }
+
+    [Fact]
     public void WorkbenchUserFacingSources_DoNotExposeBackendTodoMarker()
     {
         var files = new[]
