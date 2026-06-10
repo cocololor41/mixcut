@@ -5447,6 +5447,43 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void MaterialLibraryPane_UsesExplicitEmptyStatesInsteadOfFakeMaterialSamples()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml")));
+        var materialState = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "MainViewModel.Materials.cs")));
+        var designSamples = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "DesignWorkbenchSamples.cs")));
+        var designTheme = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Theme", "DesignWorkbench.xaml")));
+        var audioTemplates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "AudioCardTemplates.xaml")));
+
+        Assert.Contains("Text=\"{Binding VideoMaterialEmptyText}\"", pane);
+        Assert.Contains("Text=\"{Binding AudioMaterialEmptyText}\"", pane);
+        Assert.Contains("Visibility=\"{Binding ShowVideoMaterialNoResults", pane);
+        Assert.Contains("Visibility=\"{Binding ShowAudioMaterialNoResults", pane);
+        Assert.Contains("ItemsSource=\"{Binding FilteredVideoMaterials}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding FilteredAudioMaterials}\"", pane);
+        Assert.Contains("!HasFilteredVideoMaterials", materialState);
+        Assert.Contains("!HasFilteredAudioMaterials", materialState);
+
+        Assert.DoesNotContain("ShowDesignVideoMaterialSamples", pane);
+        Assert.DoesNotContain("ShowDesignAudioMaterialSamples", pane);
+        Assert.DoesNotContain("DesignMaterialSamples", pane);
+        Assert.DoesNotContain("DesignAudioSamples", pane);
+        Assert.DoesNotContain("DesignMaterialCardTemplate", pane);
+        Assert.DoesNotContain("DesignAudioMaterialCardTemplate", pane);
+        Assert.DoesNotContain("DesignMaterialSample", designSamples);
+        Assert.DoesNotContain("DesignAudioSample", designSamples);
+        Assert.DoesNotContain("DesignMaterialCardTemplate", designTheme);
+        Assert.DoesNotContain("DesignTaskQueueItemTemplate", designTheme);
+        Assert.DoesNotContain("DesignResultItemTemplate", designTheme);
+        Assert.DoesNotContain("DesignAudioMaterialCardTemplate", audioTemplates);
+    }
+
+    [Fact]
     public void AudioCardTemplates_ExposeWaveformAndPreviewCommand()
     {
         var templates = File.ReadAllText(FindRepositoryFile(Path.Combine(

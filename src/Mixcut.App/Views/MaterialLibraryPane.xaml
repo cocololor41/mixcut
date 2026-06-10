@@ -444,15 +444,6 @@
 
                                     <Grid Grid.Row="0"
                                           Visibility="{Binding ShowVideoMaterialSection, Converter={StaticResource BoolToVisibility}}">
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                                      Visibility="{Binding ShowDesignVideoMaterialSamples, Converter={StaticResource BoolToVisibility}}">
-                                            <ItemsControl ItemsSource="{Binding DesignMaterialSamples}"
-                                                          ItemTemplate="{StaticResource DesignMaterialCardTemplate}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <StaticResource ResourceKey="Component.WrapMaterialItemsPanel" />
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </ScrollViewer>
                                         <TextBlock Text="{Binding VideoMaterialEmptyText}"
                                                    Foreground="{StaticResource WorkbenchTextMuted}"
                                                    FontSize="12"
@@ -516,12 +507,6 @@
                                                         Command="{Binding OpenAudioLibraryManagerCommand}"
                                                         ToolTip="查看音频素材库许可证、来源、归因和文件状态" />
                                             </Grid>
-                                            <ScrollViewer Grid.Row="1"
-                                                          VerticalScrollBarVisibility="Auto"
-                                                          Visibility="{Binding ShowDesignAudioMaterialSamples, Converter={StaticResource BoolToVisibility}}">
-                                                <ItemsControl ItemsSource="{Binding DesignAudioSamples}"
-                                                              ItemTemplate="{StaticResource DesignAudioMaterialCardTemplate}" />
-                                            </ScrollViewer>
                                             <TextBlock Grid.Row="1"
                                                        Text="{Binding AudioMaterialEmptyText}"
                                                        Foreground="{StaticResource WorkbenchTextMuted}"

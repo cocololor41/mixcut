@@ -51,13 +51,9 @@ public partial class MainViewModel
 
     public bool ShowFilteredAudioMaterialList => HasFilteredAudioMaterials && IsMaterialListView;
 
-    public bool ShowDesignVideoMaterialSamples => ShowVideoMaterialSection && !HasVideoMaterials;
+    public bool ShowVideoMaterialNoResults => ShowVideoMaterialSection && !HasFilteredVideoMaterials;
 
-    public bool ShowDesignAudioMaterialSamples => ShowAudioMaterialSection && !HasAudioMaterials;
-
-    public bool ShowVideoMaterialNoResults => ShowVideoMaterialSection && HasVideoMaterials && !HasFilteredVideoMaterials;
-
-    public bool ShowAudioMaterialNoResults => ShowAudioMaterialSection && HasAudioMaterials && !HasFilteredAudioMaterials;
+    public bool ShowAudioMaterialNoResults => ShowAudioMaterialSection && !HasFilteredAudioMaterials;
 
     public bool HasMaterialImportFeedback => MaterialImportFeedbackItems.Count > 0;
 
@@ -477,8 +473,6 @@ public partial class MainViewModel
 
     private void RefreshMaterialPresentationState()
     {
-        OnPropertyChanged(nameof(ShowDesignVideoMaterialSamples));
-        OnPropertyChanged(nameof(ShowDesignAudioMaterialSamples));
         OnPropertyChanged(nameof(ShowVideoMaterialNoResults));
         OnPropertyChanged(nameof(ShowAudioMaterialNoResults));
         OnPropertyChanged(nameof(VideoMaterialEmptyText));
