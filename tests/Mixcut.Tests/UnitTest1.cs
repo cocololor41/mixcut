@@ -3724,6 +3724,24 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_DiagnosticsToolbarUsesHorizontalScroll()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+
+        Assert.Contains("<RowDefinition Height=\"Auto\" />", pane);
+        Assert.Contains("HorizontalScrollBarVisibility=\"Auto\"", pane);
+        Assert.Contains("VerticalScrollBarVisibility=\"Disabled\"", pane);
+        Assert.Contains("Command=\"{Binding ExportDiagnosticsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLatestDiagnosticsPackageCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLatestOutputPlanAuditCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLatestOutputPlanEvaluationReportCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding OpenLogDirectoryCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding ClearLogsCommand}\"", pane);
+        Assert.DoesNotContain("<RowDefinition Height=\"30\" />", pane);
+    }
+
+    [Fact]
     public void AiTaskResultsPane_ExposesOutputPlanEvaluationReportDiagnosticEntry()
     {
         var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(

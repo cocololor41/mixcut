@@ -1199,61 +1199,69 @@
                     <Border Grid.Row="3" Style="{StaticResource WorkbenchPanelBorder}" Padding="14" Margin="0,12,0,0">
                         <Grid>
                             <Grid.RowDefinitions>
-                                <RowDefinition Height="30" />
+                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
                             <Grid>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="日志" Style="{StaticResource PanelTitleText}" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Padding="8,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding ExportDiagnosticsCommand}"
-                                            ToolTip="导出诊断包">
-                                        <TextBlock Text="诊断包" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Padding="8,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding OpenLatestDiagnosticsPackageCommand}"
-                                            IsEnabled="{Binding HasDiagnosticsPackage}"
-                                            ToolTip="定位最近导出的诊断包，高级诊断入口">
-                                        <TextBlock Text="定位诊断包" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Padding="8,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding OpenLatestOutputPlanAuditCommand}"
-                                            ToolTip="打开最新生成计划审计">
-                                        <TextBlock Text="生成审计" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Padding="8,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding OpenLatestOutputPlanEvaluationReportCommand}"
-                                            ToolTip="打开最新 A/B 输出方案评估报告，高级诊断入口">
-                                        <TextBlock Text="A/B 报告" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}"
-                                            Height="28"
-                                            Padding="8,0"
-                                            Margin="0,0,6,0"
-                                            Command="{Binding OpenLogDirectoryCommand}"
-                                            ToolTip="打开日志目录">
-                                        <TextBlock Text="日志目录" />
-                                    </Button>
-                                    <Button Style="{StaticResource Component.SecondaryButton}" Height="28" Command="{Binding ClearLogsCommand}" ToolTip="清空当前工作流日志">
-                                        <TextBlock Text="清空" />
-                                    </Button>
-                                </StackPanel>
+                                <TextBlock Text="日志"
+                                           Style="{StaticResource PanelTitleText}"
+                                           Margin="0,0,12,0" />
+                                <ScrollViewer Grid.Column="1"
+                                              HorizontalScrollBarVisibility="Auto"
+                                              VerticalScrollBarVisibility="Disabled"
+                                              HorizontalAlignment="Stretch"
+                                              ClipToBounds="True">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="28"
+                                                Padding="8,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding ExportDiagnosticsCommand}"
+                                                ToolTip="导出诊断包">
+                                            <TextBlock Text="诊断包" />
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="28"
+                                                Padding="8,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding OpenLatestDiagnosticsPackageCommand}"
+                                                IsEnabled="{Binding HasDiagnosticsPackage}"
+                                                ToolTip="定位最近导出的诊断包，高级诊断入口">
+                                            <TextBlock Text="定位诊断包" />
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="28"
+                                                Padding="8,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding OpenLatestOutputPlanAuditCommand}"
+                                                ToolTip="打开最新生成计划审计">
+                                            <TextBlock Text="生成审计" />
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="28"
+                                                Padding="8,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding OpenLatestOutputPlanEvaluationReportCommand}"
+                                                ToolTip="打开最新 A/B 输出方案评估报告，高级诊断入口">
+                                            <TextBlock Text="A/B 报告" />
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}"
+                                                Height="28"
+                                                Padding="8,0"
+                                                Margin="0,0,6,0"
+                                                Command="{Binding OpenLogDirectoryCommand}"
+                                                ToolTip="打开日志目录">
+                                            <TextBlock Text="日志目录" />
+                                        </Button>
+                                        <Button Style="{StaticResource Component.SecondaryButton}" Height="28" Command="{Binding ClearLogsCommand}" ToolTip="清空当前工作流日志">
+                                            <TextBlock Text="清空" />
+                                        </Button>
+                                    </StackPanel>
+                                </ScrollViewer>
                             </Grid>
                                                         <Grid Grid.Row="1" Margin="0,8,0,0">
                                 <Grid.RowDefinitions>
