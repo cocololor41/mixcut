@@ -4644,7 +4644,16 @@ public class P0P1CleanupTests
             "推荐方案按钮显示 `◇ 待接入`",
             "未接入能力全部显示 `◇ 待接入`",
             "待接入功能统一禁用标识",
-            "这些暂不落地项必须在 UI 中使用 `◇ 待接入` 标记"
+            "这些暂不落地项必须在 UI 中使用 `◇ 待接入` 标记",
+            "| 截图相机 | ◇ 待接入 | 禁用 |",
+            "| 删除片段 | ◇ 待接入 | 无时间线编辑命令前禁用 |",
+            "| 开始生成 | ◇ 待接入 | 单按钮编排器未完成前禁用 |",
+            "开始生成  ◇ 待接入",
+            "| 推荐方案 | ◇ 待接入 | 无方案推荐服务前禁用 |",
+            "| 单任务暂停 | ◇ 待接入 | 无单任务控制前禁用 |",
+            "| 自动保存 | ◇ 待接入 | 无自动保存系统前显示待接入或隐藏 |",
+            "需要显示在界面上的待接入标识统一使用",
+            "UnavailableButtonStyle"
         };
 
         foreach (var rule in forbiddenRules)
@@ -4655,6 +4664,11 @@ public class P0P1CleanupTests
         Assert.Contains("用户主流程不显示没有后端模型、没有产品模型或无法完成真实操作的入口", guide);
         Assert.Contains("无后端能力或无产品模型的用户入口默认隐藏", guide);
         Assert.Contains("P2 未定义入口隐藏规则", guide);
+        Assert.Contains("| 截图相机 | ● 已接入 | `ExtractCoverFrameCommand`", guide);
+        Assert.Contains("| 删除片段 | ● 已接入 | `DeleteSegmentCommand` |", guide);
+        Assert.Contains("不能保留禁用的顶部 `开始生成` 蓝色按钮", guide);
+        Assert.Contains("| 推荐方案 | ◇ 待定义 | 无独立方案模型和用户确认流程前隐藏 |", guide);
+        Assert.Contains("InternalPlaceholderButtonStyle", guide);
     }
 
     [Fact]
