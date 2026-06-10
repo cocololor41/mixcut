@@ -161,6 +161,7 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasMissingMaterialReferences));
         OnPropertyChanged(nameof(MissingMaterialReferenceText));
         ClearMissingMaterialsCommand.NotifyCanExecuteChanged();
+        RelocateMissingMaterialCommand.NotifyCanExecuteChanged();
     }
 
     private string BuildMaterialImportFeedbackSummaryText()
@@ -214,6 +215,176 @@ public partial class MainViewModel
         RefreshFilteredMaterials();
         RefreshCapacityEstimate();
         Log($"已清理缺失素材引用: 视频 {missingVideos.Count} 个，音频 {missingAudios.Count} 个");
+    }
+
+    private bool CanRelocateMissingMaterial(object? material)
+    {
+        if (material is MediaInfo video)
+            return IsMissingVideoMaterial(video);
+        if (material is AudioAsset audio)
+            return IsMissingAudioMaterial(audio);
+
+        return HasMissingMaterialReferences;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRelocateMissingMaterial))]
+    private async Task RelocateMissingMaterial(object? material)
+    {
+        var target = ResolveMissingMaterialTarget(material);
+        if (target == null)
+        {
+            RefreshMissingMaterialReferenceState();
+            return;
+        }
+
+        var isVideo = target is MediaInfo;
+        var dlg = new OpenFileDialog
+        {
+            Title = isVideo ? "重新定位缺失视频素材" : "重新定位缺失音频素材",
+            Filter = isVideo
+                ? "视频文件|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v|所有文件|*.*"
+                : "音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*",
+            Multiselect = false,
+            InitialDirectory = ResolveRelocateInitialDirectory(target)
+        };
+
+        if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.FileName))
+            return;
+
+        var updated = TryRelocateMissingMaterialCore(target, dlg.FileName);
+        if (!updated)
+            return;
+
+        if (target is MediaInfo video && IsFfprobeReady)
+            await ProbeAndUpdateAsync(video).ConfigureAwait(false);
+        else if (target is AudioAsset audio)
+        {
+            _ = GenerateWaveformAsync(audio);
+            if (IsFfprobeReady)
+                await ProbeAudioAsync(audio).ConfigureAwait(false);
+        }
+    }
+
+    private object? ResolveMissingMaterialTarget(object? material)
+    {
+        if (material is MediaInfo video && IsMissingVideoMaterial(video))
+            return video;
+        if (material is AudioAsset audio && IsMissingAudioMaterial(audio))
+            return audio;
+
+        return VideoMaterials.FirstOrDefault(IsMissingVideoMaterial)
+               ?? (object?)AudioMaterials.FirstOrDefault(IsMissingAudioMaterial);
+    }
+
+    private static string? ResolveRelocateInitialDirectory(object target)
+    {
+        var oldPath = target switch
+        {
+            MediaInfo video => video.Path,
+            AudioAsset audio => audio.LocalPath,
+            _ => string.Empty
+        };
+
+        if (string.IsNullOrWhiteSpace(oldPath))
+            return null;
+
+        try
+        {
+            var directory = Path.GetDirectoryName(oldPath);
+            return !string.IsNullOrWhiteSpace(directory) && Directory.Exists(directory)
+                ? directory
+                : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private bool TryRelocateMissingMaterialCore(object material, string newPath)
+    {
+        if (material is MediaInfo video)
+            return TryRelocateMissingVideoMaterial(video, newPath);
+        if (material is AudioAsset audio)
+            return TryRelocateMissingAudioMaterial(audio, newPath);
+
+        return false;
+    }
+
+    private bool TryRelocateMissingVideoMaterial(MediaInfo material, string newPath)
+    {
+        if (!IsMissingVideoMaterial(material))
+            return false;
+        if (!TryValidateMaterialImportCandidate("视频", newPath, VideoExtensions, out var fileSize))
+            return false;
+        if (VideoMaterials.Any(item => !ReferenceEquals(item, material) &&
+                                      string.Equals(item.Path, newPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            AddMaterialImportFeedback("视频", newPath, "目标文件已在素材库中", "请选择另一个文件，或先移除重复素材引用。");
+            return false;
+        }
+
+        var oldPath = material.Path;
+        UpdateFavoriteSet(_favoriteVideoMaterialKeys, oldPath, isFavorite: false);
+        material.Path = newPath;
+        material.FileName = Path.GetFileName(newPath);
+        material.FileSize = fileSize;
+        material.ThumbnailPath = string.Empty;
+        material.WaveformPath = string.Empty;
+        material.AnalysisStatusText = "未分析";
+        material.PrimaryCategory = "-";
+        material.SemanticTagsPreview = "-";
+        material.CategorySource = "-";
+        material.CategoryConfidence = 0;
+        material.ClusterId = -1;
+        material.HasSpeech = false;
+        material.HasProduct = false;
+        material.HasTextOverlay = false;
+        material.SemanticSummary = null;
+        UpdateFavoriteSet(_favoriteVideoMaterialKeys, newPath, material.IsFavorite);
+        SaveFavoriteSet(FavoriteVideoMaterialsSettingKey, _favoriteVideoMaterialKeys);
+        RefreshMissingMaterialAfterRelocate();
+        AddMaterialImportFeedback("视频", newPath, "缺失素材已重新定位", $"原引用 {ResolveMaterialFeedbackFileName(oldPath)} 已替换为 {Path.GetFileName(newPath)}。", "#3BD17F");
+        Log($"已重新定位缺失视频素材: {ResolveMaterialFeedbackFileName(oldPath)} -> {newPath}");
+        return true;
+    }
+
+    private bool TryRelocateMissingAudioMaterial(AudioAsset material, string newPath)
+    {
+        if (!IsMissingAudioMaterial(material))
+            return false;
+        if (!TryValidateMaterialImportCandidate("音频", newPath, AudioExtensions, out var fileSize))
+            return false;
+        if (AudioMaterials.Any(item => !ReferenceEquals(item, material) &&
+                                      string.Equals(item.LocalPath, newPath, StringComparison.OrdinalIgnoreCase)))
+        {
+            AddMaterialImportFeedback("音频", newPath, "目标文件已在素材库中", "请选择另一个文件，或先移除重复音频引用。");
+            return false;
+        }
+
+        var oldPath = material.LocalPath;
+        UpdateFavoriteSet(_favoriteAudioMaterialKeys, oldPath, isFavorite: false);
+        material.LocalPath = newPath;
+        material.Title = Path.GetFileNameWithoutExtension(newPath);
+        material.Format = Path.GetExtension(newPath).TrimStart('.');
+        material.FileSizeBytes = fileSize;
+        material.WaveformPath = null;
+        UpdateFavoriteSet(_favoriteAudioMaterialKeys, newPath, material.IsFavorite);
+        SaveFavoriteSet(FavoriteAudioMaterialsSettingKey, _favoriteAudioMaterialKeys);
+        RefreshMissingMaterialAfterRelocate();
+        AddMaterialImportFeedback("音频", newPath, "缺失素材已重新定位", $"原引用 {ResolveMaterialFeedbackFileName(oldPath)} 已替换为 {Path.GetFileName(newPath)}。", "#3BD17F");
+        Log($"已重新定位缺失音频素材: {ResolveMaterialFeedbackFileName(oldPath)} -> {newPath}");
+        return true;
+    }
+
+    private void RefreshMissingMaterialAfterRelocate()
+    {
+        HasVideoMaterials = VideoMaterials.Count > 0;
+        HasAudioMaterials = AudioMaterials.Count > 0;
+        RefreshMissingMaterialReferenceState();
+        RefreshFilteredMaterials();
+        RefreshCapacityEstimate();
+        RefreshTimelinePresentation();
     }
 
     private static bool IsMissingVideoMaterial(MediaInfo item) =>

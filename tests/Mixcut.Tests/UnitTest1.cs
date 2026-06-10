@@ -2525,6 +2525,147 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void RelocateMissingMaterial_ReplacesMissingVideoAndAudioReferences()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var vm = new MainViewModel();
+            var newVideoPath = Path.Combine(root, "relocated.mp4");
+            var newAudioPath = Path.Combine(root, "relocated.wav");
+            File.WriteAllText(newVideoPath, "fake video");
+            File.WriteAllText(newAudioPath, "fake audio");
+
+            var missingVideo = new MediaInfo
+            {
+                FileName = "missing.mp4",
+                Path = Path.Combine(root, "missing.mp4"),
+                FileSize = 123,
+                ThumbnailPath = "old-thumb.jpg",
+                WaveformPath = "old-wave.png",
+                AnalysisStatusText = "Analyzed",
+                PrimaryCategory = "Travel",
+                SemanticTagsPreview = "coast",
+                CategorySource = "Manual",
+                CategoryConfidence = 0.9,
+                ClusterId = 7,
+                HasSpeech = true,
+                HasProduct = true,
+                HasTextOverlay = true,
+                SemanticSummary = new SegmentSemanticInfo { Tags = new List<string> { "coast" } },
+                IsFavorite = true
+            };
+            var missingAudio = new AudioAsset
+            {
+                Title = "missing",
+                LocalPath = Path.Combine(root, "missing.wav"),
+                Format = "wav",
+                FileSizeBytes = 456,
+                WaveformPath = "old-audio-wave.png",
+                IsFavorite = true
+            };
+
+            vm.VideoMaterials.Add(missingVideo);
+            vm.AudioMaterials.Add(missingAudio);
+            missingVideo.IsFavorite = true;
+            missingAudio.IsFavorite = true;
+
+            Assert.Equal(2, vm.MissingMaterialReferenceCount);
+            Assert.True(vm.RelocateMissingMaterialCommand.CanExecute(null));
+
+            var videoUpdated = InvokePrivate<bool>(
+                vm,
+                "TryRelocateMissingMaterialCore",
+                missingVideo,
+                newVideoPath);
+
+            Assert.True(videoUpdated);
+            Assert.Equal(newVideoPath, missingVideo.Path);
+            Assert.Equal("relocated.mp4", missingVideo.FileName);
+            Assert.Equal(new FileInfo(newVideoPath).Length, missingVideo.FileSize);
+            Assert.Equal(string.Empty, missingVideo.ThumbnailPath);
+            Assert.Equal(string.Empty, missingVideo.WaveformPath);
+            Assert.Equal("未分析", missingVideo.AnalysisStatusText);
+            Assert.Equal("-", missingVideo.PrimaryCategory);
+            Assert.Equal("-", missingVideo.SemanticTagsPreview);
+            Assert.Equal("-", missingVideo.CategorySource);
+            Assert.Equal(0, missingVideo.CategoryConfidence);
+            Assert.Equal(-1, missingVideo.ClusterId);
+            Assert.False(missingVideo.HasSpeech);
+            Assert.False(missingVideo.HasProduct);
+            Assert.False(missingVideo.HasTextOverlay);
+            Assert.Null(missingVideo.SemanticSummary);
+            Assert.True(missingVideo.IsFavorite);
+            Assert.Equal(1, vm.MissingMaterialReferenceCount);
+
+            var audioUpdated = InvokePrivate<bool>(
+                vm,
+                "TryRelocateMissingMaterialCore",
+                missingAudio,
+                newAudioPath);
+
+            Assert.True(audioUpdated);
+            Assert.Equal(newAudioPath, missingAudio.LocalPath);
+            Assert.Equal("relocated", missingAudio.Title);
+            Assert.Equal("wav", missingAudio.Format);
+            Assert.Equal(new FileInfo(newAudioPath).Length, missingAudio.FileSizeBytes);
+            Assert.Null(missingAudio.WaveformPath);
+            Assert.True(missingAudio.IsFavorite);
+            Assert.Equal(0, vm.MissingMaterialReferenceCount);
+            Assert.False(vm.HasMissingMaterialReferences);
+            Assert.False(vm.RelocateMissingMaterialCommand.CanExecute(null));
+            Assert.Single(vm.FilteredVideoMaterials);
+            Assert.Single(vm.FilteredAudioMaterials);
+            Assert.Equal(2, vm.MaterialImportFeedbackItems.Count);
+            Assert.All(vm.MaterialImportFeedbackItems, item => Assert.Equal("#3BD17F", item.StatusBrushHex));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void RelocateMissingMaterial_RejectsDuplicateTargetPath()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            using var vm = new MainViewModel();
+            var existingPath = Path.Combine(root, "existing.mp4");
+            File.WriteAllText(existingPath, "fake video");
+            var existingVideo = new MediaInfo
+            {
+                FileName = "existing.mp4",
+                Path = existingPath
+            };
+            var missingVideo = new MediaInfo
+            {
+                FileName = "missing.mp4",
+                Path = Path.Combine(root, "missing.mp4")
+            };
+
+            vm.VideoMaterials.Add(existingVideo);
+            vm.VideoMaterials.Add(missingVideo);
+
+            var updated = InvokePrivate<bool>(
+                vm,
+                "TryRelocateMissingMaterialCore",
+                missingVideo,
+                existingPath);
+
+            Assert.False(updated);
+            Assert.Equal(Path.Combine(root, "missing.mp4"), missingVideo.Path);
+            Assert.Equal(1, vm.MissingMaterialReferenceCount);
+            Assert.Contains(vm.MaterialImportFeedbackItems, item => item.FileName == "existing.mp4");
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ScanAudioLibraryCommand_UpdatesCountsAndStatus()
     {
         var root = CreateTempDirectory();
@@ -5058,7 +5199,12 @@ public class P0P1CleanupTests
         Assert.Contains("<RowDefinition Height=\"42\" />", pane);
         Assert.Contains("Visibility=\"{Binding HasMissingMaterialReferences", pane);
         Assert.Contains("Text=\"{Binding MissingMaterialReferenceText}\"", pane);
+        Assert.Contains("MaxWidth=\"156\"", pane);
         Assert.Contains("Command=\"{Binding ClearMissingMaterialsCommand}\"", pane);
+        Assert.Contains("Command=\"{Binding RelocateMissingMaterialCommand}\"", pane);
+        Assert.Contains("<ColumnDefinition Width=\"12\" />", pane);
+        Assert.Contains("<Button Grid.Column=\"2\"", pane);
+        Assert.Contains("Content=\"重新定位\"", pane);
         Assert.Contains("ToolTip=\"移除素材库中已经找不到文件的视频和音频引用，不删除真实文件\"", pane);
         Assert.Contains("Text=\"{Binding MaterialSearchText, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Text=\"{Binding MaterialFilterSummaryText}\"", pane);
