@@ -454,6 +454,7 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="24" />
                                     <RowDefinition Height="68" />
+                                    <RowDefinition Height="34" />
                                     <RowDefinition Height="58" />
                                     <RowDefinition Height="44" />
                                     <RowDefinition Height="44" />
@@ -492,7 +493,7 @@
                                     </ScrollViewer>
                                 </Grid>
                                 <Grid x:Name="SubtitleTimelineSection"
-                                      Grid.Row="2"
+                                      Grid.Row="3"
                                       Focusable="True">
                                     <TextBlock Text="字幕轨道" Style="{StaticResource Component.TimelineTrackLabel}" />
                                     <Grid Margin="82,3,0,3">
@@ -658,7 +659,34 @@
                                         </ListBox>
                                     </Grid>
                                 </Grid>
-                                <Grid Grid.Row="3">
+                                <Grid Grid.Row="2">
+                                    <TextBlock Text="转场提示" Style="{StaticResource Component.TimelineTrackLabel}" />
+                                    <Grid Margin="82,4,0,4"
+                                          ToolTip="{Binding TimelineTransitionSummaryText}">
+                                        <Border Background="#111A24"
+                                                BorderBrush="#2B4053"
+                                                BorderThickness="1"
+                                                CornerRadius="5"
+                                                Visibility="{Binding HasTimelineTransitions, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                            <TextBlock Text="{Binding TimelineTransitionSummaryText}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="10"
+                                                       VerticalAlignment="Center"
+                                                       Margin="8,0,0,0" />
+                                        </Border>
+                                        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                                                      VerticalScrollBarVisibility="Disabled"
+                                                      Visibility="{Binding HasTimelineTransitions, Converter={StaticResource BoolToVisibility}}">
+                                            <ItemsControl ItemsSource="{Binding TimelineTransitions}"
+                                                          ItemTemplate="{StaticResource TimelineTransitionHintTemplate}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <StaticResource ResourceKey="Component.HorizontalTimelineItemsPanel" />
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </Grid>
+                                <Grid Grid.Row="4">
                                     <TextBlock Text="音频轨道" Style="{StaticResource Component.TimelineTrackLabel}" />
                                     <Border Margin="82,4,0,4" Background="#0B7A65" CornerRadius="5" BorderBrush="#2AD9B6" BorderThickness="1">
                                         <Grid>
@@ -687,7 +715,7 @@
                                         </Grid>
                                     </Border>
                                 </Grid>
-                                <Grid Grid.Row="4"
+                                <Grid Grid.Row="5"
                                       Margin="82,5,0,0"
                                       Visibility="{Binding HasEditableSegments, Converter={StaticResource BoolToVisibility}}">
                                     <Grid.RowDefinitions>

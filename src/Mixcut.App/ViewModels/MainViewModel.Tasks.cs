@@ -136,6 +136,7 @@ public partial class MainViewModel
     private void RefreshTimelinePresentation()
     {
         TimelineSegments.Clear();
+        TimelineTransitions.Clear();
         TimelineWaveformBars.Clear();
 
         HasPreviewTrackMedia = HasPreviewMedia && !string.IsNullOrWhiteSpace(_currentMediaPath) && File.Exists(_currentMediaPath);
@@ -152,6 +153,7 @@ public partial class MainViewModel
 
         var duration = GetTimelineDisplayDuration();
         BuildTimelineSegments(duration);
+        BuildTimelineTransitions(duration);
         foreach (var bar in PreviewTrackLayoutHelper.BuildFallbackWaveformBars(_currentMediaPath!, duration))
             TimelineWaveformBars.Add(bar);
 
@@ -195,6 +197,49 @@ public partial class MainViewModel
             outputCursor += segment.Duration;
         }
     }
+
+    private void BuildTimelineTransitions(double timelineDuration)
+    {
+        if (!ShowVideoSurface || timelineDuration <= 0)
+            return;
+
+        var task = SelectedTask ?? GetTimelineSourceTask();
+        var transitions = task?.MixPlan?.Transitions;
+        var segments = task?.MixPlan?.Segments;
+        if (transitions == null || transitions.Count == 0 || segments == null || segments.Count < 2)
+            return;
+
+        var contentWidth = Math.Max(PreviewTrackContentWidth, 360);
+        foreach (var transition in transitions
+            .Where(t => t.SegmentIndex >= 0 && t.SegmentIndex < segments.Count - 1)
+            .OrderBy(t => t.SegmentIndex))
+        {
+            var cutSeconds = segments
+                .Take(transition.SegmentIndex + 1)
+                .Sum(segment => Math.Max(0, segment.Duration));
+            var offset = Math.Max(0, Math.Min(contentWidth - 36, cutSeconds / timelineDuration * contentWidth));
+            var label = FormatTransitionType(transition.TransitionType);
+            var durationText = transition.DurationSeconds > 0
+                ? $"{transition.DurationSeconds:F2}s"
+                : "默认时长";
+            TimelineTransitions.Add(new TimelineTransitionItem
+            {
+                SegmentIndex = transition.SegmentIndex,
+                DisplayText = $"{label} {durationText}",
+                DetailText = $"片段 {transition.SegmentIndex + 1} → {transition.SegmentIndex + 2} · {FormatPlaybackTime(cutSeconds)}",
+                Offset = offset
+            });
+        }
+    }
+
+    private static string FormatTransitionType(string? transitionType) => transitionType switch
+    {
+        "fade" => "淡入淡出",
+        "dissolve" => "叠化",
+        "cut" => "硬切",
+        null or "" => "转场",
+        _ => transitionType
+    };
 
     private string BuildTimelineTickText(int index)
     {
@@ -267,6 +312,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(TaskTimelineWaveformPath));
         OnPropertyChanged(nameof(HasTaskTimelineWaveform));
         OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(HasTimelineTransitions));
+        OnPropertyChanged(nameof(TimelineTransitionSummaryText));
         OnPropertyChanged(nameof(HasTimelineWaveformBars));
         OnPropertyChanged(nameof(TimelineEmptyHint));
         OnPropertyChanged(nameof(PreviewTrackProgressRatio));
@@ -4797,6 +4844,14 @@ public sealed class TimelineSegmentItem
     public bool HasThumbnail { get; set; }
     public double Width { get; set; }
     public string FillHex { get; set; } = "#3B82F6";
+}
+
+public sealed class TimelineTransitionItem
+{
+    public int SegmentIndex { get; set; }
+    public string DisplayText { get; set; } = string.Empty;
+    public string DetailText { get; set; } = string.Empty;
+    public double Offset { get; set; }
 }
 
 public sealed class TimelineWaveformBarItem

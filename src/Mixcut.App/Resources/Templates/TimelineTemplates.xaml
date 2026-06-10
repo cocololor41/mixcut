@@ -65,6 +65,36 @@
         </Border>
     </DataTemplate>
 
+    <DataTemplate x:Key="TimelineTransitionHintTemplate">
+        <Border Width="72"
+                Height="24"
+                Margin="0,0,6,0"
+                Background="#243447"
+                BorderBrush="#F59E0B"
+                BorderThickness="1"
+                CornerRadius="5"
+                Padding="6,0"
+                ToolTip="{Binding DetailText}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="10" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="◇"
+                           Foreground="#FBBF24"
+                           FontSize="10"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding DisplayText}"
+                           Foreground="{StaticResource WorkbenchText}"
+                           FontSize="10"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </DataTemplate>
+
     <Style x:Key="TimelineSubtitleCueItemContainerStyle" TargetType="ListBoxItem">
         <Setter Property="Padding" Value="0" />
         <Setter Property="Margin" Value="0,0,6,0" />

@@ -3768,6 +3768,55 @@ public class P0P1CleanupTests
         Assert.Contains("Text=\"{Binding SubtitleTimeOffsetSeconds, UpdateSourceTrigger=PropertyChanged}\"", pane);
         Assert.Contains("Command=\"{Binding OffsetSubtitlesCommand}\"", pane);
         Assert.Contains("Text=\"{Binding SubtitleValidationText}\"", pane);
+        Assert.Contains("Text=\"转场提示\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TimelineTransitions}\"", pane);
+        Assert.Contains("ItemTemplate=\"{StaticResource TimelineTransitionHintTemplate}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasTimelineTransitions", pane);
+        Assert.Contains("Text=\"{Binding TimelineTransitionSummaryText}\"", pane);
+        Assert.Contains("Text=\"{Binding DisplayText}\"", templates);
+        Assert.Contains("ToolTip=\"{Binding DetailText}\"", templates);
+    }
+
+    [Fact]
+    public void MainViewModel_BuildTimelineTransitions_ProjectsPlanHintsToReadonlyItems()
+    {
+        using var vm = new MainViewModel();
+        var sourcePath = @"C:\media\source.mp4";
+        var task = new MixTask
+        {
+            TaskId = "task_transition",
+            MixPlan = new MixPlan
+            {
+                Transitions = new List<TransitionHint>
+                {
+                    new() { SegmentIndex = 0, TransitionType = "fade", DurationSeconds = 0.25 },
+                    new() { SegmentIndex = 1, TransitionType = "dissolve", DurationSeconds = 0.4 },
+                    new() { SegmentIndex = 8, TransitionType = "fade", DurationSeconds = 0.2 }
+                },
+                Segments = new List<ClipSegment>
+                {
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 0, SourceEndSeconds = 2, Order = 0 },
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 5, SourceEndSeconds = 8, Order = 1 },
+                    new() { MediaPath = sourcePath, SourceStartSeconds = 9, SourceEndSeconds = 13, Order = 2 }
+                }
+            }
+        };
+        vm.SelectedTask = task;
+        vm.ShowVideoSurface = true;
+        vm.PreviewTrackContentWidth = 500;
+        var method = typeof(MainViewModel).GetMethod(
+            "BuildTimelineTransitions",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        method.Invoke(vm, new object[] { 9d });
+
+        Assert.True(vm.HasTimelineTransitions);
+        Assert.Equal(2, vm.TimelineTransitions.Count);
+        Assert.Contains("转场提示 2 个", vm.TimelineTransitionSummaryText);
+        Assert.Equal("淡入淡出 0.25s", vm.TimelineTransitions[0].DisplayText);
+        Assert.Equal("片段 1 → 2 · 00:02", vm.TimelineTransitions[0].DetailText);
+        Assert.Equal("叠化 0.40s", vm.TimelineTransitions[1].DisplayText);
+        Assert.Equal("片段 2 → 3 · 00:05", vm.TimelineTransitions[1].DetailText);
     }
 
     [Fact]

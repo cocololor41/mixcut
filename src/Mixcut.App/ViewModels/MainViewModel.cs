@@ -262,6 +262,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasTimelineSegments => TimelineSegments.Count > 0;
 
+    public bool HasTimelineTransitions => TimelineTransitions.Count > 0;
+
+    public string TimelineTransitionSummaryText => HasTimelineTransitions
+        ? $"转场提示 {TimelineTransitions.Count} 个 · 只读预览"
+        : "当前计划没有转场提示";
+
     public bool HasTimelineWaveformBars => TimelineWaveformBars.Count > 0;
 
     public string TimelineTick0 => BuildTimelineTickText(0);
@@ -1179,6 +1185,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private ObservableCollection<TimelineSegmentItem> _timelineSegments = new();
+
+    [ObservableProperty]
+    private ObservableCollection<TimelineTransitionItem> _timelineTransitions = new();
 
     [ObservableProperty]
     private ObservableCollection<TimelineWaveformBarItem> _timelineWaveformBars = new();
