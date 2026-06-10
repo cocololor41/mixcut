@@ -16,24 +16,6 @@ public sealed class DesignMaterialSample
     public ObservableCollection<string> Tags { get; } = new();
 }
 
-public sealed class DesignTaskSample
-{
-    public required string Title { get; init; }
-    public required string StatusText { get; init; }
-    public required string Detail { get; init; }
-    public required double ProgressPercent { get; init; }
-    public required Brush AccentBrush { get; init; }
-}
-
-public sealed class DesignResultSample
-{
-    public required string Title { get; init; }
-    public required string Meta { get; init; }
-    public required string ValidationText { get; init; }
-    public required string StatusText { get; init; }
-    public required Brush AccentBrush { get; init; }
-}
-
 public sealed class DesignLogSample
 {
     public required string TimeText { get; init; }
@@ -129,21 +111,6 @@ public partial class MainViewModel
             AccentBrush = CreateBrush("#F3B94B"),
             Tags = { "macro", "texture", "slow" }
         }
-    };
-
-    public ObservableCollection<DesignTaskSample> DesignTaskSamples { get; } = new()
-    {
-        new() { Title = "vertical_mix_01.mp4", StatusText = "Waiting", Detail = "9:16 / 35s / H.264", ProgressPercent = 18, AccentBrush = CreateBrush("#2E86FF") },
-        new() { Title = "product_showcase_A.mp4", StatusText = "Preview ready", Detail = "1:1 / 28s / caption review", ProgressPercent = 64, AccentBrush = CreateBrush("#28D7F5") },
-        new() { Title = "city_fastcut_03.mp4", StatusText = "Queued", Detail = "16:9 / 42s / GPU ready", ProgressPercent = 8, AccentBrush = CreateBrush("#28D17C") }
-    };
-
-    public ObservableCollection<DesignResultSample> DesignResultSamples { get; } = new()
-    {
-        new() { Title = "mixcut_output_001.mp4", Meta = "35s / 1080x1920 / 42 MB", ValidationText = "Target mode passed, rhythm 86%", StatusText = "Pass", AccentBrush = CreateBrush("#28D17C") },
-        new() { Title = "mixcut_output_002.mp4", Meta = "29s / 1080x1080 / 31 MB", ValidationText = "Caption safe area needs review", StatusText = "Warn", AccentBrush = CreateBrush("#F3B94B") },
-        new() { Title = "mixcut_preview_003.mp4", Meta = "18s / 720x1280 / 9 MB", ValidationText = "Low-res preview, render pending", StatusText = "Preview", AccentBrush = CreateBrush("#28D7F5") },
-        new() { Title = "mixcut_output_004.mp4", Meta = "41s / 1920x1080 / 56 MB", ValidationText = "Audio ducking applied", StatusText = "Pass", AccentBrush = CreateBrush("#28D17C") }
     };
 
     public ObservableCollection<DesignLogSample> DesignLogSamples { get; } = new()

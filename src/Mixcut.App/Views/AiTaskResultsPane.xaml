@@ -859,12 +859,20 @@
                                     </Grid>
                                 </Grid>
                             </Border>
-                                                        <Grid Grid.Row="3" Margin="0,4,0,0">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                              Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                    <ItemsControl ItemsSource="{Binding DesignTaskSamples}"
-                                                  ItemTemplate="{StaticResource TaskCardSampleTemplate}" />
-                                </ScrollViewer>
+                            <Grid Grid.Row="3" Margin="0,4,0,0">
+                                <Border Background="#790A1118"
+                                        BorderBrush="#1F3140"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="10"
+                                        Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                    <TextBlock Text="暂无任务。导入素材并点击生成任务后，这里只显示真实任务记录。"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"
+                                               ToolTip="任务队列为空时不展示设计样例，避免误认为已有真实生成任务。" />
+                                </Border>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasTasks, Converter={StaticResource BoolToVisibility}}">
                                     <ItemsControl ItemsSource="{Binding Tasks}"
@@ -1204,12 +1212,20 @@
                                     </Grid>
                                 </Grid>
                             </ScrollViewer>
-                                                        <Grid Grid.Row="2" Margin="0,4,0,0">
-                                <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                              Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                    <ItemsControl ItemsSource="{Binding DesignResultSamples}"
-                                                  ItemTemplate="{StaticResource ResultCardSampleTemplate}" />
-                                </ScrollViewer>
+                            <Grid Grid.Row="2" Margin="0,4,0,0">
+                                <Border Background="#790A1118"
+                                        BorderBrush="#1F3140"
+                                        BorderThickness="1"
+                                        CornerRadius="6"
+                                        Padding="10"
+                                        Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                    <TextBlock Text="暂无生成结果。完成预览或批量渲染后，这里只显示真实输出记录。"
+                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                               FontSize="11"
+                                               TextWrapping="Wrap"
+                                               VerticalAlignment="Center"
+                                               ToolTip="生成结果为空时不展示设计样例，避免误认为已有真实输出文件。" />
+                                </Border>
                                 <ScrollViewer VerticalScrollBarVisibility="Auto"
                                               Visibility="{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}}">
                                     <ItemsControl ItemsSource="{Binding OutputResults}"

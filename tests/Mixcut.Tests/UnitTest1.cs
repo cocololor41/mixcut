@@ -4533,6 +4533,34 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void AiTaskResultsPane_UsesExplicitEmptyStatesInsteadOfFakeTaskAndResultSamples()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "AiTaskResultsPane.xaml")));
+        var designSamples = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "DesignWorkbenchSamples.cs")));
+        var taskTemplates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "TaskCardTemplates.xaml")));
+        var resultTemplates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "ResultCardTemplates.xaml")));
+
+        Assert.Contains("暂无任务。导入素材并点击生成任务后，这里只显示真实任务记录。", pane);
+        Assert.Contains("暂无生成结果。完成预览或批量渲染后，这里只显示真实输出记录。", pane);
+        Assert.Contains("ItemsSource=\"{Binding Tasks}\"", pane);
+        Assert.Contains("ItemTemplate=\"{StaticResource TaskCardTemplate}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding OutputResults}\"", pane);
+        Assert.Contains("ItemTemplate=\"{StaticResource ResultCardTemplate}\"", pane);
+        Assert.DoesNotContain("DesignTaskSamples", pane);
+        Assert.DoesNotContain("DesignResultSamples", pane);
+        Assert.DoesNotContain("TaskCardSampleTemplate", pane);
+        Assert.DoesNotContain("ResultCardSampleTemplate", pane);
+        Assert.DoesNotContain("DesignTaskSample", designSamples);
+        Assert.DoesNotContain("DesignResultSample", designSamples);
+        Assert.DoesNotContain("TaskCardSampleTemplate", taskTemplates);
+        Assert.DoesNotContain("ResultCardSampleTemplate", resultTemplates);
+    }
+
+    [Fact]
     public void WorkbenchUserFacingSources_DoNotExposeBackendTodoMarker()
     {
         var files = new[]
