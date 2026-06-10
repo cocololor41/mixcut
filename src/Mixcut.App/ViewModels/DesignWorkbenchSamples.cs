@@ -16,17 +16,6 @@ public sealed class DesignMaterialSample
     public ObservableCollection<string> Tags { get; } = new();
 }
 
-public sealed class DesignTimelineSample
-{
-    public required string Label { get; init; }
-    public required string Detail { get; init; }
-    public required string DurationText { get; init; }
-    public required string ThumbnailSource { get; init; }
-    public required double Width { get; init; }
-    public required Brush FillBrush { get; init; }
-    public required Brush BorderBrush { get; init; }
-}
-
 public sealed class DesignTaskSample
 {
     public required string Title { get; init; }
@@ -60,13 +49,6 @@ public sealed class DesignAudioSample
     public required string Mood { get; init; }
     public required string DurationText { get; init; }
     public required Brush AccentBrush { get; init; }
-}
-
-public sealed class DesignWaveformSample
-{
-    public required double Width { get; init; }
-    public required double Height { get; init; }
-    public required double Opacity { get; init; }
 }
 
 public partial class MainViewModel
@@ -149,15 +131,6 @@ public partial class MainViewModel
         }
     };
 
-    public ObservableCollection<DesignTimelineSample> DesignTimelineSamples { get; } = new()
-    {
-        new() { Label = "Hook", Detail = "Opening hook", DurationText = "0-4s", ThumbnailSource = ImageBase + "design-thumb-coast-1.png", Width = 126, FillBrush = CreateGradient("#1F4A64", "#2E86FF", "#28D7F5"), BorderBrush = CreateBrush("#5EB9E8FF") },
-        new() { Label = "Scene A", Detail = "Main scene", DurationText = "4-13s", ThumbnailSource = ImageBase + "design-thumb-coast-2.png", Width = 188, FillBrush = CreateGradient("#26304B", "#7A5CFF", "#2E86FF"), BorderBrush = CreateBrush("#7A5CFF") },
-        new() { Label = "Cutaway", Detail = "Detail insert", DurationText = "13-18s", ThumbnailSource = ImageBase + "design-thumb-coast-3.png", Width = 108, FillBrush = CreateGradient("#2B331B", "#28D17C", "#F3B94B"), BorderBrush = CreateBrush("#28D17C") },
-        new() { Label = "Voice", Detail = "Caption bridge", DurationText = "18-27s", ThumbnailSource = ImageBase + "design-thumb-coast-4.png", Width = 176, FillBrush = CreateGradient("#2C1720", "#AF3E63", "#F3B94B"), BorderBrush = CreateBrush("#F3B94B") },
-        new() { Label = "CTA", Detail = "Ending output", DurationText = "27-35s", ThumbnailSource = ImageBase + "design-thumb-coast-5.png", Width = 152, FillBrush = CreateGradient("#182530", "#28D7F5", "#7A5CFF"), BorderBrush = CreateBrush("#28D7F5") }
-    };
-
     public ObservableCollection<DesignTaskSample> DesignTaskSamples { get; } = new()
     {
         new() { Title = "vertical_mix_01.mp4", StatusText = "Waiting", Detail = "9:16 / 35s / H.264", ProgressPercent = 18, AccentBrush = CreateBrush("#2E86FF") },
@@ -179,19 +152,6 @@ public partial class MainViewModel
         new() { TimeText = "09:42:22", LevelText = "AI", Message = "画面标签、字幕候选和节奏点已就绪。", AccentBrush = CreateBrush("#7A5CFF") },
         new() { TimeText = "09:42:31", LevelText = "WARN", Message = "部分高级能力会在有真实素材和任务后显示。", AccentBrush = CreateBrush("#F3B94B") },
         new() { TimeText = "09:42:40", LevelText = "READY", Message = "真实绑定保持可用；导入用户素材后会替换示例数据。", AccentBrush = CreateBrush("#28D17C") }
-    };
-
-    public ObservableCollection<DesignWaveformSample> DesignWaveformSamples { get; } = new()
-    {
-        new() { Width = 4, Height = 12, Opacity = .50 }, new() { Width = 4, Height = 20, Opacity = .72 },
-        new() { Width = 4, Height = 28, Opacity = .95 }, new() { Width = 4, Height = 16, Opacity = .58 },
-        new() { Width = 4, Height = 34, Opacity = 1.0 }, new() { Width = 4, Height = 22, Opacity = .74 },
-        new() { Width = 4, Height = 14, Opacity = .45 }, new() { Width = 4, Height = 30, Opacity = .92 },
-        new() { Width = 4, Height = 24, Opacity = .76 }, new() { Width = 4, Height = 36, Opacity = 1.0 },
-        new() { Width = 4, Height = 18, Opacity = .62 }, new() { Width = 4, Height = 26, Opacity = .84 },
-        new() { Width = 4, Height = 12, Opacity = .46 }, new() { Width = 4, Height = 32, Opacity = .96 },
-        new() { Width = 4, Height = 20, Opacity = .68 }, new() { Width = 4, Height = 28, Opacity = .88 },
-        new() { Width = 4, Height = 16, Opacity = .56 }, new() { Width = 4, Height = 34, Opacity = .98 }
     };
 
     public ObservableCollection<DesignAudioSample> DesignAudioSamples { get; } = new()

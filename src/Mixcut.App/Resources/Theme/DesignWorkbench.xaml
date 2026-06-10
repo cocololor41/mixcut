@@ -170,42 +170,6 @@
         </Border>
     </DataTemplate>
 
-    <DataTemplate x:Key="DesignTimelineClipTemplate">
-        <Border Width="{Binding Width}"
-                MinWidth="70"
-                Height="58"
-                Margin="0,0,6,0"
-                Background="{Binding FillBrush}"
-                BorderBrush="{Binding BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="6"
-                ClipToBounds="True"
-                ToolTip="{Binding Detail}">
-            <Grid>
-                <Image Source="{Binding ThumbnailSource}"
-                       Stretch="UniformToFill"
-                       Opacity="0.82"
-                       RenderOptions.BitmapScalingMode="HighQuality" />
-                <Rectangle Fill="#4E06101A" />
-                <Rectangle Opacity="0.22">
-                    <Rectangle.Fill>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#90FFFFFF" Offset="0" />
-                            <GradientStop Color="#10FFFFFF" Offset="0.45" />
-                            <GradientStop Color="#00000000" Offset="1" />
-                        </LinearGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
-                <Border Background="#9A06101A" VerticalAlignment="Bottom" Padding="7,4">
-                    <StackPanel>
-                        <TextBlock Text="{Binding Label}" Foreground="{StaticResource Design.Text}" FontSize="10" FontWeight="SemiBold" />
-                        <TextBlock Text="{Binding DurationText}" Foreground="{StaticResource Design.TextSecondary}" FontSize="9" />
-                    </StackPanel>
-                </Border>
-            </Grid>
-        </Border>
-    </DataTemplate>
-
     <DataTemplate x:Key="DesignTaskQueueItemTemplate">
         <Border Style="{StaticResource DesignGlassCard}" Padding="9" Margin="0,0,0,7">
             <Grid>

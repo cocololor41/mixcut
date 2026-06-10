@@ -293,6 +293,7 @@ Debug 层保留：
 - 操作后影响当前任务 `MixPlan`。
 - 操作后预览和最终渲染使用修改后的计划。
 - 撤销/重做已覆盖当前任务内的片段级编辑、删除、锁定、移动和吸附；不承担全应用撤销语义。
+- 没有真实片段、字幕或波形时，预览时间线显示 `TimelineEmptyHint`、`SubtitleValidationText` 和 `TaskTimelineAudioSummary` 空态文案，不再展示设计样例片段、示例字幕块或假波形。
 
 剩余边界：
 

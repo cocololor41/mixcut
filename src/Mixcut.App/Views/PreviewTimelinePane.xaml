@@ -331,12 +331,19 @@
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                               VerticalScrollBarVisibility="Disabled"
                                               Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                    <ItemsControl ItemsSource="{Binding DesignTimelineSamples}"
-                                                  ItemTemplate="{StaticResource DesignTimelineClipTemplate}">
-                                        <ItemsControl.ItemsPanel>
-                                            <StaticResource ResourceKey="Component.HorizontalTimelineItemsPanel" />
-                                        </ItemsControl.ItemsPanel>
-                                    </ItemsControl>
+                                    <Border MinHeight="54"
+                                            Background="#111A24"
+                                            BorderBrush="#2B4053"
+                                            BorderThickness="1"
+                                            CornerRadius="6">
+                                        <TextBlock Text="{Binding TimelineEmptyHint}"
+                                                   Foreground="{StaticResource WorkbenchTextMuted}"
+                                                   FontSize="11"
+                                                   VerticalAlignment="Center"
+                                                   Margin="10,0,10,0"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding TimelineEmptyHint}" />
+                                    </Border>
                                 </ScrollViewer>
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                               VerticalScrollBarVisibility="Disabled"
@@ -475,12 +482,19 @@
                                                   HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollBarVisibility="Disabled"
                                                   Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                        <ItemsControl ItemsSource="{Binding DesignTimelineSamples}"
-                                                      ItemTemplate="{StaticResource DesignTimelineClipTemplate}">
-                                            <ItemsControl.ItemsPanel>
-                                                <StaticResource ResourceKey="Component.HorizontalTimelineItemsPanel" />
-                                            </ItemsControl.ItemsPanel>
-                                        </ItemsControl>
+                                        <Border MinHeight="58"
+                                                Background="#111A24"
+                                                BorderBrush="#2B4053"
+                                                BorderThickness="1"
+                                                CornerRadius="6">
+                                            <TextBlock Text="{Binding TimelineEmptyHint}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="11"
+                                                       VerticalAlignment="Center"
+                                                       Margin="10,0,10,0"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding TimelineEmptyHint}" />
+                                        </Border>
                                     </ScrollViewer>
                                     <ScrollViewer Margin="82,0,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                                                   Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}}">
@@ -558,85 +572,17 @@
                                         </Grid>
                                         <Grid Grid.Row="1"
                                               Visibility="{Binding HasSubtitleCues, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="1.05*" />
-                                                <ColumnDefinition Width="0.82*" />
-                                                <ColumnDefinition Width="1.22*" />
-                                                <ColumnDefinition Width="0.72*" />
-                                                <ColumnDefinition Width="1.08*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Background="#223E68"
-                                                    BorderBrush="#5CAFFF"
+                                            <Border Background="#111A24"
+                                                    BorderBrush="#2B4053"
                                                     BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="8,0"
-                                                    Margin="0,0,6,0"
-                                                    ToolTip="示例字幕块，打开字幕后替换为真实字幕数据">
-                                                <TextBlock Text="00:00  开场引导"
-                                                           Foreground="{StaticResource WorkbenchText}"
+                                                    CornerRadius="5">
+                                                <TextBlock Text="{Binding SubtitleValidationText}"
+                                                           Foreground="{StaticResource WorkbenchTextMuted}"
                                                            FontSize="10.5"
-                                                           FontWeight="SemiBold"
                                                            VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </Border>
-                                            <Border Grid.Column="1"
-                                                    Background="#1F4C7A"
-                                                    BorderBrush="#56C5FF"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="8,0"
-                                                    Margin="0,0,6,0"
-                                                    ToolTip="示例字幕块，打开字幕后替换为真实字幕数据">
-                                                <TextBlock Text="00:04  海岸细节"
-                                                           Foreground="{StaticResource WorkbenchText}"
-                                                           FontSize="10.5"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </Border>
-                                            <Border Grid.Column="2"
-                                                    Background="#254B86"
-                                                    BorderBrush="#62B7FF"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="8,0"
-                                                    Margin="0,0,6,0"
-                                                    ToolTip="示例字幕块，打开字幕后替换为真实字幕数据">
-                                                <TextBlock Text="00:11  核心卖点字幕"
-                                                           Foreground="{StaticResource WorkbenchText}"
-                                                           FontSize="10.5"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </Border>
-                                            <Border Grid.Column="3"
-                                                    Background="#1C426A"
-                                                    BorderBrush="#47A5E8"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="8,0"
-                                                    Margin="0,0,6,0"
-                                                    ToolTip="示例字幕块，打开字幕后替换为真实字幕数据">
-                                                <TextBlock Text="00:21  转场"
-                                                           Foreground="{StaticResource WorkbenchText}"
-                                                           FontSize="10.5"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </Border>
-                                            <Border Grid.Column="4"
-                                                    Background="#263D70"
-                                                    BorderBrush="#5EA9FF"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="8,0"
-                                                    ToolTip="示例字幕块，打开字幕后替换为真实字幕数据">
-                                                <TextBlock Text="00:28  结尾行动"
-                                                           Foreground="{StaticResource WorkbenchText}"
-                                                           FontSize="10.5"
-                                                           FontWeight="SemiBold"
-                                                           VerticalAlignment="Center"
-                                                           TextTrimming="CharacterEllipsis" />
+                                                           Margin="8,0,8,0"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding SubtitleValidationText}" />
                                             </Border>
                                         </Grid>
                                         <ListBox Grid.Row="1"
@@ -688,19 +634,16 @@
                                 </Grid>
                                 <Grid Grid.Row="4">
                                     <TextBlock Text="音频轨道" Style="{StaticResource Component.TimelineTrackLabel}" />
-                                    <Border Margin="82,4,0,4" Background="#0B7A65" CornerRadius="5" BorderBrush="#2AD9B6" BorderThickness="1">
+                                    <Border Margin="82,4,0,4" Background="#111A24" CornerRadius="5" BorderBrush="#2B4053" BorderThickness="1">
                                         <Grid>
-                                            <ItemsControl ItemsSource="{Binding DesignWaveformSamples}"
-                                                          Margin="10,4"
-                                                          HorizontalAlignment="Stretch"
-                                                          Visibility="{Binding HasTimelineWaveformBars, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <StaticResource ResourceKey="Component.AudioWaveformItemsPanel" />
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <StaticResource ResourceKey="DesignWaveformBarTemplate" />
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                            <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                                       Foreground="{StaticResource WorkbenchText}"
+                                                       FontSize="10.5"
+                                                       Margin="10,0,10,0"
+                                                       VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding TaskTimelineAudioSummary}"
+                                                       Visibility="{Binding HasTimelineWaveformBars, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
                                             <ItemsControl ItemsSource="{Binding TimelineWaveformBars}"
                                                           Margin="10,4"
                                                           HorizontalAlignment="Stretch"

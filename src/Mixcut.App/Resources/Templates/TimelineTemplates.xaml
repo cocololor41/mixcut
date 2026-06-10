@@ -155,20 +155,6 @@
         </Border>
     </DataTemplate>
 
-    <DataTemplate x:Key="DesignWaveformBarTemplate">
-        <Grid HorizontalAlignment="Stretch"
-              VerticalAlignment="Stretch"
-              Margin="1,0">
-            <Border Width="{Binding Width}"
-                Height="{Binding Height}"
-                HorizontalAlignment="Center"
-                Background="#D8DFFFFF"
-                Opacity="{Binding Opacity}"
-                CornerRadius="1"
-                VerticalAlignment="Center" />
-        </Grid>
-    </DataTemplate>
-
     <DataTemplate x:Key="TimelineWaveformBarTemplate">
         <Grid HorizontalAlignment="Stretch"
               VerticalAlignment="Stretch"

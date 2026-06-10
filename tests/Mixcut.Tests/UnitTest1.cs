@@ -4036,6 +4036,34 @@ public class P0P1CleanupTests
     }
 
     [Fact]
+    public void PreviewTimelinePane_UsesExplicitEmptyStatesInsteadOfFakeTimelineSamples()
+    {
+        var pane = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "PreviewTimelinePane.xaml")));
+        var designSamples = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "DesignWorkbenchSamples.cs")));
+        var designTheme = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Theme", "DesignWorkbench.xaml")));
+        var timelineTemplates = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Resources", "Templates", "TimelineTemplates.xaml")));
+
+        Assert.Contains("Text=\"{Binding TimelineEmptyHint}\"", pane);
+        Assert.Contains("ToolTip=\"{Binding TimelineEmptyHint}\"", pane);
+        Assert.Contains("Text=\"{Binding SubtitleValidationText}\"", pane);
+        Assert.Contains("Text=\"{Binding TaskTimelineAudioSummary}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TimelineSegments}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding SubtitleCues}\"", pane);
+        Assert.Contains("ItemsSource=\"{Binding TimelineWaveformBars}\"", pane);
+        Assert.DoesNotContain("DesignTimelineSamples", pane);
+        Assert.DoesNotContain("DesignWaveformSamples", pane);
+        Assert.DoesNotContain("示例字幕块", pane);
+        Assert.DoesNotContain("DesignTimelineSample", designSamples);
+        Assert.DoesNotContain("DesignWaveformSample", designSamples);
+        Assert.DoesNotContain("DesignTimelineClipTemplate", designTheme);
+        Assert.DoesNotContain("DesignWaveformBarTemplate", timelineTemplates);
+    }
+
+    [Fact]
     public void MainViewModel_BuildTimelineTransitions_ProjectsPlanHintsToReadonlyItems()
     {
         using var vm = new MainViewModel();
