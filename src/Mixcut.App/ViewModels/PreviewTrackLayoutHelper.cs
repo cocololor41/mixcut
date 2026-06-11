@@ -80,33 +80,4 @@ public static class PreviewTrackLayoutHelper
         return Math.Clamp(positionSeconds / durationSeconds, 0, 1);
     }
 
-    public static IReadOnlyList<TimelineWaveformBarItem> BuildFallbackWaveformBars(
-        string seedKey,
-        double durationSeconds,
-        string fillHex = "#38BDF8")
-    {
-        var normalizedDuration = Math.Max(1, durationSeconds);
-        var count = Math.Clamp((int)Math.Round(normalizedDuration * 6), 18, 72);
-        var seed = string.IsNullOrWhiteSpace(seedKey)
-            ? 17
-            : seedKey.Aggregate(17, (current, ch) => unchecked(current * 31 + ch));
-        var rng = new Random(seed);
-        var bars = new List<TimelineWaveformBarItem>(count);
-
-        for (var i = 0; i < count; i++)
-        {
-            var envelope = 0.35 + 0.65 * Math.Abs(Math.Sin((i + 1) / Math.Max(2.0, count) * Math.PI * 1.6));
-            var jitter = 0.45 + rng.NextDouble() * 0.55;
-            var amplitude = envelope * jitter;
-            bars.Add(new TimelineWaveformBarItem
-            {
-                Height = 8 + amplitude * 18,
-                Width = 3,
-                Opacity = 0.45 + amplitude * 0.45,
-                FillHex = fillHex
-            });
-        }
-
-        return bars;
-    }
 }

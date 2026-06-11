@@ -217,14 +217,63 @@ public sealed class ProfileScoringStrategy : IProfileScoringStrategy
             return 1;
 
         var candidateValues = GetSemanticValues(candidate).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (candidateValues.Count == 0)
-            return 0.6;
+        var tagDiversity = 0.6;
+        if (candidateValues.Count > 0)
+        {
+            var overlap = selected
+                .SelectMany(item => GetSemanticValues(item.Segment))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count(candidateValues.Contains);
+            tagDiversity = overlap == 0 ? 1 : Math.Max(0.2, 1 - overlap / (double)Math.Max(1, candidateValues.Count));
+        }
 
-        var overlap = selected
-            .SelectMany(item => GetSemanticValues(item.Segment))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Count(candidateValues.Contains);
-        return overlap == 0 ? 1 : Math.Max(0.2, 1 - overlap / (double)Math.Max(1, candidateValues.Count));
+        var embeddingDiversity = ComputeEmbeddingDiversity(candidate, selected);
+        return embeddingDiversity == null
+            ? tagDiversity
+            : Math.Clamp((tagDiversity + embeddingDiversity.Value) / 2, 0, 1);
+    }
+
+    private static double? ComputeEmbeddingDiversity(VideoSegment candidate, IReadOnlyList<SelectedSegment> selected)
+    {
+        var candidateVector = candidate.SemanticInfo?.ImageEmbeddingVector;
+        if (candidateVector == null || candidateVector.Count == 0)
+            return null;
+
+        var similarities = selected
+            .Select(item => CosineSimilarity(candidateVector, item.Segment.SemanticInfo?.ImageEmbeddingVector))
+            .Where(value => value.HasValue)
+            .Select(value => value!.Value)
+            .ToList();
+        if (similarities.Count == 0)
+            return null;
+
+        var maxSimilarity = Math.Clamp(similarities.Max(), 0, 1);
+        return Math.Max(0.2, 1 - maxSimilarity);
+    }
+
+    private static double? CosineSimilarity(IReadOnlyList<double> left, IReadOnlyList<double>? right)
+    {
+        if (right == null || right.Count == 0)
+            return null;
+
+        var length = Math.Min(left.Count, right.Count);
+        if (length == 0)
+            return null;
+
+        var dot = 0.0;
+        var leftNorm = 0.0;
+        var rightNorm = 0.0;
+        for (var i = 0; i < length; i++)
+        {
+            dot += left[i] * right[i];
+            leftNorm += left[i] * left[i];
+            rightNorm += right[i] * right[i];
+        }
+
+        if (leftNorm <= 0 || rightNorm <= 0)
+            return null;
+
+        return dot / (Math.Sqrt(leftNorm) * Math.Sqrt(rightNorm));
     }
 
     private static double ComputeDurationFit(double duration, double target)

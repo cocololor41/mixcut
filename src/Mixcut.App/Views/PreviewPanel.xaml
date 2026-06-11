@@ -254,23 +254,6 @@
                                                 <Image Source="{Binding PreviewTrackWaveformPath}" Stretch="Fill"
                                                        Visibility="{Binding HasPreviewTrackWaveform, Converter={StaticResource BoolToVisibility}}" />
 
-                                                <ItemsControl ItemsSource="{Binding TimelineWaveformBars}"
-                                                              Visibility="{Binding HasPreviewTrackWaveform, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                                    <ItemsControl.ItemsPanel>
-                                                        <ItemsPanelTemplate>
-                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" />
-                                                        </ItemsPanelTemplate>
-                                                    </ItemsControl.ItemsPanel>
-                                                    <ItemsControl.ItemTemplate>
-                                                        <DataTemplate>
-                                                            <Border Width="{Binding Width}" Height="{Binding Height}"
-                                                                    Background="{Binding FillHex}" Opacity="{Binding Opacity}"
-                                                                    CornerRadius="1" Margin="1,0"
-                                                                    VerticalAlignment="Center" />
-                                                        </DataTemplate>
-                                                    </ItemsControl.ItemTemplate>
-                                                </ItemsControl>
-
                                                 <TextBlock Text="{Binding TaskTimelineAudioSummary}"
                                                            Foreground="{StaticResource TextMuted}" FontSize="9"
                                                            VerticalAlignment="Bottom" HorizontalAlignment="Left"

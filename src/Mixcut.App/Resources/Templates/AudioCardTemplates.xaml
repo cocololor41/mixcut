@@ -1,5 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Mixcut.App">
+    <local:DurationConverter x:Key="DurationConverter" />
+
     <DataTemplate x:Key="AudioMaterialCardTemplate">
         <Border Background="#101C24"
                 BorderBrush="{StaticResource WorkbenchBorderSoft}"

@@ -516,9 +516,23 @@ public class HardwareInfoCollectorTests
             "BuildMaterialAnalysisDetailsPrompt",
             BindingFlags.NonPublic | BindingFlags.Static)!;
 
-        var prompt = (string)method.Invoke(null, new object?[] { "PrimaryCategory: Product" })!;
+        var prompt = (string)method.Invoke(null, new object?[] { "PrimaryCategory: Product", true })!;
 
         Assert.Contains("PrimaryCategory: Product", prompt);
+        Assert.Contains("是否继续编辑该素材的语义标签？", prompt);
+    }
+
+    [Fact]
+    public void MainViewModel_BuildMaterialAnalysisDetailsPrompt_ExplainsCachedDetailsWhenSourceFileMissing()
+    {
+        var method = typeof(MainViewModel).GetMethod(
+            "BuildMaterialAnalysisDetailsPrompt",
+            BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        var prompt = (string)method.Invoke(null, new object?[] { "PrimaryCategory: Product", false })!;
+
+        Assert.Contains("PrimaryCategory: Product", prompt);
+        Assert.Contains("已缓存", prompt);
         Assert.Contains("是否继续编辑该素材的语义标签？", prompt);
     }
 
@@ -626,6 +640,25 @@ public class HardwareInfoCollectorTests
                     StartSeconds = 0.8,
                     EndSeconds = 2.2
                 }
+            },
+            ImageEmbeddings = new List<ImageEmbedding>
+            {
+                new()
+                {
+                    Provider = "MobileCLIP",
+                    StartSeconds = 0.4,
+                    EndSeconds = 1.4,
+                    Dimensions = 3,
+                    Vector = new List<float> { 1, 0, 0 }
+                },
+                new()
+                {
+                    Provider = "MobileCLIP",
+                    StartSeconds = 1.4,
+                    EndSeconds = 2.4,
+                    Dimensions = 3,
+                    Vector = new List<float> { 1, 0, 0 }
+                }
             }
         };
         var segments = new List<VideoSegment>
@@ -650,10 +683,14 @@ public class HardwareInfoCollectorTests
         Assert.True(semantic.HasProduct);
         Assert.True(semantic.HasTextOverlay);
         Assert.True(semantic.HasSpeech);
+        Assert.Equal("MobileCLIP", semantic.ImageEmbeddingProvider);
+        Assert.Equal(2, semantic.ImageEmbeddingCount);
+        Assert.Equal(new[] { 1.0, 0.0, 0.0 }, semantic.ImageEmbeddingVector);
         Assert.Contains("phone", semantic.Tags);
         Assert.Contains("text_overlay", semantic.Tags);
         Assert.Contains("price", semantic.Tags);
         Assert.Contains("speech", semantic.Tags);
+        Assert.Contains("clip_embedding", semantic.Tags);
 
         var cached = Assert.Single(analysis.SegmentSemantics);
         Assert.Equal("ai_seg", cached.SegmentId);
@@ -661,6 +698,7 @@ public class HardwareInfoCollectorTests
         Assert.True(cached.SemanticInfo.HasProduct);
         Assert.True(cached.SemanticInfo.HasTextOverlay);
         Assert.True(cached.SemanticInfo.HasSpeech);
+        Assert.Equal(2, cached.SemanticInfo.ImageEmbeddingCount);
     }
 
     [Fact]

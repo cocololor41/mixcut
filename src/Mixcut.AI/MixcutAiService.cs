@@ -1,5 +1,6 @@
 using Mixcut.Core.Models.Ai;
 using Mixcut.Core.Services.Ai;
+using Mixcut.AI.Audio;
 using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
 using Mixcut.FFmpeg;
@@ -17,26 +18,60 @@ public class MixcutAiService : IAiAnalysisService
     private readonly Func<string, bool> _fileExists;
     private readonly Action<string>? _debugLog;
     private readonly string? _yoloModelPath;
+    private readonly string? _faceModelPath;
+    private readonly string? _ocrModelDirectory;
+    private readonly string? _clipModelDirectory;
+    private readonly IVadSpeechDetector? _vadSpeechDetector;
+    private readonly IFasterWhisperTranscriber? _fasterWhisperTranscriber;
+    private readonly bool _enableYolo;
+    private readonly bool _enableWhisper;
+    private readonly bool _enableFace;
+    private readonly bool _enableOcr;
+    private readonly bool _enableClip;
 
     public MixcutAiService(
         WhisperSubtitleGenerator subtitleGenerator,
         string? subtitleOutputDirectory = null,
         FfmpegEnvironment? ffEnv = null,
         Func<string, CancellationToken, Task<List<VisualTag>>>? visualTagProvider = null,
+        Func<string, CancellationToken, Task<List<VisualTag>>>? faceTagProvider = null,
         Func<string, CancellationToken, Task<List<OcrTextBlock>>>? ocrBlockProvider = null,
+        IVadSpeechDetector? vadSpeechDetector = null,
+        IFasterWhisperTranscriber? fasterWhisperTranscriber = null,
+        bool enableYolo = true,
+        bool enableWhisper = true,
+        bool enableFace = false,
+        bool enableOcr = true,
+        bool enableClip = false,
         Func<string, bool>? fileExistsProvider = null,
         Action<string>? debugLog = null,
-        string? yoloModelPath = null)
+        string? yoloModelPath = null,
+        string? faceModelPath = null,
+        string? ocrModelDirectory = null,
+        string? clipModelDirectory = null)
     {
         _subtitleGenerator = subtitleGenerator;
         _subtitleOutputDirectory = subtitleOutputDirectory ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "output", "subtitles");
         _ffEnv = ffEnv;
         _visualTagProvider = visualTagProvider;
+        _faceTagProvider = faceTagProvider;
         _ocrBlockProvider = ocrBlockProvider;
+        _vadSpeechDetector = vadSpeechDetector;
+        _fasterWhisperTranscriber = fasterWhisperTranscriber;
+        _enableYolo = enableYolo;
+        _enableWhisper = enableWhisper;
+        _enableFace = enableFace;
+        _enableOcr = enableOcr;
+        _enableClip = enableClip;
         _fileExists = fileExistsProvider ?? File.Exists;
         _debugLog = debugLog;
         _yoloModelPath = yoloModelPath;
+        _faceModelPath = faceModelPath;
+        _ocrModelDirectory = ocrModelDirectory;
+        _clipModelDirectory = clipModelDirectory;
     }
+
+    private readonly Func<string, CancellationToken, Task<List<VisualTag>>>? _faceTagProvider;
 
     public async Task<AiAnalysisResult> AnalyzeAsync(string filePath, CancellationToken ct = default)
     {
@@ -55,7 +90,45 @@ public class MixcutAiService : IAiAnalysisService
 
         try
         {
-            if (_subtitleGenerator.IsModelAvailable)
+            if (!_enableWhisper)
+            {
+                var warning = "WhisperAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(
+                    result,
+                    "WhisperAnalyzer",
+                    "faster-whisper-small",
+                    "PolicyDisabled",
+                    false,
+                    _fasterWhisperTranscriber?.ModelDirectory ?? _subtitleGenerator.ModelPath,
+                    "disabled-by-local-ai-policy",
+                    warning,
+                    0);
+            }
+            else if (_fasterWhisperTranscriber != null)
+            {
+                var transcription = await _fasterWhisperTranscriber.TranscribeAsync(filePath, ct).ConfigureAwait(false);
+                if (transcription.Success)
+                {
+                    result.TranscriptSegments = transcription.TranscriptSegments;
+                }
+                else if (!string.IsNullOrWhiteSpace(transcription.Warning))
+                {
+                    AddWarning(result, $"WhisperAnalyzer {transcription.Status}: {transcription.Warning}");
+                }
+
+                AddProviderStatus(
+                    result,
+                    "WhisperAnalyzer",
+                    "faster-whisper-small",
+                    transcription.Status,
+                    transcription.Success,
+                    transcription.ModelDirectory,
+                    transcription.Fallback,
+                    transcription.Warning,
+                    transcription.TranscriptSegments.Count);
+            }
+            else if (_subtitleGenerator.IsModelAvailable)
             {
                 var subtitlePath = await _subtitleGenerator.GenerateSubtitleFileAsync(result, _subtitleOutputDirectory, ct);
                 if (subtitlePath == null)
@@ -85,7 +158,13 @@ public class MixcutAiService : IAiAnalysisService
 
         try
         {
-            if (_visualTagProvider != null)
+            if (!_enableYolo)
+            {
+                var warning = "YoloAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "YoloAnalyzer", "YOLO", "PolicyDisabled", false, _yoloModelPath, "disabled-by-local-ai-policy", warning, 0);
+            }
+            else if (_visualTagProvider != null)
             {
                 result.VisualTags = await _visualTagProvider(filePath, ct);
                 AddProviderStatus(result, "YoloAnalyzer", "YOLO", "Completed", true, _yoloModelPath, string.Empty, string.Empty, result.VisualTags.Count);
@@ -108,11 +187,7 @@ public class MixcutAiService : IAiAnalysisService
                 }
             }
             else
-            {
-                var warning = "YoloAnalyzer skipped: provider disabled by local AI policy.";
-                AddWarning(result, warning);
-                AddProviderStatus(result, "YoloAnalyzer", "YOLO", "PolicyDisabled", false, _yoloModelPath, "disabled-by-local-ai-policy", warning, 0);
-            }
+                AddProviderStatus(result, "YoloAnalyzer", "YOLO", "PolicyDisabled", false, _yoloModelPath, "disabled-by-local-ai-policy", "YoloAnalyzer skipped: provider disabled by local AI policy.", 0);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -123,28 +198,169 @@ public class MixcutAiService : IAiAnalysisService
 
         try
         {
-            if (_ocrBlockProvider != null)
+            if (!_enableFace)
             {
-                result.OcrBlocks = await _ocrBlockProvider(filePath, ct);
-                AddProviderStatus(result, "OcrAnalyzer", "OCR", "Completed", true, string.Empty, string.Empty, string.Empty, result.OcrBlocks.Count);
+                var warning = "FaceAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "FaceAnalyzer", "YuNet", "PolicyDisabled", false, _faceModelPath, "disabled-by-local-ai-policy", warning, 0);
+            }
+            else if (_faceTagProvider != null)
+            {
+                var faceTags = await _faceTagProvider(filePath, ct).ConfigureAwait(false);
+                result.VisualTags.AddRange(faceTags);
+                AddProviderStatus(result, "FaceAnalyzer", "YuNet", "Completed", true, _faceModelPath, string.Empty, string.Empty, faceTags.Count);
             }
             else if (_ffEnv != null)
             {
-                result.OcrBlocks = await WindowsOcrEngine.ExtractSubtitlesAsync(filePath, _ffEnv, ct);
-                AddProviderStatus(result, "OcrAnalyzer", "OCR", "Completed", true, string.Empty, string.Empty, string.Empty, result.OcrBlocks.Count);
+                var faceModelPath = string.IsNullOrWhiteSpace(_faceModelPath)
+                    ? YuNetFaceDetector.GetDefaultModelPath()
+                    : _faceModelPath;
+                if (_fileExists(faceModelPath))
+                {
+                    var faceTags = await YuNetFaceDetector.DetectFacesAsync(filePath, faceModelPath, _ffEnv, ct, _debugLog).ConfigureAwait(false);
+                    result.VisualTags.AddRange(faceTags);
+                    AddProviderStatus(result, "FaceAnalyzer", "YuNet", "Completed", true, faceModelPath, string.Empty, string.Empty, faceTags.Count);
+                }
+                else
+                {
+                    var warning = $"FaceAnalyzer skipped: model unavailable at {SanitizePath(faceModelPath)}.";
+                    AddWarning(result, warning);
+                    AddProviderStatus(result, "FaceAnalyzer", "YuNet", "MissingModel", false, faceModelPath, "model-unavailable", warning, 0);
+                }
             }
             else
             {
+                var warning = "FaceAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "FaceAnalyzer", "YuNet", "PolicyDisabled", false, _faceModelPath, "disabled-by-local-ai-policy", warning, 0);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var warning = $"FaceAnalyzer failed: {ex.GetType().Name}: {ex.Message}";
+            AddWarning(result, warning);
+            AddProviderStatus(result, "FaceAnalyzer", "YuNet", "Failed", false, _faceModelPath, "face-failed", warning, 0);
+        }
+
+        try
+        {
+            if (!_enableOcr)
+            {
                 var warning = "OcrAnalyzer skipped: provider disabled by local AI policy.";
                 AddWarning(result, warning);
-                AddProviderStatus(result, "OcrAnalyzer", "OCR", "PolicyDisabled", false, string.Empty, "disabled-by-local-ai-policy", warning, 0);
+                AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "PolicyDisabled", false, _ocrModelDirectory, "disabled-by-local-ai-policy", warning, 0);
             }
+            else if (_ocrBlockProvider != null)
+            {
+                result.OcrBlocks = await _ocrBlockProvider(filePath, ct);
+                AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "Completed", true, _ocrModelDirectory, string.Empty, string.Empty, result.OcrBlocks.Count);
+            }
+            else if (_ffEnv != null)
+            {
+                var ocrModelDirectory = string.IsNullOrWhiteSpace(_ocrModelDirectory)
+                    ? PpOcrEngine.GetDefaultModelsDirectory()
+                    : _ocrModelDirectory;
+                if (PpOcrEngine.HasModelFiles(ocrModelDirectory))
+                {
+                    result.OcrBlocks = await PpOcrEngine.ExtractTextBlocksAsync(filePath, ocrModelDirectory, _ffEnv, ct).ConfigureAwait(false);
+                    AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "Completed", true, ocrModelDirectory, string.Empty, string.Empty, result.OcrBlocks.Count);
+                }
+                else
+                {
+                    var warning = $"OcrAnalyzer skipped: model unavailable at {SanitizePath(ocrModelDirectory)}.";
+                    AddWarning(result, warning);
+                    AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "MissingModel", false, ocrModelDirectory, PpOcrEngine.FallbackName, warning, 0);
+                }
+            }
+            else
+                AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "PolicyDisabled", false, _ocrModelDirectory, "disabled-by-local-ai-policy", "OcrAnalyzer skipped: provider disabled by local AI policy.", 0);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var warning = $"OcrAnalyzer failed: {ex.GetType().Name}: {ex.Message}";
             AddWarning(result, warning);
-            AddProviderStatus(result, "OcrAnalyzer", "OCR", "Failed", false, string.Empty, "ocr-failed", warning, 0);
+            AddProviderStatus(result, "OcrAnalyzer", PpOcrEngine.ProviderName, "Failed", false, _ocrModelDirectory, "ocr-failed", warning, 0);
+        }
+
+        try
+        {
+            if (!_enableClip)
+            {
+                var warning = "ClipAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "PolicyDisabled", false, _clipModelDirectory, "disabled-by-local-ai-policy", warning, 0);
+            }
+            else if (_ffEnv != null)
+            {
+                var clipModelDirectory = string.IsNullOrWhiteSpace(_clipModelDirectory)
+                    ? MobileClipImageEmbedder.GetDefaultModelsDirectory()
+                    : _clipModelDirectory;
+                if (MobileClipImageEmbedder.HasImageModelFiles(clipModelDirectory))
+                {
+                    result.ImageEmbeddings = await MobileClipImageEmbedder.EmbedVideoAsync(filePath, clipModelDirectory, _ffEnv, ct).ConfigureAwait(false);
+                    if (result.ImageEmbeddings.Count > 0)
+                    {
+                        AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "Completed", true, clipModelDirectory, string.Empty, string.Empty, result.ImageEmbeddings.Count);
+                    }
+                    else
+                    {
+                        var warning = "ClipAnalyzer produced no image embeddings for this media.";
+                        AddWarning(result, warning);
+                        AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "NoSignal", false, clipModelDirectory, "clip-no-image-embedding; fallback=RuleBased + Cluster", warning, 0);
+                    }
+                }
+                else
+                {
+                    var warning = $"ClipAnalyzer skipped: image model unavailable at {SanitizePath(clipModelDirectory)}.";
+                    AddWarning(result, warning);
+                    AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "MissingModel", false, clipModelDirectory, MobileClipImageEmbedder.FallbackName, warning, 0);
+                }
+            }
+            else
+            {
+                var warning = "ClipAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "PolicyDisabled", false, _clipModelDirectory, "disabled-by-local-ai-policy", warning, 0);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var warning = $"ClipAnalyzer failed: {ex.GetType().Name}: {ex.Message}";
+            AddWarning(result, warning);
+            AddProviderStatus(result, "ClipAnalyzer", MobileClipImageEmbedder.ProviderName, "Failed", false, _clipModelDirectory, "clip-failed", warning, 0);
+        }
+
+        try
+        {
+            if (_vadSpeechDetector != null)
+            {
+                var vad = await _vadSpeechDetector.DetectAsync(filePath, ct).ConfigureAwait(false);
+                result.SpeechSegments = vad.SpeechSegments;
+                if (!string.IsNullOrWhiteSpace(vad.Warning))
+                    AddWarning(result, $"VadAnalyzer {vad.Status}: {vad.Warning}");
+                AddProviderStatus(
+                    result,
+                    "VadAnalyzer",
+                    "Silero VAD",
+                    vad.Status,
+                    vad.Success,
+                    vad.ModelPath,
+                    vad.Fallback,
+                    vad.Warning,
+                    vad.SpeechSegments.Count);
+            }
+            else
+            {
+                var warning = "VadAnalyzer skipped: provider disabled by local AI policy.";
+                AddWarning(result, warning);
+                AddProviderStatus(result, "VadAnalyzer", "Silero VAD", "PolicyDisabled", false, string.Empty, "disabled-by-local-ai-policy", warning, 0);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            var warning = $"VadAnalyzer failed: {ex.GetType().Name}: {ex.Message}";
+            AddWarning(result, warning);
+            AddProviderStatus(result, "VadAnalyzer", "Silero VAD", "Failed", false, string.Empty, "vad-failed", warning, 0);
         }
 
         return result;

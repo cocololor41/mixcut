@@ -170,7 +170,7 @@
                         <ColumnDefinition Width="72" />
                         <ColumnDefinition Width="19*" MinWidth="340" MaxWidth="460" />
                         <ColumnDefinition Width="50*" MinWidth="720" />
-                        <ColumnDefinition Width="23*" MinWidth="380" MaxWidth="560" />
+                        <ColumnDefinition Width="26*" MinWidth="420" MaxWidth="640" />
                     </Grid.ColumnDefinitions>
 
                     <views:WorkbenchSidebar x:Name="Sidebar" Grid.Column="0" />

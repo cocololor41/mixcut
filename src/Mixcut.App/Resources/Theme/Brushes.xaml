@@ -25,6 +25,7 @@
         <GradientStop Color="#0B1622" Offset="0.68" />
         <GradientStop Color="#05070B" Offset="1" />
     </LinearGradientBrush>
+    <StaticResource x:Key="Brush.AppBg" ResourceKey="Brush.AppBackground" />
 
     <LinearGradientBrush x:Key="Brush.PanelGlass" StartPoint="0,0" EndPoint="1,1">
         <GradientStop Color="#F0182734" Offset="0" />

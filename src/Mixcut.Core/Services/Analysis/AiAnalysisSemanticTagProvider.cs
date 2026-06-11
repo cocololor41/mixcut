@@ -72,10 +72,15 @@ public sealed class AiAnalysisSemanticTagProvider : ISemanticTagProvider
         var transcripts = ai.TranscriptSegments
             .Where(item => Overlaps(item.StartSeconds, item.EndSeconds, segmentStart, segmentEnd))
             .ToList();
+        var imageEmbeddings = ai.ImageEmbeddings
+            .Where(item => Overlaps(item.StartSeconds, item.EndSeconds, segmentStart, segmentEnd))
+            .Where(item => item.Vector.Count > 0)
+            .ToList();
 
         var tags = new List<string>();
         var objects = new List<string>();
         var textTags = new List<string>();
+        var imageEmbeddingVector = BuildMeanEmbedding(imageEmbeddings);
         var bestCategory = fallback.PrimaryCategory;
         var bestConfidence = fallback.CategoryConfidence;
         var hasAiSignal = false;
@@ -116,6 +121,13 @@ public sealed class AiAnalysisSemanticTagProvider : ISemanticTagProvider
                 tags.Add("call_to_action");
         }
 
+        if (imageEmbeddingVector.Count > 0)
+        {
+            hasAiSignal = true;
+            tags.Add("clip_embedding");
+            bestConfidence = Math.Max(bestConfidence, 0.55);
+        }
+
         if (!hasAiSignal)
         {
             fallback.FallbackReason = MergeFallbackReasons(
@@ -139,6 +151,9 @@ public sealed class AiAnalysisSemanticTagProvider : ISemanticTagProvider
             Tags = Normalize(tags),
             Objects = Normalize(objects),
             TextTags = Normalize(textTags),
+            ImageEmbeddingProvider = imageEmbeddings.FirstOrDefault()?.Provider,
+            ImageEmbeddingCount = imageEmbeddings.Count,
+            ImageEmbeddingVector = imageEmbeddingVector,
             HasSpeech = transcripts.Count > 0 ? true : null,
             HasProduct = hasProduct ? true : null,
             HasTextOverlay = hasTextOverlay ? true : null,
@@ -160,6 +175,44 @@ public sealed class AiAnalysisSemanticTagProvider : ISemanticTagProvider
     {
         var normalizedEnd = end > start ? end : start + 0.001;
         return normalizedEnd > segmentStart && start < segmentEnd;
+    }
+
+    private static List<double> BuildMeanEmbedding(IReadOnlyList<ImageEmbedding> embeddings)
+    {
+        var dimensions = embeddings
+            .Select(item => item.Vector.Count)
+            .Where(count => count > 0)
+            .DefaultIfEmpty(0)
+            .Min();
+        if (dimensions <= 0)
+            return new List<double>();
+
+        var values = new double[dimensions];
+        var count = 0;
+        foreach (var embedding in embeddings.Where(item => item.Vector.Count >= dimensions))
+        {
+            for (var i = 0; i < dimensions; i++)
+                values[i] += embedding.Vector[i];
+            count++;
+        }
+
+        if (count == 0)
+            return new List<double>();
+
+        for (var i = 0; i < values.Length; i++)
+            values[i] /= count;
+        NormalizeVector(values);
+        return values.ToList();
+    }
+
+    private static void NormalizeVector(double[] values)
+    {
+        var norm = Math.Sqrt(values.Sum(value => value * value));
+        if (norm <= 0)
+            return;
+
+        for (var i = 0; i < values.Length; i++)
+            values[i] /= norm;
     }
 
     private static IEnumerable<string> ExtractTextTags(string text)

@@ -830,13 +830,13 @@ public class P0P1CleanupTests
         Assert.Contains(vm.LocalModelStatuses, status =>
             status.ModelId == "yolo-v8n-onnx" &&
             Enum.GetNames<LocalModelStatus>().Contains(status.StatusText) &&
-            status.ProviderTypeText.Contains("YoloSemanticTagProvider", StringComparison.Ordinal) &&
+            status.ProviderTypeText.Contains("YoloTagger", StringComparison.Ordinal) &&
             status.ProviderTypeText.Contains("object-detection", StringComparison.Ordinal) &&
             status.PurposeText.Contains("画面物体识别", StringComparison.Ordinal) &&
             status.VersionText.Contains("版本：", StringComparison.Ordinal) &&
             status.SizeText.Contains("大小：", StringComparison.Ordinal) &&
             status.SizeText.Contains("预计约", StringComparison.Ordinal) &&
-            status.FallbackText.Contains("RuleBasedSemanticTagProvider", StringComparison.Ordinal) &&
+            status.FallbackText.Contains("RuleBased + Cluster", StringComparison.Ordinal) &&
             status.DefaultEnabledModesText.Contains("标准", StringComparison.Ordinal) &&
             status.DefaultEnabledModesText.Contains("高质量", StringComparison.Ordinal) &&
             status.RecommendedProfilesText.Contains("电商卖点", StringComparison.Ordinal) &&
@@ -846,6 +846,11 @@ public class P0P1CleanupTests
         Assert.Contains(vm.LocalModelStatuses, status =>
             status.DownloadHintText.Contains("获取方式：", StringComparison.Ordinal) &&
             status.SourceText.Contains("来源：", StringComparison.Ordinal));
+        var mobileClip = Assert.Single(vm.LocalModelStatuses, status => status.ModelId == "mobileclip-onnx");
+        Assert.Contains("高质量", mobileClip.DefaultEnabledModesText);
+        Assert.DoesNotContain("不自动启用", mobileClip.DefaultEnabledModesText);
+        Assert.Contains("semantic/profile scoring", mobileClip.NotesText, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("RuleBased + Cluster", mobileClip.FallbackText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1586,10 +1591,16 @@ public class P0P1CleanupTests
 
         Assert.Contains("[RelayCommand(CanExecute = nameof(CanDownloadWhisperModel))]", source);
         Assert.Contains("private bool CanDownloadWhisperModel() => !IsWhisperModelDownloading;", source);
+        Assert.Contains("var modelDirectory = WhisperSubtitleGenerator.GetDefaultModelsDirectory();", source);
+        Assert.Contains("var modelPath = WhisperSubtitleGenerator.GetDefaultModelPath();", source);
         Assert.Contains("MessageBox.Show(", source);
         Assert.Contains("MessageBoxButton.YesNo", source);
         Assert.Contains("if (confirm != MessageBoxResult.Yes)", source);
         Assert.Contains("WhisperSubtitleGenerator.EnsureModelAsync", source);
+        Assert.Contains("File.Exists(modelPath)", source);
+        Assert.Contains("BuildWhisperModelStatusText", source);
+        Assert.Contains("faster-whisper-small 本地 ASR 可用", source);
+        Assert.DoesNotContain("faster-whisper-small 未接入", source);
     }
 
     [Fact]
@@ -2166,6 +2177,8 @@ public class P0P1CleanupTests
         Assert.Contains("ItemTemplate=\"{StaticResource TaskCardTemplate}\"", pane);
         Assert.Contains("ItemsSource=\"{Binding OutputResults}\"", pane);
         Assert.Contains("ItemTemplate=\"{StaticResource ResultCardTemplate}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}\"", pane);
+        Assert.Contains("Visibility=\"{Binding HasOutputResults, Converter={StaticResource BoolToVisibility}}\"", pane);
         Assert.DoesNotContain("DesignTaskSamples", pane);
         Assert.DoesNotContain("DesignResultSamples", pane);
         Assert.DoesNotContain("TaskCardSampleTemplate", pane);
@@ -2174,6 +2187,23 @@ public class P0P1CleanupTests
         Assert.DoesNotContain("DesignResultSample", designSamples);
         Assert.DoesNotContain("TaskCardSampleTemplate", taskTemplates);
         Assert.DoesNotContain("ResultCardSampleTemplate", resultTemplates);
+    }
+
+    [Fact]
+    public void WorkbenchTopBar_TitleBarDragGuard_IgnoresInteractiveControls()
+    {
+        var topBarCode = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "WorkbenchTopBar.xaml.cs")));
+
+        Assert.Contains("IsInteractiveTitleBarElement", topBarCode);
+        Assert.Contains("ButtonBase", topBarCode);
+        Assert.Contains("ComboBox", topBarCode);
+        Assert.Contains("Selector", topBarCode);
+        Assert.Contains("TextBoxBase", topBarCode);
+        Assert.Contains("PasswordBox", topBarCode);
+        Assert.Contains("Slider", topBarCode);
+        Assert.Contains("ScrollBar", topBarCode);
+        Assert.Contains("window.DragMove();", topBarCode);
     }
 
     [Fact]
@@ -2707,6 +2737,82 @@ public class P0P1CleanupTests
 
         vm.SelectedFfmpegLog = "frame=10 fps=30";
         Assert.True(vm.HasSelectedFfmpegLog);
+    }
+
+    [Fact]
+    public void MainViewModel_RefreshTaskDashboard_PreservesStandaloneSelectedTaskWhenQueueEmpty()
+    {
+        using var vm = new MainViewModel();
+        var standaloneTask = new MixTask
+        {
+            TaskId = "standalone",
+            Status = Mixcut.Core.Enums.TaskStatus.Pending,
+            MixPlan = new MixPlan
+            {
+                Segments = new List<ClipSegment>
+                {
+                    new() { MediaPath = @"C:\media\source.mp4", SourceStartSeconds = 0, SourceEndSeconds = 2, Order = 0 }
+                }
+            }
+        };
+
+        vm.SelectedTask = standaloneTask;
+
+        var method = typeof(MainViewModel).GetMethod(
+            "RefreshTaskDashboard",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+        method.Invoke(vm, null);
+
+        Assert.Same(standaloneTask, vm.SelectedTask);
+    }
+
+    [Fact]
+    public void MaterialLibraryPane_SingleClickHandler_ExplicitlySyncsMaterialSelection()
+    {
+        var xaml = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml")));
+        var codeBehind = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "Views", "MaterialLibraryPane.xaml.cs")));
+
+        Assert.Contains("PreviewMouseLeftButtonDown", xaml);
+        Assert.Contains("MaterialListBoxItem_PreviewMouseLeftButtonDown", xaml);
+        Assert.Contains("item.IsSelected = true;", codeBehind);
+        Assert.Contains("viewModel.SelectedVideoMaterial = media;", codeBehind);
+        Assert.Contains("viewModel.SelectedAudioMaterial = audio;", codeBehind);
+    }
+
+    [Fact]
+    public void MainViewModel_ResolveActiveVideoMaterial_FallsBackToCurrentPreviewPath()
+    {
+        using var vm = new MainViewModel();
+        var media = new MediaInfo
+        {
+            FileName = "preview.mp4",
+            Path = @"C:\media\preview.mp4"
+        };
+        vm.VideoMaterials.Add(media);
+
+        typeof(MainViewModel)
+            .GetField("_currentMediaPath", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(vm, media.Path);
+
+        var method = typeof(MainViewModel).GetMethod(
+            "ResolveActiveVideoMaterial",
+            BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+        var resolved = method.Invoke(vm, new object?[] { null });
+
+        Assert.Same(media, resolved);
+    }
+
+    [Fact]
+    public void MainViewModel_AnalyzeSelectedMaterial_UsesActivePreviewFallback()
+    {
+        var source = File.ReadAllText(FindRepositoryFile(Path.Combine(
+            "src", "Mixcut.App", "ViewModels", "MainViewModel.Tasks.cs")));
+
+        Assert.Contains("var selectedMaterial = ResolveActiveVideoMaterial();", source);
+        Assert.Contains("await AnalyzeMaterialBatchAsync(new[] { selectedMaterial }, clearPreviousResults: false, requestName: \"selected\");", source);
     }
 
     [Fact]

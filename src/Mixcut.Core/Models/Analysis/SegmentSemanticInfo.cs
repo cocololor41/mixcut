@@ -30,6 +30,15 @@ public sealed class SegmentSemanticInfo
     [JsonPropertyName("text_tags")]
     public List<string> TextTags { get; set; } = new();
 
+    [JsonPropertyName("image_embedding_provider")]
+    public string? ImageEmbeddingProvider { get; set; }
+
+    [JsonPropertyName("image_embedding_count")]
+    public int ImageEmbeddingCount { get; set; }
+
+    [JsonPropertyName("image_embedding_vector")]
+    public List<double> ImageEmbeddingVector { get; set; } = new();
+
     [JsonPropertyName("is_manual_override")]
     public bool IsManualOverride { get; set; }
 
@@ -88,6 +97,9 @@ public sealed class SegmentSemanticInfo
             Tags = Tags.ToList(),
             Objects = Objects.ToList(),
             TextTags = TextTags.ToList(),
+            ImageEmbeddingProvider = ImageEmbeddingProvider,
+            ImageEmbeddingCount = ImageEmbeddingCount,
+            ImageEmbeddingVector = ImageEmbeddingVector.ToList(),
             IsManualOverride = IsManualOverride,
             ManualTags = ManualTags.ToList(),
             EffectiveTags = EffectiveTags.ToList(),

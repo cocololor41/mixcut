@@ -1,0 +1,8 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Mixcut.App">
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+    <local:FileSizeConverter x:Key="FileSizeConverter" />
+    <local:FileNameConverter x:Key="FileNameConverter" />
+    <local:DurationConverter x:Key="DurationConverter" />
+</ResourceDictionary>

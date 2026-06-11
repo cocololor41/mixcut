@@ -1,7 +1,11 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:Mixcut.App">
+    <local:BoolToVisibilityConverter x:Key="BoolToVisibility" />
+    <local:FileNameConverter x:Key="FileNameConverter" />
+
     <DataTemplate x:Key="TaskCardTemplate">
-        <Border Style="{StaticResource WorkbenchCardBorder}"
+        <Border Style="{DynamicResource WorkbenchCardBorder}"
                 Padding="9"
                 Margin="0,0,0,7"
                 ClipToBounds="True"
@@ -24,7 +28,7 @@
                                RenderOptions.BitmapScalingMode="HighQuality" />
                         <Rectangle Fill="#70071018" />
                         <Path Data="M 12 9 L 12 27 L 27 18 Z"
-                              Fill="{StaticResource WorkbenchTextSecondary}"
+                              Fill="{DynamicResource WorkbenchTextSecondary}"
                               Stretch="Uniform"
                               Width="15"
                               Height="18"
@@ -35,7 +39,7 @@
                 </Border>
                 <StackPanel Grid.Column="1" Margin="10,0">
                     <TextBlock Text="{Binding OutputPath, Converter={StaticResource FileNameConverter}}"
-                               Foreground="{StaticResource WorkbenchText}"
+                               Foreground="{DynamicResource WorkbenchText}"
                                FontSize="12.5"
                                FontWeight="SemiBold"
                                TextTrimming="CharacterEllipsis" />
@@ -46,11 +50,11 @@
                                  Margin="0,0,6,0"
                                  VerticalAlignment="Center" />
                         <TextBlock Text="{Binding StatusText}"
-                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   Foreground="{DynamicResource WorkbenchTextSecondary}"
                                    FontSize="11.2"
                                    FontWeight="SemiBold" />
                         <TextBlock Text="{Binding ProgressText, StringFormat={}  {0}}"
-                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   Foreground="{DynamicResource WorkbenchTextSecondary}"
                                    FontSize="11" />
                     </StackPanel>
                     <ProgressBar Value="{Binding ProgressPercent, Mode=OneWay}"
@@ -60,11 +64,11 @@
                                 Visibility="{Binding HasUserFacingFailure, Converter={StaticResource BoolToVisibility}}"
                                 ToolTip="{Binding UserFacingFailureTooltip}">
                         <TextBlock Text="{Binding UserFacingFailureSummaryText}"
-                                   Foreground="{StaticResource WorkbenchRed}"
+                                   Foreground="{DynamicResource WorkbenchRed}"
                                    FontSize="10.6"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding UserFacingFailureNextStepText}"
-                                   Foreground="{StaticResource WorkbenchTextSecondary}"
+                                   Foreground="{DynamicResource WorkbenchTextSecondary}"
                                    FontSize="10.2"
                                    Margin="0,2,0,0"
                                    TextTrimming="CharacterEllipsis" />
@@ -85,7 +89,7 @@
                                    FontWeight="SemiBold" />
                     </Border>
                     <TextBlock Text="{Binding QualityUserSummaryText}"
-                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                               Foreground="{DynamicResource WorkbenchTextSecondary}"
                                FontSize="10.2"
                                HorizontalAlignment="Right"
                                Margin="0,5,0,0"
@@ -94,7 +98,7 @@
                     <StackPanel Orientation="Horizontal"
                                 HorizontalAlignment="Right"
                                 Margin="0,6,0,0">
-                        <Button Style="{StaticResource StaticButton}"
+                        <Button Style="{DynamicResource StaticButton}"
                                 Height="22"
                                 MinWidth="0"
                                 Padding="7,0"
@@ -103,7 +107,7 @@
                                 ToolTip="查看此任务的用户层生成解释">
                             <TextBlock Text="解释" FontSize="10" />
                         </Button>
-                        <Button Style="{StaticResource StaticButton}"
+                        <Button Style="{DynamicResource StaticButton}"
                                 Height="22"
                                 MinWidth="0"
                                 Padding="7,0"

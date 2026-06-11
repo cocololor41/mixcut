@@ -25,6 +25,7 @@ using Mixcut.Core.Services;
 using Mixcut.Core.Services.Analysis;
 using Mixcut.Core.Services.Scoring;
 using Mixcut.AI;
+using Mixcut.AI.Audio;
 using Mixcut.AI.Vision;
 using Mixcut.FFmpeg;
 using Mixcut.FFmpeg.Analysis;
@@ -264,6 +265,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     public bool HasTimelineSegments => TimelineSegments.Count > 0;
 
+    public bool HasPreviewTrackFilmstripOnly => HasPreviewTrackFilmstrip && !HasTimelineSegments;
+
+    public bool ShowTimelineVideoEmptyState => !HasTimelineSegments && !HasPreviewTrackFilmstrip;
+
     public bool HasTimelineTransitions => TimelineTransitions.Count > 0;
 
     public string TimelineTransitionSummaryText => HasTimelineTransitions
@@ -321,6 +326,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private MediaInfo? _selectedVideoMaterial;
+
+    [ObservableProperty]
+    private AudioAsset? _selectedAudioMaterial;
 
     [ObservableProperty]
     private ObservableCollection<MediaInfo> _filteredVideoMaterials = new();
@@ -617,12 +625,26 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenSettings()
     {
-        var window = new Views.SettingsWindow
+        try
         {
-            Owner = Application.Current?.MainWindow,
-            DataContext = this
-        };
-        window.ShowDialog();
+            var owner = Application.Current?.MainWindow;
+            var window = new Views.SettingsWindow
+            {
+                Owner = owner,
+                DataContext = this,
+                WindowStartupLocation = owner == null
+                    ? WindowStartupLocation.CenterScreen
+                    : WindowStartupLocation.CenterOwner
+            };
+
+            if (window.ShowDialog() != true)
+                Log("设置窗口已关闭。");
+        }
+        catch (Exception ex)
+        {
+            Log($"打开设置窗口失败: {ex.GetType().Name}: {ex.Message}");
+            MessageBox.Show($"无法打开设置窗口：{ex.Message}", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     [RelayCommand]
@@ -2366,7 +2388,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             var plan = BuildLocalAiExecutionPlan();
             LocalAiPolicySummaryText =
-                $"Local AI policy: requested={plan.RequestedMode}, mode={plan.Mode}, hardware={plan.HardwareTier}, providers=YOLO:{FormatOnOff(plan.EnableYolo)} Whisper:{FormatOnOff(plan.EnableWhisper)} OCR:{FormatOnOff(plan.EnableOcr)}";
+                $"Local AI policy: requested={plan.RequestedMode}, mode={plan.Mode}, hardware={plan.HardwareTier}, providers=YOLO:{FormatOnOff(plan.EnableYolo)} Face:{FormatOnOff(plan.EnableFace)} Whisper:{FormatOnOff(plan.EnableWhisper)} OCR:{FormatOnOff(plan.EnableOcr)} VAD:{FormatOnOff(plan.EnableVad)} Clip:{FormatOnOff(plan.EnableClip)}";
             LocalAiPolicyFallbackText = plan.FallbackReasons.Count == 0
                 ? "Fallbacks: none"
                 : $"Fallbacks: {string.Join(", ", plan.FallbackReasons)}";
@@ -2395,15 +2417,18 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private static string BuildLocalAiUserStatusText(LocalAiExecutionPlan plan)
     {
-        if (plan.EnableYolo && plan.EnableWhisper && plan.EnableOcr)
+        if (plan.EnableYolo && plan.EnableFace && plan.EnableWhisper && plan.EnableOcr && plan.EnableVad && plan.EnableClip)
             return "本地 AI 完整可用：画面、语音和字幕识别都会参与分析。";
 
-        if (plan.EnableYolo || plan.EnableWhisper || plan.EnableOcr)
+        if (plan.EnableYolo || plan.EnableFace || plan.EnableWhisper || plan.EnableOcr || plan.EnableVad || plan.EnableClip)
         {
             var enabled = new List<string>();
             if (plan.EnableYolo) enabled.Add("画面识别");
+            if (plan.EnableFace) enabled.Add("人脸检测");
             if (plan.EnableWhisper) enabled.Add("语音转写");
             if (plan.EnableOcr) enabled.Add("字幕 OCR");
+            if (plan.EnableVad) enabled.Add("Silero VAD");
+            if (plan.EnableClip) enabled.Add("图像语义");
             return $"本地 AI 部分可用：{string.Join("、", enabled)} 已启用，其余能力会降级为规则分析。";
         }
 
@@ -2450,11 +2475,17 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 ["mode"] = plan.Mode,
                 ["hardware_tier"] = plan.HardwareTier,
                 ["enable_yolo"] = plan.EnableYolo,
+                ["enable_face"] = plan.EnableFace,
                 ["enable_whisper"] = plan.EnableWhisper,
                 ["enable_ocr"] = plan.EnableOcr,
+                ["enable_vad"] = plan.EnableVad,
+                ["enable_clip"] = plan.EnableClip,
                 ["yolo_model_path"] = PathPrivacySanitizer.SanitizePath(plan.YoloModelPath ?? string.Empty),
+                ["face_model_path"] = PathPrivacySanitizer.SanitizePath(plan.FaceModelPath ?? string.Empty),
                 ["whisper_model_path"] = PathPrivacySanitizer.SanitizePath(plan.WhisperModelPath ?? string.Empty),
                 ["ocr_model_path"] = PathPrivacySanitizer.SanitizePath(plan.OcrModelPath ?? string.Empty),
+                ["vad_model_path"] = PathPrivacySanitizer.SanitizePath(plan.VadModelPath ?? string.Empty),
+                ["clip_model_path"] = PathPrivacySanitizer.SanitizePath(plan.ClipModelPath ?? string.Empty),
                 ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
                 ["provider_fallbacks"] = plan.ProviderFallbacks.Select(fallback => new Dictionary<string, object?>
                 {
@@ -2487,27 +2518,56 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (IsWhisperModelDownloading)
             return;
 
+        var modelDirectory = WhisperSubtitleGenerator.GetDefaultModelsDirectory();
+        var modelPath = WhisperSubtitleGenerator.GetDefaultModelPath();
+        if (File.Exists(modelPath))
+        {
+            IsWhisperModelReady = true;
+            WhisperModelStatusText = BuildWhisperModelStatusText(legacyReady: true);
+            MessageBox.Show(
+                $"Legacy Whisper tiny 已存在，可直接使用：\n{modelPath}\n\n它仅用于旧字幕功能；faster-whisper-small 仍需单独准备。",
+                "下载语音模型",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information);
+            return;
+        }
+
         var confirm = MessageBox.Show(
-            "下载 AI 字幕语音模型需要联网获取约 77MB 的模型文件，下载后会保存到本机模型目录。是否现在下载？",
-            "下载语音模型",
+            $"下载 Legacy Whisper tiny 字幕模型需要联网获取约 77MB 的 ggml 文件。\n\n目标目录：{modelDirectory}\n\n它只用于旧字幕功能，不代表 faster-whisper-small 已接入。是否现在下载？",
+            "下载 Legacy Whisper tiny",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);
         if (confirm != MessageBoxResult.Yes)
             return;
 
         IsWhisperModelDownloading = true;
-        WhisperModelStatusText = "正在下载语音模型...";
+        WhisperModelStatusText = "正在下载 Legacy Whisper tiny 字幕模型...";
         try
         {
-            await WhisperSubtitleGenerator.EnsureModelAsync(WhisperSubtitleGenerator.GetDefaultModelsDirectory(), CancellationToken.None);
-            IsWhisperModelReady = true;
-            WhisperModelStatusText = "AI 语音转写可用";
+            await WhisperSubtitleGenerator.EnsureModelAsync(modelDirectory, CancellationToken.None);
+            var modelReady = File.Exists(modelPath);
+            IsWhisperModelReady = modelReady;
+            WhisperModelStatusText = modelReady
+                ? BuildWhisperModelStatusText(legacyReady: true)
+                : $"Legacy Whisper tiny 下载流程已结束，但未在本地找到模型文件：{modelPath}";
+            MessageBox.Show(
+                modelReady
+                    ? $"Legacy Whisper tiny 下载完成：\n{modelPath}\n\n可以回到字幕相关流程继续使用。"
+                    : $"下载流程已完成，但未检测到模型文件：\n{modelPath}\n\n请打开模型目录确认文件是否落盘，再决定是否重试。",
+                "下载语音模型",
+                MessageBoxButton.OK,
+                modelReady ? MessageBoxImage.Information : MessageBoxImage.Warning);
         }
         catch (Exception ex)
         {
             IsWhisperModelReady = false;
-            WhisperModelStatusText = "语音模型下载失败，点击重试";
-            Log($"Whisper 模型下载失败: {ex.Message}");
+            WhisperModelStatusText = "Legacy Whisper tiny 下载失败，点击重试";
+            Log($"Legacy Whisper tiny 模型下载失败: {ex.Message}");
+            MessageBox.Show(
+                $"Legacy Whisper tiny 下载失败：{ex.Message}\n\n目标目录：{modelDirectory}\n目标文件：{modelPath}\n\n请确认网络和目录权限后重试。",
+                "下载语音模型",
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
         }
         finally
         {
@@ -2522,8 +2582,22 @@ public partial class MainViewModel : ObservableObject, IDisposable
         PostToUi(() =>
         {
             IsWhisperModelReady = ready;
-            WhisperModelStatusText = ready ? "AI 语音转写可用" : "点击下载语音模型（~77MB）";
+            WhisperModelStatusText = BuildWhisperModelStatusText(ready);
         });
+    }
+
+    private static string BuildWhisperModelStatusText(bool legacyReady)
+    {
+        var fasterWhisperReady =
+            FasterWhisperTranscriber.IsRuntimeFileUsable(FasterWhisperTranscriber.GetDefaultRuntimePath()) &&
+            FasterWhisperTranscriber.HasModelFiles(FasterWhisperTranscriber.GetDefaultModelsDirectory());
+        var legacy = legacyReady
+            ? "Legacy Whisper tiny 字幕可用"
+            : "可下载 Legacy Whisper tiny 字幕模型（~77MB）";
+        var localAsr = fasterWhisperReady
+            ? "faster-whisper-small 本地 ASR 可用（口播 + AI 字幕时启用）"
+            : "faster-whisper-small 本地 ASR 缺运行时或模型文件";
+        return $"{legacy}；{localAsr}";
     }
 
     /// <summary>支持的视频扩展名</summary>

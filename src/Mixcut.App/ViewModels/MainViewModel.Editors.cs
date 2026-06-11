@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.Win32;
 using Mixcut.Core.Models;
 using Mixcut.Core.Models.Publishing;
 using Mixcut.Core.Models.Quality;
@@ -32,16 +33,37 @@ public partial class MainViewModel
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
             Log("字幕编辑器未找到可读取的 .srt/.vtt 文件。");
-            return;
+            var picker = new OpenFileDialog
+            {
+                Title = "选择字幕文件",
+                Filter = "Subtitle Files (*.srt;*.vtt)|*.srt;*.vtt|SRT Files (*.srt)|*.srt|VTT Files (*.vtt)|*.vtt|All Files (*.*)|*.*",
+                Multiselect = false,
+                CheckFileExists = true
+            };
+
+            if (picker.ShowDialog() == true && !string.IsNullOrWhiteSpace(picker.FileName))
+            {
+                path = picker.FileName;
+            }
+            else
+            {
+                SubtitleValidationText = "未找到当前任务字幕；可手动选择 .srt 或 .vtt 文件。";
+                Log("字幕编辑器未找到可读取的 .srt/.vtt 文件，且用户未手动选择字幕。");
+                MessageBox.Show("当前没有可打开的字幕文件。请先选择任务字幕，或手动选择 .srt/.vtt 文件。", "打开字幕", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
         }
 
         SubtitleCues = new ObservableCollection<SubtitleCue>(SubtitleDocumentService.Load(path));
         SubscribeSubtitleCueChanges();
         SelectedSubtitleCue = SubtitleCues.FirstOrDefault();
+        SubtitleFilePath = path;
         EditedSubtitleFilePath = BuildEditedSubtitlePath(path);
+        GeneratedSubtitleFilePath = string.Empty;
         IsSubtitleDirty = false;
         ValidateSubtitleCues();
         EnableAutoSubtitles = true;
+        EnableAiGeneratedSubtitles = false;
         OnPropertyChanged(nameof(HasSubtitleCues));
         Log($"已打开字幕编辑器: {Path.GetFileName(path)}，{SubtitleCues.Count} 条。");
     }

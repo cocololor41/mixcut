@@ -8,6 +8,7 @@ using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Mixcut.AI;
+using Mixcut.AI.Audio;
 using Mixcut.AI.Ocr;
 using Mixcut.AI.Vision;
 using Mixcut.Core.Enums;
@@ -154,8 +155,6 @@ public partial class MainViewModel
         var duration = GetTimelineDisplayDuration();
         BuildTimelineSegments(duration);
         BuildTimelineTransitions(duration);
-        foreach (var bar in PreviewTrackLayoutHelper.BuildFallbackWaveformBars(_currentMediaPath!, duration))
-            TimelineWaveformBars.Add(bar);
 
         NotifyPreviewTrackChanged();
         EnsurePreviewTrackAssets();
@@ -312,6 +311,8 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(TaskTimelineWaveformPath));
         OnPropertyChanged(nameof(HasTaskTimelineWaveform));
         OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(HasPreviewTrackFilmstripOnly));
+        OnPropertyChanged(nameof(ShowTimelineVideoEmptyState));
         OnPropertyChanged(nameof(HasTimelineTransitions));
         OnPropertyChanged(nameof(TimelineTransitionSummaryText));
         OnPropertyChanged(nameof(HasTimelineWaveformBars));
@@ -427,12 +428,14 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
         NotifyAnalysisQueueUserStatusChanged();
+        NotifyAnalysisControlCommandStatesChanged();
     }
 
     partial void OnIsAnalysisPausedChanged(bool value)
     {
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
         NotifyAnalysisQueueUserStatusChanged();
+        NotifyAnalysisControlCommandStatesChanged();
     }
 
     partial void OnRunningTaskCountChanged(int value)
@@ -440,9 +443,17 @@ public partial class MainViewModel
         OnPropertyChanged(nameof(HasActiveWorkbenchActivity));
     }
 
-    partial void OnAnalysisQueuedCountChanged(int value) => NotifyAnalysisQueueUserStatusChanged();
+    partial void OnAnalysisQueuedCountChanged(int value)
+    {
+        NotifyAnalysisQueueUserStatusChanged();
+        NotifyAnalysisControlCommandStatesChanged();
+    }
 
-    partial void OnAnalysisRunningCountChanged(int value) => NotifyAnalysisQueueUserStatusChanged();
+    partial void OnAnalysisRunningCountChanged(int value)
+    {
+        NotifyAnalysisQueueUserStatusChanged();
+        NotifyAnalysisControlCommandStatesChanged();
+    }
 
     partial void OnCapacityStatusTextChanged(string value) => NotifyAnalysisQueueUserStatusChanged();
 
@@ -454,6 +465,19 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(AnalysisQueueUserStatusText));
         OnPropertyChanged(nameof(AnalysisQueueUserNextStepText));
+    }
+
+    private bool CanCancelAnalysis() => IsAnalysisRunning || AnalysisQueuedCount > 0 || AnalysisRunningCount > 0;
+
+    private bool CanPauseAnalysis() => IsAnalysisRunning && !IsAnalysisPaused;
+
+    private bool CanResumeAnalysis() => IsAnalysisRunning && IsAnalysisPaused;
+
+    private void NotifyAnalysisControlCommandStatesChanged()
+    {
+        CancelAnalysisCommand.NotifyCanExecuteChanged();
+        PauseAnalysisCommand.NotifyCanExecuteChanged();
+        ResumeAnalysisCommand.NotifyCanExecuteChanged();
     }
 
     private string BuildAnalysisQueueUserStatusText()
@@ -519,9 +543,9 @@ public partial class MainViewModel
         FailedTaskCount = Tasks.Count(t => t.Status == Core.Enums.TaskStatus.Failed);
         RunningTaskCount = Tasks.Count(t => IsActiveTaskStatus(t.Status));
         TotalProgress = Tasks.Count > 0 ? Tasks.Average(GetDisplayProgress) : 0;
+        EnsureSelectedTaskIsCurrent();
 
-        OnPropertyChanged(nameof(CurrentTaskTitle));
-        OnPropertyChanged(nameof(CurrentTaskDetail));
+        NotifyAiTaskResultsPaneStateChanged();
         OnPropertyChanged(nameof(TaskFailureRepairSummaryText));
         OnPropertyChanged(nameof(TaskFailureRepairNextStepText));
         OnPropertyChanged(nameof(TaskFailureRepairTooltip));
@@ -534,6 +558,34 @@ public partial class MainViewModel
         RefreshTimelinePresentation();
         RetryAllFailedTasksCommand.NotifyCanExecuteChanged();
         RetryOutputResultCommand.NotifyCanExecuteChanged();
+    }
+
+    private void EnsureSelectedTaskIsCurrent()
+    {
+        if (Tasks.Count == 0)
+        {
+            // Preserve standalone selected tasks used by editor workflows and tests.
+            return;
+        }
+
+        if (SelectedTask != null && Tasks.Contains(SelectedTask))
+            return;
+
+        SelectedTask = Tasks.FirstOrDefault(t => IsActiveTaskStatus(t.Status))
+            ?? Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Pending)
+            ?? Tasks.FirstOrDefault(t => t.Status == Core.Enums.TaskStatus.Failed)
+            ?? Tasks.FirstOrDefault();
+    }
+
+    private void NotifyAiTaskResultsPaneStateChanged()
+    {
+        OnPropertyChanged(nameof(CurrentTaskTitle));
+        OnPropertyChanged(nameof(CurrentTaskDetail));
+        OnPropertyChanged(nameof(HasOutputResults));
+        OnPropertyChanged(nameof(HasTaskLogs));
+        OnPropertyChanged(nameof(HasTaskErrors));
+        OnPropertyChanged(nameof(HasTargetModeDiagnostics));
+        OnPropertyChanged(nameof(HasWorkflowMessages));
     }
 
     public int FailedOrCancelledTaskCount => Tasks.Count(t =>
@@ -619,7 +671,6 @@ public partial class MainViewModel
         {
             TaskLogs.Add($"日志读取失败: {ex.Message}");
         }
-        OnPropertyChanged(nameof(HasTaskLogs));
 
         TaskErrors.Clear();
         foreach (var task in Tasks.Where(t => t.Status == Core.Enums.TaskStatus.Failed))
@@ -628,10 +679,9 @@ public partial class MainViewModel
             var message = string.IsNullOrWhiteSpace(task.ErrorMessage) ? "未记录错误详情" : task.ErrorMessage;
             TaskErrors.Add($"{fileName}: {message}");
         }
-        OnPropertyChanged(nameof(HasTaskErrors));
-        OnPropertyChanged(nameof(HasWorkflowMessages));
 
         RefreshSelectedFfmpegLog();
+        NotifyAiTaskResultsPaneStateChanged();
     }
 
     private void RefreshSelectedFfmpegLog()
@@ -639,7 +689,7 @@ public partial class MainViewModel
         var task = SelectedTask ?? Tasks.FirstOrDefault(t => !string.IsNullOrWhiteSpace(t.LogFilePath)) ?? Tasks.FirstOrDefault();
         if (task == null)
         {
-            SelectedFfmpegLog = "暂无任务。";
+            SelectedFfmpegLog = string.Empty;
             return;
         }
 
@@ -649,7 +699,7 @@ public partial class MainViewModel
 
         SelectedFfmpegLog = File.Exists(logPath)
             ? File.ReadAllText(logPath)
-            : $"未找到 FFmpeg 日志: {logPath}";
+            : string.Empty;
     }
 
     private IProgress<string> CreateProfileProgress(
@@ -777,7 +827,7 @@ public partial class MainViewModel
             DedupRiskLevel = dedupRiskLevel,
             AuditRecord = auditRecord
         });
-        OnPropertyChanged(nameof(HasOutputResults));
+        NotifyAiTaskResultsPaneStateChanged();
         OpenOutputResultCommand.NotifyCanExecuteChanged();
         OpenOutputValidationAuditCommand.NotifyCanExecuteChanged();
         RetryOutputResultCommand.NotifyCanExecuteChanged();
@@ -789,8 +839,7 @@ public partial class MainViewModel
         TargetModeDiagnostics.Clear();
         if (OutputResults.Count == 0)
         {
-            OnPropertyChanged(nameof(HasTargetModeDiagnostics));
-            OnPropertyChanged(nameof(HasWorkflowMessages));
+            NotifyAiTaskResultsPaneStateChanged();
             return;
         }
 
@@ -858,8 +907,7 @@ public partial class MainViewModel
                 TargetModeDiagnostics.Add($"{result.FileName} slots: {string.Join("; ", result.TargetModeSlotSummaries)}");
         }
 
-        OnPropertyChanged(nameof(HasTargetModeDiagnostics));
-        OnPropertyChanged(nameof(HasWorkflowMessages));
+        NotifyAiTaskResultsPaneStateChanged();
     }
 
     private static TargetModeValidationSummary ReadTargetModeValidationSummary(string? auditPath)
@@ -1363,16 +1411,17 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task AnalyzeSelectedMaterial()
     {
-        if (SelectedVideoMaterial == null)
+        var selectedMaterial = ResolveActiveVideoMaterial();
+        if (selectedMaterial == null)
         {
             CapacityStatusText = "请先在素材列表选择一个视频。";
             return;
         }
 
-        await AnalyzeMaterialBatchAsync(new[] { SelectedVideoMaterial }, clearPreviousResults: false, requestName: "selected");
+        await AnalyzeMaterialBatchAsync(new[] { selectedMaterial }, clearPreviousResults: false, requestName: "selected");
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanCancelAnalysis))]
     private void CancelAnalysis()
     {
         if (!IsAnalysisRunning)
@@ -1387,7 +1436,7 @@ public partial class MainViewModel
             DiagnosticContext.Create());
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanPauseAnalysis))]
     private void PauseAnalysis()
     {
         if (!IsAnalysisRunning)
@@ -1402,7 +1451,7 @@ public partial class MainViewModel
             DiagnosticContext.Create());
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanResumeAnalysis))]
     private void ResumeAnalysis()
     {
         if (!IsAnalysisRunning)
@@ -1816,7 +1865,7 @@ public partial class MainViewModel
         var plan = BuildLocalAiExecutionPlan();
 
         LogLocalAiPolicy(context, plan);
-        if (!plan.EnableYolo && !plan.EnableWhisper && !plan.EnableOcr)
+        if (!plan.EnableYolo && !plan.EnableWhisper && !plan.EnableOcr && !plan.EnableVad && !plan.EnableFace && !plan.EnableClip)
         {
             result.AiAnalysis = BuildLocalAiPolicyFallbackAnalysis(source, plan);
             WriteDiagnostic(
@@ -1842,25 +1891,36 @@ public partial class MainViewModel
         var aiSw = Stopwatch.StartNew();
         try
         {
-            Func<string, CancellationToken, Task<List<VisualTag>>>? visualProvider = plan.EnableYolo
-                ? null
-                : (_, _) => Task.FromResult(new List<VisualTag>());
-            Func<string, CancellationToken, Task<List<OcrTextBlock>>>? ocrProvider = plan.EnableOcr
-                ? null
-                : (_, _) => Task.FromResult(new List<OcrTextBlock>());
             var generator = new WhisperSubtitleGenerator(plan.EnableWhisper && !string.IsNullOrWhiteSpace(plan.WhisperModelPath)
                 ? plan.WhisperModelPath
                 : "__mixcut_whisper_disabled__");
+            var vadDetector = plan.EnableVad && !string.IsNullOrWhiteSpace(plan.VadModelPath)
+                ? new SileroVadSpeechDetector(plan.VadModelPath, _ffEnv)
+                : null;
+            var fasterWhisper = plan.EnableWhisper && !string.IsNullOrWhiteSpace(plan.WhisperModelPath)
+                ? new FasterWhisperTranscriber(plan.WhisperModelPath)
+                : null;
             var aiService = new MixcutAiService(
                 generator,
                 ffEnv: _ffEnv,
-                visualTagProvider: visualProvider,
-                ocrBlockProvider: ocrProvider,
+                enableYolo: plan.EnableYolo,
+                enableWhisper: plan.EnableWhisper,
+                enableFace: plan.EnableFace,
+                enableOcr: plan.EnableOcr,
+                enableClip: plan.EnableClip,
+                vadSpeechDetector: vadDetector,
+                fasterWhisperTranscriber: fasterWhisper,
                 debugLog: Log,
-                yoloModelPath: plan.YoloModelPath);
+                yoloModelPath: plan.YoloModelPath,
+                faceModelPath: plan.FaceModelPath,
+                ocrModelDirectory: plan.OcrModelPath,
+                clipModelDirectory: plan.ClipModelPath);
 
             var ai = await aiService.AnalyzeAsync(source.FilePath, ct).ConfigureAwait(false);
             result.AiAnalysis = ai;
+            var vadStatus = ai.ProviderStatuses.LastOrDefault(status =>
+                status.Analyzer == "VadAnalyzer");
+            TryApplyCompletedVadSpeechSegments(result, ai);
             WriteDiagnostic(
                 DiagnosticLogLevel.Information,
                 "analysis.analyzer.local_ai.complete",
@@ -1873,12 +1933,20 @@ public partial class MainViewModel
                     ["success"] = ai.Warnings.Count == 0,
                     ["policy_mode"] = plan.Mode,
                     ["yolo_enabled"] = plan.EnableYolo,
+                    ["face_enabled"] = plan.EnableFace,
                     ["whisper_enabled"] = plan.EnableWhisper,
                     ["ocr_enabled"] = plan.EnableOcr,
+                    ["vad_enabled"] = plan.EnableVad,
+                    ["clip_enabled"] = plan.EnableClip,
                     ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
                     ["visual_tag_count"] = ai.VisualTags.Count,
                     ["ocr_block_count"] = ai.OcrBlocks.Count,
+                    ["image_embedding_count"] = ai.ImageEmbeddings.Count,
                     ["transcript_segment_count"] = ai.TranscriptSegments.Count,
+                    ["speech_segment_count"] = result.SpeechSegments.Count,
+                    ["speech_segment_source"] = result.SpeechSegments.FirstOrDefault()?.Source,
+                    ["vad_status"] = vadStatus?.Status,
+                    ["vad_fallback"] = vadStatus?.Fallback,
                     ["warnings"] = ai.Warnings
                         .Select(PathPrivacySanitizer.SanitizeText)
                         .ToArray()
@@ -1911,8 +1979,10 @@ public partial class MainViewModel
                     ["downgrade_path"] = "LocalAiAnalyzer -> RuleBasedSemanticTagProvider",
                     ["policy_mode"] = plan.Mode,
                     ["yolo_enabled"] = plan.EnableYolo,
+                    ["face_enabled"] = plan.EnableFace,
                     ["whisper_enabled"] = plan.EnableWhisper,
                     ["ocr_enabled"] = plan.EnableOcr,
+                    ["vad_enabled"] = plan.EnableVad,
                     ["fallback_reasons"] = plan.FallbackReasons.ToArray()
                 },
                 ex,
@@ -1924,6 +1994,28 @@ public partial class MainViewModel
         }
 
         LogAiAnalyzerFallbacks(context, plan);
+    }
+
+    public static bool TryApplyCompletedVadSpeechSegments(VideoAnalysisResult result, AiAnalysisResult ai)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        ArgumentNullException.ThrowIfNull(ai);
+
+        var vadStatus = ai.ProviderStatuses.LastOrDefault(status =>
+            status.Analyzer == "VadAnalyzer");
+        if (vadStatus is not { Status: "Completed", Success: true })
+            return false;
+
+        result.SpeechSegments = ai.SpeechSegments
+            .Select(segment => new SpeechSegment
+            {
+                StartSeconds = segment.StartSeconds,
+                EndSeconds = segment.EndSeconds,
+                Confidence = segment.Confidence,
+                Source = segment.Source
+            })
+            .ToList();
+        return true;
     }
 
     private static string BuildLocalAiFailureWarning(Exception ex)
@@ -1976,6 +2068,7 @@ public partial class MainViewModel
         {
             ModelSummary = _lastModelCheckSummary,
             OcrRequested = EnableOcrSubtitleRegionDetection,
+            AsrRequested = EnableAiGeneratedSubtitles && ResolveCurrentContentProfile() == ContentProfile.TalkingHead,
             RequestedMode = ResolveTargetLocalAiMode(),
             Hardware = new LocalAiHardwareProfile
             {
@@ -2001,11 +2094,17 @@ public partial class MainViewModel
                 ["mode"] = plan.Mode,
                 ["hardware_tier"] = plan.HardwareTier,
                 ["yolo_enabled"] = plan.EnableYolo,
+                ["face_enabled"] = plan.EnableFace,
                 ["whisper_enabled"] = plan.EnableWhisper,
                 ["ocr_enabled"] = plan.EnableOcr,
+                ["vad_enabled"] = plan.EnableVad,
+                ["clip_enabled"] = plan.EnableClip,
                 ["yolo_model_path"] = PathPrivacySanitizer.SanitizePath(plan.YoloModelPath ?? string.Empty),
+                ["face_model_path"] = PathPrivacySanitizer.SanitizePath(plan.FaceModelPath ?? string.Empty),
                 ["whisper_model_path"] = PathPrivacySanitizer.SanitizePath(plan.WhisperModelPath ?? string.Empty),
                 ["ocr_model_path"] = PathPrivacySanitizer.SanitizePath(plan.OcrModelPath ?? string.Empty),
+                ["vad_model_path"] = PathPrivacySanitizer.SanitizePath(plan.VadModelPath ?? string.Empty),
+                ["clip_model_path"] = PathPrivacySanitizer.SanitizePath(plan.ClipModelPath ?? string.Empty),
                 ["fallback_reasons"] = plan.FallbackReasons.ToArray(),
                 ["provider_fallback_count"] = plan.ProviderFallbacks.Count,
                 ["provider_fallbacks"] = plan.ProviderFallbacks.Select(fallback => new
@@ -2032,35 +2131,33 @@ public partial class MainViewModel
     {
         var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
         if (!plan.EnableYolo)
-            LogOptionalAnalyzer("YoloAnalyzer", "YOLO", ResolveFallbackReason(plan, "Yolo"), modelStatuses, context);
+            LogOptionalAnalyzer("YoloAnalyzer", "YOLO", ResolveProviderFallback(plan, "YoloAnalyzer", "Yolo"), modelStatuses, context);
         if (!plan.EnableOcr)
-            LogOptionalAnalyzer("OcrAnalyzer", "OCR", ResolveFallbackReason(plan, "Ocr"), modelStatuses, context);
+            LogOptionalAnalyzer("OcrAnalyzer", "OCR", ResolveProviderFallback(plan, "OcrAnalyzer", "Ocr"), modelStatuses, context);
         if (!plan.EnableWhisper)
-            LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", ResolveFallbackReason(plan, "Whisper"), modelStatuses, context);
-        LogOptionalAnalyzer(
-            "FaceAnalyzer",
-            "Face",
-            ResolveReservedProviderFallback(modelStatuses, "Face", "face-detection-provider-not-wired"),
-            modelStatuses,
-            context);
-        LogOptionalAnalyzer(
-            "ClipAnalyzer",
-            "MobileCLIP",
-            ResolveReservedProviderFallback(modelStatuses, "MobileCLIP", "clip-embedding-provider-not-wired"),
-            modelStatuses,
-            context);
+            LogOptionalAnalyzer("WhisperAnalyzer", "Whisper", ResolveProviderFallback(plan, "WhisperAnalyzer", "Whisper"), modelStatuses, context);
+        if (!plan.EnableVad)
+            LogOptionalAnalyzer("VadAnalyzer", "VAD", ResolveProviderFallback(plan, "VadAnalyzer", "Vad"), modelStatuses, context);
+        if (!plan.EnableFace)
+            LogOptionalAnalyzer("FaceAnalyzer", "Face", ResolveProviderFallback(plan, "FaceAnalyzer", "Face"), modelStatuses, context);
+        if (!plan.EnableClip)
+            LogOptionalAnalyzer("ClipAnalyzer", "MobileCLIP", ResolveProviderFallback(plan, "ClipAnalyzer", "Clip"), modelStatuses, context);
     }
 
     private void LogLightweightAnalyzerFallbacks(DiagnosticContext context)
     {
+        var plan = BuildLocalAiExecutionPlan();
         var modelStatuses = _lastModelCheckSummary?.Statuses ?? new List<ModelStatus>();
-        LogOptionalAnalyzer(
-            "VadAnalyzer",
-            "VAD",
-            ResolveReservedProviderFallback(modelStatuses, "VAD", "ffmpeg-silencedetect-lightweight-vad"),
-            modelStatuses,
-            context,
-            success: true);
+        if (!plan.EnableVad)
+        {
+            LogOptionalAnalyzer(
+                "VadAnalyzer",
+                "VAD",
+                ResolveProviderFallback(plan, "VadAnalyzer", "Vad"),
+                modelStatuses,
+                context);
+        }
+
         LogOptionalAnalyzer("EmbeddingExtractor", "Embedding", "rule-feature-fallback", modelStatuses, context);
         LogOptionalAnalyzer("Clusterer", "Clusterer", "lightweight-rule-cluster", modelStatuses, context, success: true);
     }
@@ -2120,6 +2217,16 @@ public partial class MainViewModel
         return plan.FallbackReasons.FirstOrDefault(reason =>
             reason.StartsWith(analyzerPrefix, StringComparison.OrdinalIgnoreCase))
             ?? "disabled-by-local-ai-policy";
+    }
+
+    private static string ResolveProviderFallback(
+        LocalAiExecutionPlan plan,
+        string analyzerName,
+        string analyzerPrefix)
+    {
+        return plan.ProviderFallbacks.FirstOrDefault(fallback =>
+            string.Equals(fallback.Analyzer, analyzerName, StringComparison.OrdinalIgnoreCase))?.Fallback
+            ?? ResolveFallbackReason(plan, analyzerPrefix);
     }
 
     private void LogCacheLookup(
@@ -4010,6 +4117,7 @@ public partial class MainViewModel
         var baseAdvancedOptions = BuildAdvancedRenderOptions();
         OutputResults.Clear();
         RefreshTargetModeDiagnostics();
+        NotifyAiTaskResultsPaneStateChanged();
 
         while (true)
         {

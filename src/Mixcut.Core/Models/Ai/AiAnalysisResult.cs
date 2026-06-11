@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using Mixcut.Core.Models.Analysis;
 
 namespace Mixcut.Core.Models.Ai;
 
@@ -27,6 +28,12 @@ public sealed class AiAnalysisResult
 
     [JsonPropertyName("transcript_segments")]
     public List<TranscriptSegment> TranscriptSegments { get; set; } = new();
+
+    [JsonPropertyName("speech_segments")]
+    public List<SpeechSegment> SpeechSegments { get; set; } = new();
+
+    [JsonPropertyName("image_embeddings")]
+    public List<ImageEmbedding> ImageEmbeddings { get; set; } = new();
 
     [JsonPropertyName("warnings")]
     public List<string> Warnings { get; set; } = new();
@@ -75,6 +82,24 @@ public sealed class VisualTag
 
     [JsonPropertyName("end_seconds")]
     public double EndSeconds { get; set; }
+}
+
+public sealed class ImageEmbedding
+{
+    [JsonPropertyName("provider")]
+    public string Provider { get; set; } = string.Empty;
+
+    [JsonPropertyName("start_seconds")]
+    public double StartSeconds { get; set; }
+
+    [JsonPropertyName("end_seconds")]
+    public double EndSeconds { get; set; }
+
+    [JsonPropertyName("dimensions")]
+    public int Dimensions { get; set; }
+
+    [JsonPropertyName("vector")]
+    public List<float> Vector { get; set; } = new();
 }
 
 public sealed class OcrTextBlock

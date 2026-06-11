@@ -3,11 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Background="Transparent">
-                <Grid Grid.Column="2" Margin="6,12">
+                    <Grid Grid.Column="2" Margin="6,12">
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="2*" />
-                        <RowDefinition Height="140" />
-                        <RowDefinition Height="1.25*" />
+                        <RowDefinition Height="2.25*" />
+                        <RowDefinition Height="112" />
+                        <RowDefinition Height="1.55*" />
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0" Style="{StaticResource WorkbenchPanelBorder}" Padding="14">
@@ -238,16 +238,18 @@
                                         <Button Width="34"
                                                 Style="{StaticResource Component.IconButton}"
                                                 Padding="0"
+                                                IsEnabled="{Binding HasPreviewMedia}"
                                                 Click="SeekBackward_Click"
                                                 ToolTip="后退 5 秒">
                                             <TextBlock Text="&#xE892;" Style="{StaticResource SmallIconText}" />
                                         </Button>
-                                        <Button Width="82" Style="{StaticResource Component.SecondaryButton}" Padding="0" Margin="10,0" Command="{Binding PlayPauseCommand}" ToolTip="播放或暂停预览">
+                                        <Button Width="82" Style="{StaticResource Component.SecondaryButton}" Padding="0" Margin="10,0" Command="{Binding PlayPauseCommand}" IsEnabled="{Binding HasPreviewMedia}" ToolTip="播放或暂停预览">
                                             <TextBlock Text="{Binding PlayPauseButtonText}" Foreground="{StaticResource WorkbenchText}" FontSize="11.5" FontWeight="SemiBold" />
                                         </Button>
                                         <Button Width="34"
                                                 Style="{StaticResource Component.IconButton}"
                                                 Padding="0"
+                                                IsEnabled="{Binding HasPreviewMedia}"
                                                 Click="SeekForward_Click"
                                                 ToolTip="前进 5 秒">
                                             <TextBlock Text="&#xE893;" Style="{StaticResource SmallIconText}" />
@@ -257,6 +259,7 @@
                                                 Padding="0"
                                                 Margin="10,0,0,0"
                                                 Command="{Binding ExtractCoverFrameCommand}"
+                                                IsEnabled="{Binding HasPreviewMedia}"
                                                 ToolTip="抽取当前预览帧作为封面截图">
                                             <TextBlock Text="&#xE722;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                         </Button>
@@ -293,6 +296,7 @@
                                                 Style="{StaticResource Component.IconButton}"
                                                 Padding="0"
                                                 Command="{Binding ToggleMuteCommand}"
+                                                IsEnabled="{Binding HasPreviewMedia}"
                                                 ToolTip="{Binding MuteButtonText}">
                                             <TextBlock Text="&#xE767;" Style="{StaticResource SmallIconText}" FontSize="12" />
                                         </Button>
@@ -322,7 +326,18 @@
                                 <RowDefinition Height="24" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <TextBlock Text="片段快览" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" />
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="片段快览" Foreground="{StaticResource WorkbenchTextSecondary}" FontSize="12" />
+                                <TextBlock Grid.Column="1"
+                                           Text="片段预演"
+                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                           FontSize="10"
+                                           VerticalAlignment="Center" />
+                            </Grid>
                             <Grid Grid.Row="1" Margin="0,8,0,0">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -331,18 +346,24 @@
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                               VerticalScrollBarVisibility="Disabled"
                                               Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                    <Border MinHeight="54"
+                                    <Border MinHeight="48"
                                             Background="#111A24"
                                             BorderBrush="#2B4053"
                                             BorderThickness="1"
                                             CornerRadius="6">
-                                        <TextBlock Text="{Binding TimelineEmptyHint}"
-                                                   Foreground="{StaticResource WorkbenchTextMuted}"
-                                                   FontSize="11"
-                                                   VerticalAlignment="Center"
-                                                   Margin="10,0,10,0"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding TimelineEmptyHint}" />
+                                        <StackPanel VerticalAlignment="Center"
+                                                    Margin="12,8">
+                                            <TextBlock Text="暂无片段快览"
+                                                       Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding TimelineEmptyHint}"
+                                                       Foreground="{StaticResource WorkbenchTextMuted}"
+                                                       FontSize="10"
+                                                       Margin="0,3,0,0"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding TimelineEmptyHint}" />
+                                        </StackPanel>
                                     </Border>
                                 </ScrollViewer>
                                 <ScrollViewer HorizontalScrollBarVisibility="Auto"
@@ -481,19 +502,42 @@
                                     <ScrollViewer Margin="82,0,0,0"
                                                   HorizontalScrollBarVisibility="Auto"
                                                   VerticalScrollBarVisibility="Disabled"
-                                                  Visibility="{Binding HasTimelineSegments, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                        <Border MinHeight="58"
-                                                Background="#111A24"
-                                                BorderBrush="#2B4053"
+                                                  Visibility="{Binding ShowTimelineVideoEmptyState, Converter={StaticResource BoolToVisibility}}">
+                                        <Border MinHeight="66"
+                                                Background="#101923"
+                                                BorderBrush="#35516A"
                                                 BorderThickness="1"
-                                                CornerRadius="6">
-                                            <TextBlock Text="{Binding TimelineEmptyHint}"
-                                                       Foreground="{StaticResource WorkbenchTextMuted}"
-                                                       FontSize="11"
-                                                       VerticalAlignment="Center"
-                                                       Margin="10,0,10,0"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       ToolTip="{Binding TimelineEmptyHint}" />
+                                                CornerRadius="8">
+                                            <StackPanel VerticalAlignment="Center"
+                                                        Margin="12,8">
+                                                <TextBlock Text="视频轨道暂无片段"
+                                                           Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                           FontSize="11"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TimelineEmptyHint}"
+                                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                                           FontSize="10"
+                                                           Margin="0,4,0,0"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding TimelineEmptyHint}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </ScrollViewer>
+                                    <ScrollViewer Margin="82,0,0,0"
+                                                  HorizontalScrollBarVisibility="Auto"
+                                                  VerticalScrollBarVisibility="Disabled"
+                                                  Visibility="{Binding HasPreviewTrackFilmstripOnly, Converter={StaticResource BoolToVisibility}}">
+                                        <Border MinHeight="66"
+                                                Background="#101923"
+                                                BorderBrush="#35516A"
+                                                BorderThickness="1"
+                                                CornerRadius="8"
+                                                ClipToBounds="True"
+                                                ToolTip="{Binding TaskTimelineHeader}">
+                                            <Image Source="{Binding PreviewTrackFilmstripPath}"
+                                                   Stretch="Fill"
+                                                   Height="66"
+                                                   MinWidth="360" />
                                         </Border>
                                     </ScrollViewer>
                                     <ScrollViewer Margin="82,0,0,0" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
@@ -572,17 +616,23 @@
                                         </Grid>
                                         <Grid Grid.Row="1"
                                               Visibility="{Binding HasSubtitleCues, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                            <Border Background="#111A24"
-                                                    BorderBrush="#2B4053"
+                                            <Border Background="#101923"
+                                                    BorderBrush="#35516A"
                                                     BorderThickness="1"
-                                                    CornerRadius="5">
-                                                <TextBlock Text="{Binding SubtitleValidationText}"
-                                                           Foreground="{StaticResource WorkbenchTextMuted}"
-                                                           FontSize="10.5"
-                                                           VerticalAlignment="Center"
-                                                           Margin="8,0,8,0"
-                                                           TextTrimming="CharacterEllipsis"
-                                                           ToolTip="{Binding SubtitleValidationText}" />
+                                                    CornerRadius="8">
+                                                <StackPanel VerticalAlignment="Center"
+                                                            Margin="10,7">
+                                                    <TextBlock Text="暂无字幕轨道内容"
+                                                               Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                               FontSize="10.5"
+                                                               FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding SubtitleValidationText}"
+                                                               Foreground="{StaticResource WorkbenchTextMuted}"
+                                                               FontSize="10"
+                                                               Margin="0,3,0,0"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding SubtitleValidationText}" />
+                                                </StackPanel>
                                             </Border>
                                         </Grid>
                                         <ListBox Grid.Row="1"
@@ -609,16 +659,22 @@
                                     <TextBlock Text="转场提示" Style="{StaticResource Component.TimelineTrackLabel}" />
                                     <Grid Margin="82,4,0,4"
                                           ToolTip="{Binding TimelineTransitionSummaryText}">
-                                        <Border Background="#111A24"
-                                                BorderBrush="#2B4053"
+                                        <Border Background="#101923"
+                                                BorderBrush="#35516A"
                                                 BorderThickness="1"
-                                                CornerRadius="5"
+                                                CornerRadius="8"
                                                 Visibility="{Binding HasTimelineTransitions, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
-                                            <TextBlock Text="{Binding TimelineTransitionSummaryText}"
-                                                       Foreground="{StaticResource WorkbenchTextMuted}"
-                                                       FontSize="10"
-                                                       VerticalAlignment="Center"
-                                                       Margin="8,0,0,0" />
+                                            <StackPanel VerticalAlignment="Center"
+                                                        Margin="10,7">
+                                                <TextBlock Text="暂无转场轨道内容"
+                                                           Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TimelineTransitionSummaryText}"
+                                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                                           FontSize="10"
+                                                           Margin="0,3,0,0" />
+                                            </StackPanel>
                                         </Border>
                                         <ScrollViewer HorizontalScrollBarVisibility="Auto"
                                                       VerticalScrollBarVisibility="Disabled"
@@ -634,27 +690,26 @@
                                 </Grid>
                                 <Grid Grid.Row="4">
                                     <TextBlock Text="音频轨道" Style="{StaticResource Component.TimelineTrackLabel}" />
-                                    <Border Margin="82,4,0,4" Background="#111A24" CornerRadius="5" BorderBrush="#2B4053" BorderThickness="1">
+                                    <Border Margin="82,4,0,4" Background="#101923" CornerRadius="8" BorderBrush="#35516A" BorderThickness="1">
                                         <Grid>
-                                            <TextBlock Text="{Binding TaskTimelineAudioSummary}"
-                                                       Foreground="{StaticResource WorkbenchText}"
-                                                       FontSize="10.5"
-                                                       Margin="10,0,10,0"
-                                                       VerticalAlignment="Center"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       ToolTip="{Binding TaskTimelineAudioSummary}"
-                                                       Visibility="{Binding HasTimelineWaveformBars, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}" />
-                                            <ItemsControl ItemsSource="{Binding TimelineWaveformBars}"
-                                                          Margin="10,4"
-                                                          HorizontalAlignment="Stretch"
-                                                          Visibility="{Binding HasTimelineWaveformBars, Converter={StaticResource BoolToVisibility}}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <StaticResource ResourceKey="Component.AudioWaveformItemsPanel" />
-                                                </ItemsControl.ItemsPanel>
-                                                <ItemsControl.ItemTemplate>
-                                                    <StaticResource ResourceKey="TimelineWaveformBarTemplate" />
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                            <StackPanel VerticalAlignment="Center"
+                                                        Margin="10,7"
+                                                        Visibility="{Binding HasTaskTimelineWaveform, Converter={StaticResource BoolToVisibility}, ConverterParameter=Invert}">
+                                                <TextBlock Text="暂无音频轨道波形"
+                                                           Foreground="{StaticResource WorkbenchTextSecondary}"
+                                                           FontSize="10.5"
+                                                           FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding TaskTimelineAudioSummary}"
+                                                           Foreground="{StaticResource WorkbenchTextMuted}"
+                                                           FontSize="10"
+                                                           Margin="0,3,0,0"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding TaskTimelineAudioSummary}" />
+                                            </StackPanel>
+                                            <Image Source="{Binding TaskTimelineWaveformPath}"
+                                                   Margin="10,6"
+                                                   Stretch="Fill"
+                                                   Visibility="{Binding HasTaskTimelineWaveform, Converter={StaticResource BoolToVisibility}}" />
                                         </Grid>
                                     </Border>
                                 </Grid>

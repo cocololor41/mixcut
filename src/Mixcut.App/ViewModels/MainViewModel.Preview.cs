@@ -17,7 +17,13 @@ public partial class MainViewModel
     /// <summary>播放视频素材</summary>
     public void PlayVideoMaterial(MediaInfo media)
     {
-        if (VideoView == null) return;
+        if (string.IsNullOrWhiteSpace(media.Path) || !File.Exists(media.Path))
+        {
+            HasPreviewMedia = false;
+            PreviewTitle = $"素材不可预览 - {media.FileName}";
+            Log($"视频素材文件不存在，无法预览: {media.Path}");
+            return;
+        }
         MarkUiActivity($"PlayVideoMaterial:{media.FileName}");
         ShowVideoSurface = true;
         PlayMedia(media.Path);
@@ -27,11 +33,39 @@ public partial class MainViewModel
     /// <summary>试听音频素材</summary>
     public void PlayAudioMaterial(AudioAsset audio)
     {
-        if (VideoView == null) return;
+        if (string.IsNullOrWhiteSpace(audio.LocalPath) || !File.Exists(audio.LocalPath))
+        {
+            HasPreviewMedia = false;
+            PreviewTitle = $"音频不可试听 - {audio.Title}";
+            Log($"音频素材文件不存在，无法试听: {audio.LocalPath}");
+            return;
+        }
         MarkUiActivity($"PlayAudioMaterial:{audio.Title}");
         ShowVideoSurface = false;
         PlayMedia(audio.LocalPath);
         PreviewTitle = $"音频试听 - {audio.Title}";
+    }
+
+    partial void OnSelectedVideoMaterialChanged(MediaInfo? value)
+    {
+        if (value == null)
+            return;
+
+        if (SelectedAudioMaterial != null)
+            SelectedAudioMaterial = null;
+
+        PlayVideoMaterial(value);
+    }
+
+    partial void OnSelectedAudioMaterialChanged(AudioAsset? value)
+    {
+        if (value == null)
+            return;
+
+        if (SelectedVideoMaterial != null)
+            SelectedVideoMaterial = null;
+
+        PlayAudioMaterial(value);
     }
 
     [RelayCommand]
@@ -165,6 +199,8 @@ public partial class MainViewModel
     {
         OnPropertyChanged(nameof(HasPreviewTrackFilmstrip));
         OnPropertyChanged(nameof(HasTimelineSegments));
+        OnPropertyChanged(nameof(HasPreviewTrackFilmstripOnly));
+        OnPropertyChanged(nameof(ShowTimelineVideoEmptyState));
         OnPropertyChanged(nameof(TimelineEmptyHint));
     }
 

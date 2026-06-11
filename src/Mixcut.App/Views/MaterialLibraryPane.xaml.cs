@@ -1,7 +1,10 @@
+using System.Collections.Generic;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using Microsoft.Win32;
 using Mixcut.App.ViewModels;
 using Mixcut.Core.Models;
 
@@ -9,6 +12,11 @@ namespace Mixcut.App.Views;
 
 public partial class MaterialLibraryPane : UserControl
 {
+    private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".mp3", ".wav", ".aac", ".m4a", ".flac", ".ogg"
+    };
+
     public MaterialLibraryPane()
     {
         InitializeComponent();
@@ -16,19 +24,38 @@ public partial class MaterialLibraryPane : UserControl
 
     public void FocusAudioSection()
     {
+        if (AudioMaterialsTab != null)
+            AudioMaterialsTab.IsSelected = true;
+
         FocusWorkbenchSection(AudioMaterialsSection);
     }
 
     private void ImportMaterialsButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not Button button || button.ContextMenu == null)
+        if (DataContext is not MainViewModel viewModel)
             return;
 
-        button.ContextMenu.PlacementTarget = button;
-        button.ContextMenu.IsOpen = true;
+        var dialog = new OpenFileDialog
+        {
+            Title = "选择视频或音频素材",
+            Filter = "媒体文件|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|视频文件|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v|音频文件|*.mp3;*.wav;*.aac;*.m4a;*.flac;*.ogg|所有文件|*.*",
+            Multiselect = true,
+            CheckFileExists = true
+        };
+
+        if (dialog.ShowDialog() != true || dialog.FileNames.Length == 0)
+            return;
+
+        var selectedFiles = dialog.FileNames;
+        var hasAudioFiles = selectedFiles.Any(path => AudioExtensions.Contains(System.IO.Path.GetExtension(path)));
+
+        viewModel.ImportMaterialsFromPaths(selectedFiles);
+
+        if (hasAudioFiles)
+            FocusAudioSection();
     }
 
-    private void VideoMaterialCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void MaterialListBoxItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (IsInteractiveChild(e.OriginalSource as DependencyObject))
             return;
@@ -39,21 +66,42 @@ public partial class MaterialLibraryPane : UserControl
         if (sender is FrameworkElement { DataContext: MediaInfo media })
         {
             viewModel.SelectedVideoMaterial = media;
-            if (e.ClickCount >= 2)
-                viewModel.PlayVideoMaterial(media);
+            viewModel.PlayVideoMaterial(media);
+            return;
+        }
+
+        if (sender is FrameworkElement { DataContext: AudioAsset audio })
+        {
+            viewModel.SelectedAudioMaterial = audio;
+            viewModel.PlayAudioMaterial(audio);
         }
     }
 
-    private void AudioMaterialCard_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    private void MaterialListBoxItem_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (IsInteractiveChild(e.OriginalSource as DependencyObject))
             return;
 
-        if (DataContext is MainViewModel viewModel &&
-            sender is FrameworkElement { DataContext: AudioAsset audio } &&
-            e.ClickCount >= 2)
+        if (DataContext is not MainViewModel viewModel)
+            return;
+
+        if (sender is not ListBoxItem item)
+            return;
+
+        item.IsSelected = true;
+        item.Focus();
+
+        if (item.DataContext is MediaInfo media)
         {
-            viewModel.PlayAudioMaterial(audio);
+            if (!ReferenceEquals(viewModel.SelectedVideoMaterial, media))
+                viewModel.SelectedVideoMaterial = media;
+            return;
+        }
+
+        if (item.DataContext is AudioAsset audio &&
+            !ReferenceEquals(viewModel.SelectedAudioMaterial, audio))
+        {
+            viewModel.SelectedAudioMaterial = audio;
         }
     }
 

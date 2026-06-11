@@ -435,6 +435,8 @@ public partial class MainViewModel
 
     private void RefreshFilteredMaterials()
     {
+        var selectedVideoPath = SelectedVideoMaterial?.Path;
+        var selectedAudioPath = SelectedAudioMaterial?.LocalPath;
         var query = MaterialSearchText?.Trim() ?? string.Empty;
         var videoItems = MaterialKindFilterIndex == 2
             ? Enumerable.Empty<MediaInfo>()
@@ -459,6 +461,56 @@ public partial class MainViewModel
         RefreshMaterialViewModeState();
         RefreshMaterialPresentationState();
         OnPropertyChanged(nameof(MaterialFilterSummaryText));
+        RestoreMaterialSelections(selectedVideoPath, selectedAudioPath);
+    }
+
+    private void RestoreMaterialSelections(string? selectedVideoPath, string? selectedAudioPath)
+    {
+        var nextSelectedVideo = FindVideoMaterialByPath(FilteredVideoMaterials, selectedVideoPath);
+        var nextSelectedAudio = FindAudioMaterialByPath(FilteredAudioMaterials, selectedAudioPath);
+
+        if (!ReferenceEquals(SelectedVideoMaterial, nextSelectedVideo))
+            SelectedVideoMaterial = nextSelectedVideo;
+
+        if (!ReferenceEquals(SelectedAudioMaterial, nextSelectedAudio))
+            SelectedAudioMaterial = nextSelectedAudio;
+    }
+
+    private static MediaInfo? FindVideoMaterialByPath(IEnumerable<MediaInfo> items, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        return items.FirstOrDefault(item =>
+            string.Equals(item.Path, path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static AudioAsset? FindAudioMaterialByPath(IEnumerable<AudioAsset> items, string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+            return null;
+
+        return items.FirstOrDefault(item =>
+            string.Equals(item.LocalPath, path, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private MediaInfo? ResolveActiveVideoMaterial(MediaInfo? media = null)
+    {
+        if (media != null)
+            return media;
+
+        if (SelectedVideoMaterial != null)
+            return SelectedVideoMaterial;
+
+        if (!string.IsNullOrWhiteSpace(_currentMediaPath))
+        {
+            var previewMaterial = VideoMaterials.FirstOrDefault(item =>
+                string.Equals(item.Path, _currentMediaPath, StringComparison.OrdinalIgnoreCase));
+            if (previewMaterial != null)
+                return previewMaterial;
+        }
+
+        return null;
     }
 
     private void RefreshMaterialViewModeState()
@@ -980,6 +1032,28 @@ public partial class MainViewModel
         _ = ImportAudioFilesAsync(files.Distinct());
     }
 
+    public void ImportMaterialsFromPaths(IEnumerable<string> files)
+    {
+        var materialPaths = files
+            .Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (materialPaths.Length == 0)
+            return;
+
+        var videoPaths = materialPaths
+            .Where(path => VideoExtensions.Contains(Path.GetExtension(path)))
+            .ToArray();
+        var audioPaths = materialPaths
+            .Where(path => AudioExtensions.Contains(Path.GetExtension(path)))
+            .ToArray();
+
+        if (videoPaths.Length > 0)
+            _ = ImportVideoFilesAsync(videoPaths);
+        if (audioPaths.Length > 0)
+            _ = ImportAudioFilesAsync(audioPaths);
+    }
+
     [RelayCommand]
     private void ClearAudio()
     {
@@ -1039,7 +1113,16 @@ public partial class MainViewModel
                 AudioMaterials.Add(item);
 
             HasAudioMaterials = AudioMaterials.Count > 0;
+            if (newItems.Count > 0)
+                SelectedAudioMaterial = newItems[0];
         });
+
+        AddMaterialImportFeedback(
+            "音频",
+            newItems.Count == 1 ? newItems[0].LocalPath : $"{newItems.Count} 个文件",
+            newItems.Count == 1 ? "已导入音频素材" : $"已导入 {newItems.Count} 个音频素材",
+            "可在“音频素材”页签试听，或点击“管理”查看来源、许可证和文件状态。",
+            "#3BD17F");
 
         foreach (var item in newItems)
             _ = GenerateWaveformAsync(item);
@@ -1070,14 +1153,12 @@ public partial class MainViewModel
             {
                 var existing = AudioMaterials.FirstOrDefault(m =>
                     string.Equals(m.LocalPath, item.LocalPath, StringComparison.OrdinalIgnoreCase));
-                var idx = existing == null ? -1 : AudioMaterials.IndexOf(existing);
-                if (idx < 0)
+                if (existing == null)
                     return;
 
-                existing!.Duration = result.Duration;
+                existing.Duration = result.Duration;
                 existing.Format = result.AudioCodec ?? Path.GetExtension(item.LocalPath).TrimStart('.');
-                AudioMaterials.RemoveAt(idx);
-                AudioMaterials.Insert(idx, existing);
+                RefreshFilteredMaterials();
 
                 if (ShouldRefreshPreviewTrackForMedia(item.LocalPath))
                     RefreshTimelinePresentation();
@@ -1114,13 +1195,11 @@ public partial class MainViewModel
             {
                 var match = AudioMaterials.FirstOrDefault(m =>
                     string.Equals(m.LocalPath, item.LocalPath, StringComparison.OrdinalIgnoreCase));
-                var idx = match == null ? -1 : AudioMaterials.IndexOf(match);
-                if (idx < 0)
+                if (match == null)
                     return;
 
-                match!.WaveformPath = path;
-                AudioMaterials.RemoveAt(idx);
-                AudioMaterials.Insert(idx, match);
+                match.WaveformPath = path;
+                RefreshFilteredMaterials();
 
                 if (ShouldRefreshPreviewTrackForMedia(item.LocalPath))
                     RefreshTimelinePresentation();
@@ -1142,7 +1221,7 @@ public partial class MainViewModel
 
     public void ImportFromDrop(string[] files)
     {
-        _ = ImportVideoFilesAsync(files.Distinct());
+        ImportMaterialsFromPaths(files);
     }
 
     private async Task ImportVideoFilesAsync(IEnumerable<string> paths)
@@ -1183,6 +1262,8 @@ public partial class MainViewModel
 
             HasVideoMaterials = VideoMaterials.Count > 0;
             RefreshCapacityEstimate();
+            if (newItems.Count > 0)
+                SelectedVideoMaterial = newItems[0];
         });
 
         if (!IsFfprobeReady)
@@ -1211,11 +1292,13 @@ public partial class MainViewModel
             {
                 var existing = VideoMaterials.FirstOrDefault(m =>
                     string.Equals(m.Path, item.Path, StringComparison.OrdinalIgnoreCase));
-                var idx = existing == null ? -1 : VideoMaterials.IndexOf(existing);
+                if (existing == null)
+                    return;
+                var idx = VideoMaterials.IndexOf(existing);
                 if (idx < 0)
                     return;
 
-                existing!.Duration = result.Duration;
+                existing.Duration = result.Duration;
                 existing.Width = result.Width;
                 existing.Height = result.Height;
                 existing.Fps = result.Fps;
@@ -1588,18 +1671,44 @@ public partial class MainViewModel
     [RelayCommand]
     private async Task ShowMaterialAnalysisDetails(MediaInfo? media)
     {
-        media ??= SelectedVideoMaterial;
+        media = ResolveActiveVideoMaterial(media);
         if (media == null)
+        {
+            var message = VideoMaterials.Count == 0
+                ? "请先导入并分析至少一个视频素材，再查看分析详情。"
+                : "请先在素材列表中选中一个视频，再查看分析详情。";
+            CapacityStatusText = message;
+            MessageBox.Show(message, "分析详情", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
+        }
 
         var analysis = _analysisResults.FirstOrDefault(result =>
             string.Equals(result.VideoPath, media.Path, StringComparison.OrdinalIgnoreCase));
-        var source = File.Exists(media.Path)
+        var hasLocalFile = !string.IsNullOrWhiteSpace(media.Path) && File.Exists(media.Path);
+        if (!hasLocalFile && analysis == null && media.SemanticSummary == null)
+        {
+            var message = string.IsNullOrWhiteSpace(media.Path)
+                ? "当前素材没有有效文件路径，无法显示分析详情。请重新导入素材后再分析。"
+                : $"当前素材文件不存在，且没有可展示的分析结果：\n{media.Path}\n\n请重新导入素材后先执行“分析选中”或“分析全部”。";
+            CapacityStatusText = "当前素材缺少可展示的分析资源，请重新导入后再分析。";
+            MessageBox.Show(message, "分析详情", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        if (!HasUsableMaterialAnalysisDetails(media, analysis))
+        {
+            var message = $"当前素材还没有可展示的分析详情。\n\n素材状态：{media.AnalysisStatusText}\n\n请先执行“分析选中”或“分析全部”，生成结果后再查看。";
+            CapacityStatusText = "当前素材尚未产出分析详情，请先执行分析。";
+            MessageBox.Show(message, "分析详情", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var source = hasLocalFile
             ? PathPrivacySanitizer.CreateSourceReference(media.Path)
             : null;
         var readableDetails = BuildReadableMaterialAnalysisDetails(media, analysis, source);
         var result = MessageBox.Show(
-            BuildMaterialAnalysisDetailsPrompt(readableDetails),
+            BuildMaterialAnalysisDetailsPrompt(readableDetails, hasLocalFile),
             "素材分析详情",
             MessageBoxButton.YesNo,
             MessageBoxImage.Information);
@@ -1607,10 +1716,20 @@ public partial class MainViewModel
             await EditMaterialSemanticTags(media);
     }
 
-    private static string BuildMaterialAnalysisDetailsPrompt(string details)
+    private static bool HasUsableMaterialAnalysisDetails(MediaInfo media, VideoAnalysisResult? analysis)
+    {
+        if (media.SemanticSummary != null)
+            return true;
+
+        return analysis is { Status: not AnalysisStatus.NotAnalyzed };
+    }
+
+    private static string BuildMaterialAnalysisDetailsPrompt(string details, bool hasLocalFile)
     {
         return string.Join(
             Environment.NewLine,
+            hasLocalFile ? "素材文件存在，本次显示的是当前可用分析详情。" : "素材原文件当前不可访问，本次显示的是已缓存/已写入的分析详情。",
+            string.Empty,
             details,
             string.Empty,
             "是否继续编辑该素材的语义标签？");

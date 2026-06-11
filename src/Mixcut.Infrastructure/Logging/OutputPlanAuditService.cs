@@ -498,11 +498,17 @@ public sealed class OutputPlanAuditService
             Mode = plan.Mode,
             HardwareTier = plan.HardwareTier,
             EnableYolo = plan.EnableYolo,
+            EnableFace = plan.EnableFace,
             EnableWhisper = plan.EnableWhisper,
             EnableOcr = plan.EnableOcr,
+            EnableVad = plan.EnableVad,
+            EnableClip = plan.EnableClip,
             YoloModelPath = PathPrivacySanitizer.SanitizePath(plan.YoloModelPath ?? string.Empty),
+            FaceModelPath = PathPrivacySanitizer.SanitizePath(plan.FaceModelPath ?? string.Empty),
             WhisperModelPath = PathPrivacySanitizer.SanitizePath(plan.WhisperModelPath ?? string.Empty),
             OcrModelPath = PathPrivacySanitizer.SanitizePath(plan.OcrModelPath ?? string.Empty),
+            VadModelPath = PathPrivacySanitizer.SanitizePath(plan.VadModelPath ?? string.Empty),
+            ClipModelPath = PathPrivacySanitizer.SanitizePath(plan.ClipModelPath ?? string.Empty),
             FallbackReasons = plan.FallbackReasons.ToList(),
             ProviderFallbacks = plan.ProviderFallbacks.Select(BuildLocalAiProviderFallbackAudit).ToList(),
             CacheVersion = plan.CacheVersion
@@ -873,20 +879,38 @@ public sealed class LocalAiPolicyAuditItem
     [JsonPropertyName("enable_yolo")]
     public bool EnableYolo { get; set; }
 
+    [JsonPropertyName("enable_face")]
+    public bool EnableFace { get; set; }
+
     [JsonPropertyName("enable_whisper")]
     public bool EnableWhisper { get; set; }
 
     [JsonPropertyName("enable_ocr")]
     public bool EnableOcr { get; set; }
 
+    [JsonPropertyName("enable_vad")]
+    public bool EnableVad { get; set; }
+
+    [JsonPropertyName("enable_clip")]
+    public bool EnableClip { get; set; }
+
     [JsonPropertyName("yolo_model_path")]
     public string YoloModelPath { get; set; } = string.Empty;
+
+    [JsonPropertyName("face_model_path")]
+    public string FaceModelPath { get; set; } = string.Empty;
 
     [JsonPropertyName("whisper_model_path")]
     public string WhisperModelPath { get; set; } = string.Empty;
 
     [JsonPropertyName("ocr_model_path")]
     public string OcrModelPath { get; set; } = string.Empty;
+
+    [JsonPropertyName("vad_model_path")]
+    public string VadModelPath { get; set; } = string.Empty;
+
+    [JsonPropertyName("clip_model_path")]
+    public string ClipModelPath { get; set; } = string.Empty;
 
     [JsonPropertyName("fallback_reasons")]
     public List<string> FallbackReasons { get; set; } = new();

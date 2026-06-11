@@ -37,18 +37,10 @@ public class YoloTagger
                 return new List<VisualTag>();
 
             using var session = new InferenceSession(modelPath);
-            var inputName = session.InputMetadata.Keys.First();
             var detections = new List<YoloDetection>();
             for (var i = 0; i < frames.Count; i++)
             {
-                var tensor = PreprocessImage(frames[i]);
-                var inputs = new List<NamedOnnxValue>
-                {
-                    NamedOnnxValue.CreateFromTensor(inputName, tensor)
-                };
-                using var outputs = session.Run(inputs);
-                var output = outputs.First().AsTensor<float>();
-                detections.AddRange(ParseOutput(output.ToArray(), output.Dimensions.ToArray(), i));
+                detections.AddRange(DetectObjectsInImage(frames[i], session, i));
             }
 
             var tags = AggregateTags(ApplyNms(detections, NmsThreshold));
@@ -73,6 +65,20 @@ public class YoloTagger
     public static string GetDefaultModelPath(string? modelsDir = null)
     {
         return Path.Combine(modelsDir ?? GetDefaultModelsDirectory(), ModelFileName);
+    }
+
+    public static List<YoloDetection> DetectObjectsInImage(string imagePath, string modelPath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath) ||
+            !File.Exists(imagePath) ||
+            string.IsNullOrWhiteSpace(modelPath) ||
+            !File.Exists(modelPath))
+        {
+            return new List<YoloDetection>();
+        }
+
+        using var session = new InferenceSession(modelPath);
+        return DetectObjectsInImage(imagePath, session, 0);
     }
 
     public static async Task<string> EnsureModelAsync(string modelsDir, CancellationToken ct)
@@ -172,6 +178,18 @@ public class YoloTagger
         }
 
         return kept;
+    }
+
+    private static List<YoloDetection> DetectObjectsInImage(string imagePath, InferenceSession session, double frameSecond)
+    {
+        var inputName = session.InputMetadata.Keys.First();
+        var tensor = PreprocessImage(imagePath);
+        using var outputs = session.Run(new[]
+        {
+            NamedOnnxValue.CreateFromTensor(inputName, tensor)
+        });
+        var output = outputs.First().AsTensor<float>();
+        return ParseOutput(output.ToArray(), output.Dimensions.ToArray(), frameSecond);
     }
 
     private static List<VisualTag> AggregateTags(IEnumerable<YoloDetection> detections)

@@ -316,6 +316,20 @@ public class DiagnosticsCollectorTests
     }
 
     [Fact]
+    public void ModelManifest_FasterWhisperRequiresCtranslateFiles()
+    {
+        var manifestPath = FindRepositoryFile(Path.Combine("src", "Mixcut.App", "Resources", "model-manifest.json"));
+        var manifest = new ModelManifestService().Load(manifestPath);
+        var whisper = Assert.Single(manifest.Models, model => model.Id == "faster-whisper-small");
+
+        Assert.Equal("asr/faster-whisper-small", whisper.RelativePath);
+        Assert.Equal("FasterWhisperTranscriber", whisper.Provider);
+        Assert.Equal(
+            new[] { "model.bin", "config.json", "tokenizer.json", "vocabulary.txt" },
+            whisper.Files);
+    }
+
+    [Fact]
     public void GitIgnore_ExcludesTargetModeRuntimeArtifacts()
     {
         var gitignore = File.ReadAllText(FindRepositoryFile(".gitignore"));
@@ -462,6 +476,7 @@ public class DiagnosticsCollectorTests
                         Id = "faster-whisper-small",
                         Name = "Faster Whisper Small",
                         RelativePath = "asr/faster-whisper-small",
+                        Files = new List<string> { "model.bin", "config.json", "tokenizer.json", "vocabulary.txt" },
                         Fallback = "vad"
                     },
                     new()
@@ -478,7 +493,9 @@ public class DiagnosticsCollectorTests
             var whisper = statuses.Single(status => status.ModelId == "faster-whisper-small");
             var empty = statuses.Single(status => status.ModelId == "mobileclip-onnx");
 
-            Assert.Equal(LocalModelStatus.VersionUnknown, whisper.Status);
+            Assert.Equal(LocalModelStatus.Invalid, whisper.Status);
+            Assert.Equal("MissingRequiredFiles", whisper.StatusReason);
+            Assert.Equal(3, whisper.MissingFiles.Count);
             Assert.True(whisper.SizeBytes > 0);
             Assert.Equal(LocalModelStatus.Invalid, empty.Status);
             Assert.Equal("ModelFilesEmpty", empty.StatusReason);
@@ -551,7 +568,7 @@ public class DiagnosticsCollectorTests
                     {
                         Id = "missing-yolo",
                         Name = "Missing YOLO",
-                        Provider = "YoloSemanticTagProvider",
+                        Provider = "YoloTagger",
                         Type = "object-detection",
                         RelativePath = "detection/yolov8n.onnx",
                         SourceUrl = "https://example.invalid/model",
@@ -580,7 +597,7 @@ public class DiagnosticsCollectorTests
             Assert.Contains("\"ResolvedPath\": \"<path:", json);
             Assert.Contains("\"RequiredFiles\": [", json);
             Assert.Contains("missing-yolo", json);
-            Assert.Contains("YoloSemanticTagProvider", json);
+            Assert.Contains("YoloTagger", json);
             Assert.Contains("object-detection", json);
             Assert.Contains("ECommerceSelling", json);
             Assert.Contains("Missing", json);
@@ -594,7 +611,7 @@ public class DiagnosticsCollectorTests
             Assert.StartsWith("<path:", properties.GetProperty("model_root").GetString());
             Assert.StartsWith("<path:", model.GetProperty("ResolvedPath").GetString());
             Assert.StartsWith("<path:", model.GetProperty("RequiredFiles")[0].GetString());
-            Assert.Equal("YoloSemanticTagProvider", model.GetProperty("Provider").GetString());
+            Assert.Equal("YoloTagger", model.GetProperty("Provider").GetString());
             Assert.Equal("object-detection", model.GetProperty("Type").GetString());
             Assert.DoesNotContain(modelRoot, eventJson);
         }
@@ -651,6 +668,8 @@ public class DiagnosticsCollectorTests
                 }
             },
             OcrRequested = true,
+            WhisperModelAvailable = true,
+            WhisperRuntimeAvailable = true,
             Hardware = new LocalAiHardwareProfile
             {
                 ProcessorCount = 8,
@@ -691,6 +710,7 @@ public class DiagnosticsCollectorTests
                         new() { Name = "Faster Whisper Small", Path = whisperDir, Exists = true }
                     }
                 },
+                WhisperRuntimeAvailable = true,
                 Hardware = new LocalAiHardwareProfile
                 {
                     ProcessorCount = 8,
@@ -704,7 +724,7 @@ public class DiagnosticsCollectorTests
 
             Assert.False(plan.EnableWhisper);
             Assert.Null(plan.WhisperModelPath);
-            Assert.Contains("WhisperRuntimeUnsupportedModelLayout", plan.FallbackReasons);
+            Assert.Contains("WhisperDisabledByDefault", plan.FallbackReasons);
             Assert.Contains("whisper:off", plan.CacheVersion);
         }
         finally
@@ -729,6 +749,8 @@ public class DiagnosticsCollectorTests
                 }
             },
             OcrRequested = true,
+            WhisperModelAvailable = true,
+            WhisperRuntimeAvailable = true,
             Hardware = new LocalAiHardwareProfile
             {
                 ProcessorCount = 8,
@@ -810,20 +832,22 @@ public class DiagnosticsCollectorTests
             item.Analyzer == "YoloAnalyzer" &&
             item.Model == "YOLO" &&
             item.ModelPath == yoloPath &&
-            item.Fallback == "YoloDisabledByHardwarePolicy" &&
-            item.DowngradePath == "YoloAnalyzer -> YoloDisabledByHardwarePolicy");
+            item.Fallback == "YoloDisabledByHardwarePolicy; fallback=RuleBased + Cluster" &&
+            item.DowngradePath == "YoloAnalyzer -> YoloDisabledByHardwarePolicy; fallback=RuleBased + Cluster");
         Assert.Contains(plan.ProviderFallbacks, item =>
             item.Analyzer == "FaceAnalyzer" &&
             item.ModelPath == facePath &&
-            item.Fallback == "Yolo person / RuleBased");
+            item.Fallback == "FaceModelMissing; fallback=Yolo person / RuleBased" &&
+            item.DowngradePath == "FaceAnalyzer -> FaceModelMissing; fallback=Yolo person / RuleBased");
         Assert.Contains(plan.ProviderFallbacks, item =>
             item.Analyzer == "ClipAnalyzer" &&
             item.ModelPath == clipPath &&
-            item.Fallback == "RuleBased + Cluster");
+            item.Fallback == "ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster" &&
+            item.DowngradePath == "ClipAnalyzer -> ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster");
         Assert.Contains(plan.ProviderFallbacks, item =>
             item.Analyzer == "VadAnalyzer" &&
-            item.Success &&
-            item.Fallback == "AudioEnergyVad");
+            !item.Success &&
+            item.Fallback == "VadModelMissing; fallback=AudioEnergyVad");
         Assert.Contains(plan.ProviderFallbacks, item =>
             item.Analyzer == "Clusterer" &&
             item.Success &&
@@ -839,6 +863,7 @@ public class DiagnosticsCollectorTests
             YoloModelAvailable = true,
             WhisperModelAvailable = true,
             OcrModelAvailable = true,
+            VadModelAvailable = true,
             OcrRequested = true,
             Hardware = new LocalAiHardwareProfile
             {
@@ -856,6 +881,8 @@ public class DiagnosticsCollectorTests
         Assert.False(plan.EnableYolo);
         Assert.False(plan.EnableWhisper);
         Assert.False(plan.EnableOcr);
+        Assert.False(plan.EnableVad);
+        Assert.Contains("VadDisabledByRequestedRulesOnlyMode", plan.FallbackReasons);
         Assert.Contains("LocalAiModeRulesOnly", plan.FallbackReasons);
         Assert.Contains("request:RulesOnly", plan.CacheVersion);
     }
@@ -869,6 +896,7 @@ public class DiagnosticsCollectorTests
             YoloModelAvailable = true,
             WhisperModelAvailable = true,
             OcrModelAvailable = true,
+            VadModelAvailable = true,
             OcrRequested = true,
             Hardware = new LocalAiHardwareProfile
             {
@@ -886,12 +914,43 @@ public class DiagnosticsCollectorTests
         Assert.True(plan.EnableYolo);
         Assert.True(plan.EnableOcr);
         Assert.False(plan.EnableWhisper);
+        Assert.True(plan.EnableVad);
         Assert.Contains("WhisperDisabledByDefault", plan.FallbackReasons);
         Assert.Contains("request:Standard", plan.CacheVersion);
     }
 
     [Fact]
-    public void LocalAiExecutionPolicy_RequestedLightweightUsesRuleVadFallback()
+    public void LocalAiExecutionPolicy_TalkingHeadAsrRequestEnablesWhisperWithoutFallback()
+    {
+        var whisperPath = Path.Combine(Path.GetTempPath(), "mixcut-faster-whisper-small");
+        var plan = LocalAiExecutionPolicy.Build(new LocalAiPolicyContext
+        {
+            RequestedMode = "Standard",
+            AsrRequested = true,
+            WhisperModelAvailable = true,
+            WhisperRuntimeAvailable = true,
+            ModelSummary = new ModelCheckSummary
+            {
+                Statuses = new List<ModelStatus>
+                {
+                    new() { Name = "Faster Whisper Small", Path = whisperPath, Exists = true }
+                }
+            },
+            Hardware = new LocalAiHardwareProfile
+            {
+                ProcessorCount = 8,
+                TotalMemoryMb = 16384
+            }
+        });
+
+        Assert.True(plan.EnableWhisper);
+        Assert.Equal(whisperPath, plan.WhisperModelPath);
+        Assert.DoesNotContain(plan.FallbackReasons, reason => reason.StartsWith("Whisper", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(plan.ProviderFallbacks, fallback => fallback.Analyzer == "WhisperAnalyzer");
+    }
+
+    [Fact]
+    public void LocalAiExecutionPolicy_RequestedLightweightWithVadModelEnablesVad()
     {
         var plan = LocalAiExecutionPolicy.Build(new LocalAiPolicyContext
         {
@@ -899,6 +958,7 @@ public class DiagnosticsCollectorTests
             YoloModelAvailable = true,
             WhisperModelAvailable = true,
             OcrModelAvailable = true,
+            VadModelAvailable = true,
             OcrRequested = true,
             Hardware = new LocalAiHardwareProfile
             {
@@ -916,8 +976,40 @@ public class DiagnosticsCollectorTests
         Assert.False(plan.EnableYolo);
         Assert.False(plan.EnableWhisper);
         Assert.False(plan.EnableOcr);
-        Assert.Contains("LocalAiModeLightweightUsesRuleVadFallback", plan.FallbackReasons);
+        Assert.True(plan.EnableVad);
+        Assert.DoesNotContain("VadModelMissing", plan.FallbackReasons);
+        Assert.DoesNotContain("LocalAiModeLightweightUsesAudioEnergyVadFallback", plan.FallbackReasons);
         Assert.Contains("request:Lightweight", plan.CacheVersion);
+    }
+
+    [Fact]
+    public void LocalAiExecutionPolicy_MissingVadModelRecordsAudioEnergyFallback()
+    {
+        var plan = LocalAiExecutionPolicy.Build(new LocalAiPolicyContext
+        {
+            RequestedMode = "Lightweight",
+            VadModelAvailable = false,
+            Hardware = new LocalAiHardwareProfile
+            {
+                ProcessorCount = 8,
+                TotalMemoryMb = 16384,
+                AvailableEncoders = new List<GpuEncoder>
+                {
+                    new(GpuEncoderType.Cpu, "libx264", VideoCodec.H264)
+                }
+            }
+        });
+
+        Assert.Equal("Lightweight", plan.RequestedMode);
+        Assert.Equal("Lightweight", plan.Mode);
+        Assert.False(plan.EnableVad);
+        Assert.Null(plan.VadModelPath);
+        Assert.Contains("VadModelMissing", plan.FallbackReasons);
+        Assert.Contains("LocalAiModeLightweightUsesAudioEnergyVadFallback", plan.FallbackReasons);
+        Assert.Contains(plan.ProviderFallbacks, item =>
+            item.Analyzer == "VadAnalyzer" &&
+            item.Fallback == "VadModelMissing; fallback=AudioEnergyVad" &&
+            item.DowngradePath == "VadAnalyzer -> VadModelMissing; fallback=AudioEnergyVad");
     }
 
     [LocalAiIntegrationFact]
@@ -1408,6 +1500,66 @@ public class DiagnosticsCollectorTests
         Assert.Equal("manual-person", personSelected?.SegmentId);
         Assert.DoesNotContain("RelaxedRequiredSignals", personScore.FallbackReasons);
         Assert.True(personScore.TagFitScore > 0);
+    }
+
+    [Fact]
+    public void SlotBasedSegmentSelector_MobileClipEmbeddingsAffectSemanticDiversityAndRanking()
+    {
+        var slot = new TimelineSlot
+        {
+            Index = 1,
+            TargetDurationSeconds = 4,
+            Role = ClipRole.Body,
+            PreferredTags = new List<string> { "product" }
+        };
+        var alreadySelected = MakePlanningSegment("selected", "selected.mp4", 99, 0, 4, "Product", new[] { "product" }, hasProduct: true);
+        var similar = MakePlanningSegment("similar", "similar.mp4", 1, 0, 4, "Product", new[] { "product" }, hasProduct: true);
+        var diverse = MakePlanningSegment("diverse", "diverse.mp4", 2, 0, 4, "Product", new[] { "product" }, hasProduct: true);
+        var selectedSegments = new List<SelectedSegment>
+        {
+            new()
+            {
+                Segment = alreadySelected,
+                SlotIndex = 0
+            }
+        };
+
+        var withoutEmbedding = new SlotBasedSegmentSelector().SelectBestSegment(
+            slot,
+            new[] { similar, diverse },
+            selectedSegments,
+            new MixcutStylePreset(),
+            ContentProfile.ECommerceSelling,
+            out var scoreWithoutEmbedding);
+
+        alreadySelected.SemanticInfo!.ImageEmbeddingProvider = "MobileCLIP";
+        alreadySelected.SemanticInfo.ImageEmbeddingCount = 1;
+        alreadySelected.SemanticInfo.ImageEmbeddingVector = new List<double> { 1, 0 };
+        similar.SemanticInfo!.ImageEmbeddingProvider = "MobileCLIP";
+        similar.SemanticInfo.ImageEmbeddingCount = 1;
+        similar.SemanticInfo.ImageEmbeddingVector = new List<double> { 1, 0 };
+        diverse.SemanticInfo!.ImageEmbeddingProvider = "MobileCLIP";
+        diverse.SemanticInfo.ImageEmbeddingCount = 1;
+        diverse.SemanticInfo.ImageEmbeddingVector = new List<double> { 0, 1 };
+
+        var withEmbedding = new SlotBasedSegmentSelector().SelectBestSegment(
+            slot,
+            new[] { similar, diverse },
+            selectedSegments,
+            new MixcutStylePreset(),
+            ContentProfile.ECommerceSelling,
+            out var scoreWithEmbedding);
+        var similarWithEmbeddingScore = new ProfileScoringStrategy().Score(
+            similar,
+            slot,
+            selectedSegments,
+            new ScoringContext { Profile = ContentProfile.ECommerceSelling, TargetDurationSeconds = 4 });
+
+        Assert.Equal("similar", withoutEmbedding?.SegmentId);
+        Assert.Equal("diverse", withEmbedding?.SegmentId);
+        Assert.True(scoreWithEmbedding.SemanticDiversityScore > similarWithEmbeddingScore.SemanticDiversityScore);
+        Assert.True(scoreWithEmbedding.TotalScore > similarWithEmbeddingScore.TotalScore);
+        Assert.Equal(scoreWithoutEmbedding.SemanticDiversityScore, similarWithEmbeddingScore.SemanticDiversityScore, precision: 6);
     }
 
     [Fact]
@@ -2226,6 +2378,38 @@ public class DiagnosticsCollectorTests
     }
 
     [Fact]
+    public void OutputPlanEvaluationService_IgnoresNullSpeechSegments()
+    {
+        var segment = new VideoSegment
+        {
+            SegmentId = "null-speech",
+            SourceFilePath = "null-speech.mp4",
+            StartSeconds = 0,
+            DurationSeconds = 4,
+            Score = 0.6,
+            SemanticInfo = new SegmentSemanticInfo
+            {
+                PrimaryCategory = "Product",
+                SpeechSegments = null!
+            }
+        };
+
+        var report = new OutputPlanEvaluationService().Evaluate(
+            new OutputPlanEvaluationInput
+            {
+                VariantName = "null-speech",
+                Plan = new OutputVideoPlan
+                {
+                    TotalDurationSeconds = 4,
+                    Segments = new List<VideoSegment> { segment }
+                }
+            });
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(0, variant.SpeechCutViolationCount);
+    }
+
+    [Fact]
     public void OutputPlanEvaluationReportService_WritesSanitizedReportAndEvent()
     {
         var root = CreateTempDirectory();
@@ -2739,8 +2923,8 @@ public class DiagnosticsCollectorTests
                         Analyzer = "ClipAnalyzer",
                         Model = "MobileCLIP",
                         ModelPath = Path.Combine(root, "Models", "embedding", "mobileclip.onnx"),
-                        Fallback = "RuleBased + Cluster",
-                        DowngradePath = "ClipAnalyzer -> RuleBased + Cluster"
+                        Fallback = "ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster",
+                        DowngradePath = "ClipAnalyzer -> ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster"
                     }
                 }
             };
@@ -2867,7 +3051,7 @@ public class DiagnosticsCollectorTests
                 item.ModelPath.Contains("<path:", StringComparison.Ordinal));
             Assert.Contains(doc.LocalAiPolicy.ProviderFallbacks, item =>
                 item.Analyzer == "ClipAnalyzer" &&
-                item.DowngradePath == "ClipAnalyzer -> RuleBased + Cluster" &&
+                item.DowngradePath == "ClipAnalyzer -> ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster" &&
                 item.ModelPath.Contains("<path:", StringComparison.Ordinal));
             Assert.DoesNotContain(root, doc.LocalAiPolicy.ProviderFallbacks[0].ModelPath);
             Assert.True(doc.SlotBasedPlannerEnabled);
@@ -3427,21 +3611,21 @@ public class DiagnosticsCollectorTests
           "Statuses": [
             {
               "ModelId": "yolo-v8n-onnx",
-              "Provider": "YoloSemanticTagProvider",
+              "Provider": "YoloTagger",
               "Type": "object-detection",
               "Status": "VersionUnknown",
               "StatusReason": "ModelFilesPresentVersionUnknown",
-              "Fallback": "RuleBasedSemanticTagProvider",
+              "Fallback": "RuleBased + Cluster",
               "RecommendedForProfiles": [ "ECommerceSelling", "SportsEnergy" ],
               "ResolvedPath": "{{Path.Combine(modelRoot, "detection", "yolov8n.onnx").Replace("\\", "\\\\")}}"
             },
             {
-              "ModelId": "whisper-tiny",
-              "Provider": "WhisperSemanticTagProvider",
+              "ModelId": "faster-whisper-small",
+              "Provider": "FasterWhisperTranscriber",
               "Type": "asr",
               "Status": "Missing",
               "StatusReason": "NoRequiredFilesFound",
-              "Fallback": "RuleBasedSemanticTagProvider",
+              "Fallback": "Silero VAD / AudioEnergyVad",
               "RecommendedForProfiles": [ "TalkingHead" ],
               "ResolvedPath": "{{Path.Combine(modelRoot, "asr", "ggml-tiny.bin").Replace("\\", "\\\\")}}",
               "MissingFiles": [ "{{Path.Combine(modelRoot, "asr", "ggml-tiny.bin").Replace("\\", "\\\\")}}" ]
@@ -3464,7 +3648,7 @@ public class DiagnosticsCollectorTests
           "ocr_model_path": "{{PathPrivacySanitizer.SanitizePath(Path.Combine(modelRoot, "ocr", "det.onnx"))}}",
           "fallback_reasons": [
             "YoloModelMissing",
-            "WhisperRuntimeUnavailable",
+            "FasterWhisperRuntimeMissing",
             "OcrModelMissing"
           ],
           "provider_fallbacks": [
@@ -3473,16 +3657,16 @@ public class DiagnosticsCollectorTests
               "model": "YuNet",
               "success": false,
               "model_path": "{{PathPrivacySanitizer.SanitizePath(Path.Combine(modelRoot, "face", "yunet.onnx"))}}",
-              "fallback": "Yolo person / RuleBased",
-              "downgrade_path": "FaceAnalyzer -> Yolo person / RuleBased"
+              "fallback": "FaceModelMissing; fallback=Yolo person / RuleBased",
+              "downgrade_path": "FaceAnalyzer -> FaceModelMissing; fallback=Yolo person / RuleBased"
             },
             {
               "analyzer": "ClipAnalyzer",
               "model": "MobileCLIP",
               "success": false,
               "model_path": "{{PathPrivacySanitizer.SanitizePath(Path.Combine(modelRoot, "embedding", "mobileclip.onnx"))}}",
-              "fallback": "RuleBased + Cluster",
-              "downgrade_path": "ClipAnalyzer -> RuleBased + Cluster"
+              "fallback": "ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster",
+              "downgrade_path": "ClipAnalyzer -> ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster"
             }
           ],
           "cache_version": "LocalAiPolicyV1;request:HighQuality;mode:RulesOnly"
@@ -3590,8 +3774,8 @@ public class DiagnosticsCollectorTests
             Assert.Contains("\"Missing\": 1", text);
             Assert.Contains("\"NoRequiredFilesFound\": 1", text);
             Assert.Contains("\"provider_counts\"", text);
-            Assert.Contains("\"YoloSemanticTagProvider\": 1", text);
-            Assert.Contains("\"WhisperSemanticTagProvider\": 1", text);
+            Assert.Contains("\"YoloTagger\": 1", text);
+            Assert.Contains("\"FasterWhisperTranscriber\": 1", text);
             Assert.Contains("\"type_counts\"", text);
             Assert.Contains("\"object-detection\": 1", text);
             Assert.Contains("\"asr\": 1", text);
@@ -3611,9 +3795,9 @@ public class DiagnosticsCollectorTests
             Assert.Contains("\"enabled_provider_count\": 0", text);
             Assert.Contains("\"YoloModelMissing\": 1", text);
             Assert.Contains("\"provider_fallback_counts\"", text);
-            Assert.Contains("\"Yolo person / RuleBased\": 1", text);
+            Assert.Contains("\"FaceModelMissing; fallback=Yolo person / RuleBased\": 1", text);
             Assert.Contains("\"provider_downgrade_path_counts\"", text);
-            Assert.Contains("\"FaceAnalyzer -\\u003E Yolo person / RuleBased\": 1", text);
+            Assert.Contains("\"FaceAnalyzer -\\u003E FaceModelMissing; fallback=Yolo person / RuleBased\": 1", text);
             Assert.Contains("\"scan_reason\": \"target-mode-planning\"", text);
             Assert.Contains("\"bgm_count\": 1", text);
             Assert.Contains("\"sfx_count\": 1", text);
@@ -3649,7 +3833,7 @@ public class DiagnosticsCollectorTests
             var model = summary.RootElement.GetProperty("model_status");
             Assert.Equal(2, model.GetProperty("total_count").GetInt32());
             Assert.Equal(1, model.GetProperty("status_counts").GetProperty("Missing").GetInt32());
-            Assert.Equal(1, model.GetProperty("provider_counts").GetProperty("YoloSemanticTagProvider").GetInt32());
+            Assert.Equal(1, model.GetProperty("provider_counts").GetProperty("YoloTagger").GetInt32());
             Assert.Equal(1, model.GetProperty("type_counts").GetProperty("asr").GetInt32());
             Assert.Equal(1, model.GetProperty("available_recommended_profile_counts").GetProperty("ECommerceSelling").GetInt32());
             Assert.Equal(1, model.GetProperty("unavailable_recommended_profile_counts").GetProperty("TalkingHead").GetInt32());
@@ -3667,8 +3851,8 @@ public class DiagnosticsCollectorTests
             Assert.Equal(0, policy.GetProperty("enabled_provider_count").GetInt32());
             Assert.StartsWith("<path:", policy.GetProperty("yolo_model_path").GetString());
             Assert.Equal(1, policy.GetProperty("fallback_reason_counts").GetProperty("YoloModelMissing").GetInt32());
-            Assert.Equal(1, policy.GetProperty("provider_fallback_counts").GetProperty("RuleBased + Cluster").GetInt32());
-            Assert.Equal(1, policy.GetProperty("provider_downgrade_path_counts").GetProperty("ClipAnalyzer -> RuleBased + Cluster").GetInt32());
+            Assert.Equal(1, policy.GetProperty("provider_fallback_counts").GetProperty("ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster").GetInt32());
+            Assert.Equal(1, policy.GetProperty("provider_downgrade_path_counts").GetProperty("ClipAnalyzer -> ClipDisabledOutsideHighQualityMode; fallback=RuleBased + Cluster").GetInt32());
             Assert.Contains("mode:RulesOnly", policy.GetProperty("cache_version").GetString());
             var providerFallback = policy.GetProperty("provider_fallbacks").EnumerateArray().First();
             Assert.StartsWith("<path:", providerFallback.GetProperty("model_path_sanitized").GetString());
@@ -4581,8 +4765,8 @@ public class DiagnosticsCollectorTests
           "MissingCount": 0,
           "InvalidCount": 0,
           "Statuses": [
-            { "ModelId": "yolo-v8n-onnx", "Status": "Installed", "Provider": "YoloSemanticTagProvider", "Type": "object-detection", "Fallback": "RuleBasedSemanticTagProvider" },
-            { "ModelId": "whisper-tiny", "Status": "Installed", "Provider": "WhisperSemanticTagProvider", "Type": "asr", "Fallback": "AudioEnergyVad" }
+            { "ModelId": "yolo-v8n-onnx", "Status": "Installed", "Provider": "YoloTagger", "Type": "object-detection", "Fallback": "RuleBased + Cluster" },
+            { "ModelId": "faster-whisper-small", "Status": "Installed", "Provider": "FasterWhisperTranscriber", "Type": "asr", "Fallback": "Silero VAD / AudioEnergyVad" }
           ]
         }
         """);

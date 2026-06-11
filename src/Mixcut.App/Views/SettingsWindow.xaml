@@ -9,6 +9,16 @@
         WindowStartupLocation="CenterOwner"
         Background="{StaticResource Brush.AppBg}"
         Foreground="{StaticResource Brush.Text}">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/Mixcut.App;component/Resources/Theme/Converters.xaml" />
+                <ResourceDictionary Source="/Mixcut.App;component/Resources/Theme/Brushes.xaml" />
+                <ResourceDictionary Source="/Mixcut.App;component/Resources/Theme/WorkbenchShell.xaml" />
+                <ResourceDictionary Source="/Mixcut.App;component/Resources/Components/Buttons.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <Grid Margin="18">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

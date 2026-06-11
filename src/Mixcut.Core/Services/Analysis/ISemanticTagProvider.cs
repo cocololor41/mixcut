@@ -26,6 +26,9 @@ public sealed class SemanticTagProviderResult
     public List<string> Tags { get; set; } = new();
     public List<string> Objects { get; set; } = new();
     public List<string> TextTags { get; set; } = new();
+    public string? ImageEmbeddingProvider { get; set; }
+    public int ImageEmbeddingCount { get; set; }
+    public List<double> ImageEmbeddingVector { get; set; } = new();
     public bool IsManualOverride { get; set; }
     public List<string> ManualTags { get; set; } = new();
     public bool? HasSpeech { get; set; }
@@ -54,6 +57,9 @@ public sealed class SemanticTagProviderResult
             Tags = Normalize(Tags),
             Objects = Normalize(Objects),
             TextTags = Normalize(TextTags),
+            ImageEmbeddingProvider = ImageEmbeddingProvider,
+            ImageEmbeddingCount = ImageEmbeddingCount,
+            ImageEmbeddingVector = ImageEmbeddingVector.ToList(),
             IsManualOverride = IsManualOverride,
             ManualTags = Normalize(ManualTags),
             EffectiveTags = Normalize(Tags),

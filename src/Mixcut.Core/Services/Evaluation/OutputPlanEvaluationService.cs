@@ -188,12 +188,13 @@ public sealed class OutputPlanEvaluationService
     private static bool HasSpeechCutViolation(VideoSegment segment)
     {
         var semantic = segment.SemanticInfo;
-        if (semantic?.SpeechSegments.Count == 0)
+        var speechSegments = semantic?.SpeechSegments;
+        if (speechSegments == null || speechSegments.Count == 0)
             return false;
 
         var start = segment.StartSeconds;
         var end = segment.StartSeconds + segment.DurationSeconds;
-        return semantic!.SpeechSegments
+        return speechSegments
             .Where(speech => speech.EndSeconds > speech.StartSeconds)
             .Any(speech =>
                 speech.StartSeconds < start && speech.EndSeconds > start ||
